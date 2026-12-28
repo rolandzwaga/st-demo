@@ -173,8 +173,9 @@ Numbers in debugger scripts are decimal unless written with `$`.
 
 Hatari's profiler counts the cycles each instruction actually took in the
 emulated machine, which the assembler's listing cannot know (see
-`toolchain.md`). To measure a routine, keep it running in a loop, then give
-the debugger these commands:
+`toolchain.md`). For one routine, `npm run measure` does all of this
+(`timing.md`). For anything else, such as a whole program with its interrupts,
+give the debugger these commands:
 
 1. at one frame: `symbols prg`, then `profile on`;
 2. at a later frame: `profile save profile.txt`, then `profile off`.
@@ -190,8 +191,8 @@ how many cycles that took in total: here 441,072 / 18,378 = 24 cycles each
 time. With Hatari 2.6.1 this table goes to the log; the saved file gets only
 the header and the number of calls per label.
 
-Run the measured code with interrupts off. Otherwise interrupt handlers run in
-between and the figures are no longer those of the code alone.
+If interrupts are on, their handlers show up in the table as well, and the
+cycles of entering one are added to the instruction it interrupted.
 
 The profiler agrees with the frame length this project works with: over 50
 frames it counted 8,012,808 cycles, and 50 x 160,256 is 8,012,800.
@@ -209,6 +210,8 @@ still not proof of physical hardware timing.
   program that leaves the illegal-instruction vector to the ROM runs through
   it without any sign of trouble. See `toolchain.md`.
 - **`--program` skips the boot path.** It proves code, not the floppy.
+- **Boots differ by a few cycles**, depending on the second they are started in.
+  See `timing.md`.
 - **No audio capture yet.** Sound is emulated but nothing records it.
 - **Only wake-up state 3 is exercised.**
 - **Hatari's own `--zoom` option must not be used.** It doubles the emulated

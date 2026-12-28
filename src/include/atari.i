@@ -15,6 +15,16 @@ SYNC_50HZ       equ     2
 shift_mode      equ     $ffff8260       ; .b  bits 0-1: resolution
 SHIFT_LOW       equ     0               ; 320 x 200, 4 planes
 
+psg_select      equ     $ffff8800       ; .b  write: register number, read: its value
+PSG_PORT_A      equ     14
+PORT_A_DRIVES   equ     %00000110       ; 0 selects drive A (bit 1), B (bit 2)
+
+mfp_mask_a      equ     $fffffa13       ; .b  1 lets an interrupt through: timers A, B
+mfp_mask_b      equ     $fffffa15       ; .b  the same: timers C, D, keyboard, ...
+
+hbl_vector      equ     $68             ; .l  level 2 autovector, horizontal blank
+vbl_vector      equ     $70             ; .l  level 4 autovector, vertical blank
+
 palette         equ     $ffff8240       ; 16 words, colour 0 is also the border
 PALETTE_COLOURS equ     16
 

@@ -14,6 +14,7 @@ import { after, before, test } from 'node:test';
 import { build, defaultLoadAddress, payloadSource } from '../../tools/build/build.ts';
 import { bootChecksum, bootOffsets, sectorBytes, wordSum } from '../../tools/disk/format.ts';
 import { testPalette } from '../../tools/graphics/test-pattern.ts';
+import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
@@ -72,19 +73,13 @@ const boot = async (
   return result;
 };
 
-/** The values the debugger printed, in the order they were asked for. */
-const valuesIn = (result: RunResult): readonly number[] =>
-  [...result.log.matchAll(/^ {2}value at \(\$[0-9a-f]+\)\.[bwl] = \$([0-9a-f]+)$/gm)].map((match) =>
-    Number.parseInt(match[1] ?? '', 16),
-  );
-
 /** With all 16 entries the same, nothing but that colour can be on the screen. */
 const assertScreenIs = (result: RunResult, colour: number): void =>
-  assert.deepEqual(valuesIn(result).slice(0, 16), Array(16).fill(colour), result.log);
+  assert.deepEqual(debuggerValues(result.log).slice(0, 16), Array(16).fill(colour), result.log);
 
 /** The demo's own palette is set, which it does last of all. */
 const assertDemoRuns = (result: RunResult): void =>
-  assert.deepEqual(valuesIn(result).slice(0, 16), testPalette, result.log);
+  assert.deepEqual(debuggerValues(result.log).slice(0, 16), testPalette, result.log);
 
 const capturesOf = (result: RunResult): Promise<readonly Buffer[]> =>
   Promise.all(result.screenshots.map((path) => readFile(path)));
@@ -135,7 +130,7 @@ test('a cold boot reaches the demo without any input, the same way every time', 
   );
   runs.forEach((run) => {
     assertDemoRuns(run);
-    assert.equal(valuesIn(run)[16], 0, 'no crash is recorded');
+    assert.equal(debuggerValues(run.log)[16], 0, 'no crash is recorded');
   });
   const [first, ...others] = await Promise.all(runs.map(capturesOf));
   others.forEach((other) => assert.deepEqual(other, first));
@@ -219,7 +214,7 @@ test('a CPU exception ends in a red screen and a record of what happened', async
       ],
     });
     assertScreenIs(result, colours.crashed);
-    const [vector, sr, pc, access, d7] = valuesIn(result).slice(16);
+    const [vector, sr, pc, access, d7] = debuggerValues(result.log).slice(16);
     assert.equal(d7, 0x12345678, 'the registers are those of the crash');
     assert.equal((sr ?? 0) & 0x2000, 0x2000, 'it happened in supervisor mode');
     const opcodes = await readFile(join(dir, name, 'payload.bin'));

@@ -32,12 +32,12 @@ a diagnostic test screen. The effects, graphics and music are still to come.
 | 0 | Toolchain and development environment | Done, with three open points |
 | 1 | Bootable floppy | Done |
 | 2 | Standard low-resolution screen | Done |
-| 3 | Timing and interrupts | Next |
-| 4 | Border removal | |
+| 3 | Timing and interrupts | Done |
+| 4 | Border removal | Next |
 | 5 | Engine foundation | |
 | 6 | Graphics and sound pipeline | |
 | 7 | Demo production | |
-| 8 | Demo in the browser | Built |
+| 8 | Demo in the browser | Published |
 
 [ROADMAP.md](ROADMAP.md) has the details of each phase.
 
@@ -76,6 +76,7 @@ npm run hatari -- --floppy build/demo.st
 | [docs/toolchain.md](docs/toolchain.md) | The tools, how they are pinned, and how to assemble |
 | [docs/boot-process.md](docs/boot-process.md) | From power-on to the demo |
 | [docs/hatari-testing.md](docs/hatari-testing.md) | Running, testing and measuring in Hatari |
+| [docs/timing.md](docs/timing.md) | Interrupts, measuring routines, and the first cycle budget |
 | [docs/web-page.md](docs/web-page.md) | The browser version and how it is published |
 | [The specification](atari_stfm_demo_development_spec.md) and [research notes](atari_stfm_technical_research.md) | What the project set out to do, and what is known about the hardware |
 
