@@ -1,14 +1,16 @@
 /**
- * The data of src/effects/plasma.s. The picture never changes: it says which of 16
+ * The data of src/effects/plasma.s. The picture never changes: it says which of 15
  * steps of a cycle of colours a pixel has. The effect moves the cycle on, line by line.
  * Pure.
  */
 
+import type { Frame } from '../frames/frame.ts';
 import { outside, shape } from './blades.ts';
-import { allOpen, toOverscanMemory, visible } from './overscan.ts';
+import { allOpen, displayedColumns, displayedLines, toOverscanMemory, visible } from './overscan.ts';
 import { encodeTable } from './tables.ts';
 
-export const steps = 16;
+/** Colour 0 is not one of them. It is black, as is the border. */
+export const steps = 15;
 /** Positions of the cycle of colours; a step of the picture is several of them. */
 export const cycle = 128;
 
@@ -36,15 +38,19 @@ export const pentagramField: Field = (() => {
 
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const;
 
+/** The colour of every pixel, 1 to 15. */
+export const plasmaColour = (field: Field, x: number, y: number): number => {
+  const threshold = ((bayer[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
+  return 1 + (((Math.floor(field(x, y) * steps + threshold) % steps) + steps) % steps);
+};
+
 export const plasmaPicture = (field: Field): Buffer =>
   toOverscanMemory(
     {
       ...visible,
-      pixels: Array.from({ length: visible.width * visible.height }, (_, index) => {
-        const [x, y] = [index % visible.width, Math.floor(index / visible.width)];
-        const threshold = ((bayer[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
-        return ((Math.floor(field(x, y) * steps + threshold) % steps) + steps) % steps;
-      }),
+      pixels: Array.from({ length: visible.width * visible.height }, (_, index) =>
+        plasmaColour(field, index % visible.width, Math.floor(index / visible.width)),
+      ),
     },
     allOpen,
   );
@@ -83,13 +89,48 @@ export const waveTable = ({ swing, turns }: (typeof waves)[number]): Buffer =>
       32 * Math.round(swing + swing * Math.sin((2 * Math.PI * turns * index) / waveLength)),
   });
 
-/** 16 colours for every position the waves can reach from a start within the cycle. */
+/** The palette of one position in the cycle. */
+export const plasmaPalette = (position: number): readonly number[] => [
+  0,
+  ...Array.from({ length: steps }, (_, step) => colourAt(position - step * (cycle / steps))),
+];
+
+/**
+ * What the effect shows in a frame, as a capture of the whole monitor sees it: the
+ * description the tests hold it to. `volume` is that of voice B.
+ */
+export const plasmaFrame = (field: Field, frame: number, volume: number): Frame => {
+  const [first, second] = waves.map(waveTable) as [Buffer, Buffer];
+  const positionOf = (line: number): number =>
+    ((2 * frame) % cycle) +
+    (first.readInt16BE(2 * (((3 * frame + 2 * volume) % waveLength) + line)) +
+      second.readInt16BE(2 * ((((-2 * frame) % waveLength) + waveLength) % waveLength + line))) / 32;
+  const palettes = Array.from({ length: lines }, (_, line) => plasmaPalette(positionOf(line)));
+  // The line at which the bottom border is opened has no time for colours 8 to 15.
+  const without = 229;
+  const word = (x: number, y: number): number => {
+    const { start, end } = displayedColumns(allOpen, y);
+    if (y >= displayedLines(allOpen).end || x < start || x >= end) return 0;
+    const colour = plasmaColour(field, x, y);
+    // Colours 1 to 7 of the next line come in while the end of this one is drawn.
+    const ahead = y > 0 && y !== without - 1 && colour < 8 && x >= 373 + 4 * colour ? 1 : 0;
+    const line = Math.max(0, y - 1) + ahead - (y === without && colour >= 8 ? 1 : 0);
+    return palettes[line]?.[colour] ?? 0;
+  };
+  return {
+    ...visible,
+    rgb: Buffer.from(
+      Array.from({ length: visible.width * visible.height }, (_, index) => {
+        const colour = word(index % visible.width, Math.floor(index / visible.width));
+        return [(colour >> 8) * 0x22, ((colour >> 4) & 7) * 0x22, (colour & 7) * 0x22];
+      }).flat(),
+    ),
+  };
+};
+
+/** The palettes of all positions the waves can reach from a start within the cycle. */
 export const plasmaColours = (): Buffer => {
   const positions = cycle + waves.reduce((sum, { swing }) => sum + 2 * swing, 0) + 1;
-  return encodeTable({
-    entry: 'word',
-    length: positions * steps,
-    valueAt: (index) =>
-      colourAt(Math.floor(index / steps) - (index % steps) * (cycle / steps)),
-  });
+  const colours = Array.from({ length: positions }, (_, position) => plasmaPalette(position)).flat();
+  return encodeTable({ entry: 'word', length: colours.length, valueAt: (index) => colours[index] ?? 0 });
 };

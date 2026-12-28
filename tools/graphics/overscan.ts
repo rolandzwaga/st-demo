@@ -50,7 +50,7 @@ export const displayedLines = ({ top, bottom }: Borders) => ({
  * borders. On a line with the left border open Hatari shows the picture 4 pixels
  * further left, so it also ends 4 pixels earlier.
  */
-const displayedColumns = (borders: Borders, y: number) =>
+export const displayedColumns = (borders: Borders, y: number) =>
   y === displayedLines(borders).start
     ? { start: normal.left, end: normalRight }
     : {

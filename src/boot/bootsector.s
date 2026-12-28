@@ -12,7 +12,7 @@
 ;
 ; Uses:     all registers; the ROM's stack (about 40 bytes plus XBIOS's own)
 ; Memory:   writes only the load range, and only after checking that it lies
-;           in the memory the ROM reports as free
+;           in the memory the ROM reports as free; the video base and the palette
 ; Interrupts: left as the ROM set them; the ROM's floppy code needs them
 ; Ends:     jumps to the payload, or stops with a colour. Never returns.
 
@@ -36,10 +36,15 @@ ssect:  dc.w    0                       ; $22  first sector       disk builder
 sectcnt: dc.w   0                       ; $24  number of sectors  disk builder
 ldaddr: dc.l    0                       ; $26  load address       disk builder
         dc.l    0                       ; $2A  fatbuf: not used
-        ds.b    11                      ; $2E  fname: not used with ldmode 1
+; The next 11 bytes are fname, not used with ldmode 1. We use the first two.
+picture: dc.w   0                       ; $2E  sectors after which the loading screen
+                                        ;      is there, 0: none     disk builder
+        ds.b    9
         ds.b    1                       ; $39  reserved
 
 boot:                                   ; $3A
+        moveq   #0,d0                   ; the ROM leaves a white screen
+        bsr.w   palette_fill
 ; Is the load range free memory?
         move.w  sectcnt(pc),d5          ; d5.w  sectors still to read
         movea.l ldaddr(pc),a3           ; a3    where the next one goes
@@ -52,7 +57,7 @@ boot:                                   ; $3A
         add.l   d1,d1                   ; sectors * 512
         add.l   a3,d1                   ; end of the range
         cmp.l   _memtop.w,d1
-        bhi.s   stop
+        bhi.w   stop
 
 ; Read it, one side of one track at a time. XBIOS keeps d3-d7 and a3-a6.
         move.w  ssect(pc),d4            ; d4.w  next logical sector
@@ -95,8 +100,29 @@ attempt:
         moveq   #SECTOR_SHIFT,d1
         lsl.w   d1,d0                   ; at most 9 * 512
         adda.w  d0,a3
+
+; The loading screen, as soon as all of it is there, and again after every chunk that
+; follows, which changes nothing. The ROM leaves both alone.
+        move.w  picture(pc),d0
+        beq.s   .loaded
+        add.w   ssect(pc),d0
+        cmp.w   d0,d4
+        bcs.s   .loaded
+        movea.l ldaddr(pc),a0
+        lea     LOADING_PICTURE(a0),a0
+        move.l  a0,d0
+        lsr.l   #8,d0
+        move.b  d0,video_base_low.w
+        lsr.w   #8,d0
+        move.b  d0,video_base_high.w
+        lea     palette.w,a1
+        lea     LOADING_COLOURS-LOADING_PICTURE(a0),a0
+        moveq   #PALETTE_COLOURS-1,d0
+.colour: move.w (a0)+,(a1)+
+        dbra    d0,.colour
+.loaded:
         sub.w   d6,d5
-        bne.s   chunk
+        bne.w   chunk
 
 ; Did all of it arrive, in the right order? (tools/disk/payload.ts)
         movea.l ldaddr(pc),a0

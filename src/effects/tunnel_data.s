@@ -5,6 +5,8 @@ tunnel_turn:                            ; 256 words, -40 to 40, rounded: 512 byt
         incbin  "tunnel.tab"
 tunnel_view:                            ; a word per block: 8000 bytes
         incbin  "tunnel.viw"
+tunnel_star:                            ; the same
+        incbin  "tunnel2.viw"
 tunnel_texture:                         ; a byte per texel: 4096 bytes
         incbin  "tunnel.tex"
         even

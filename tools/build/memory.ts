@@ -75,12 +75,14 @@ export const memoryUse = (
     bytes: long(address + memoryField),
   }));
 
+  // The loading screen lies in front of the code.
+  const loadingBytes = (labels.get('loading_end') ?? 0) - (labels.get('loading_start') ?? 0);
   const payloadEnd = loadAddress + payload.length;
   const effectMemory = long(memoryStart);
   const peakAddress = effectMemory + Math.max(0, ...effects.map(({ bytes }) => bytes)) + guardBytes;
   return {
-    codeBytes: dataStart - loadAddress,
-    dataBytes: stackEnd - dataStart,
+    codeBytes: dataStart - loadAddress - loadingBytes,
+    dataBytes: stackEnd - dataStart + loadingBytes,
     stackBytes: payloadEnd - stackEnd,
     workBytes: effectMemory - payloadEnd,
     effectMemory,

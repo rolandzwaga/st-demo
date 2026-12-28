@@ -53,6 +53,25 @@ export const tunnelView: View = (x, y) => {
   };
 };
 
+/** The same for a tunnel in the shape of a star with five points, one of them down. */
+export const starTunnelView: View = (x, y) => {
+  const angle = Math.atan2(y, x);
+  // The angle from the nearest point of the star, up to a fifth of a half turn.
+  const fifth = (2 * Math.PI) / 5;
+  const turned = angle - Math.PI / 2;
+  const away = Math.abs(turned - Math.round(turned / fifth) * fifth);
+  // How far its edge is in this direction, if its points are 1 from the middle.
+  const inner = 0.382;
+  const [cos, sin] = [Math.cos(fifth / 2), Math.sin(fifth / 2)];
+  const edge = (inner * sin) / (inner * sin * Math.cos(away) + (1 - inner * cos) * Math.sin(away));
+  const radius = Math.hypot(x, y) / edge;
+  return {
+    u: (angle / (2 * Math.PI)) * textureSize * 2,
+    v: 4200 / (radius + 36),
+    depth: 2.6 - radius / 62,
+  };
+};
+
 /** Plates of 16 x 16 with a bright and a dark edge, every other one inset. */
 const levelAt = (u: number, v: number): number => {
   const [x, y] = [u % 16, v % 16];

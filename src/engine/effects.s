@@ -66,13 +66,30 @@ effect_run:
         addq.l  #4,d0
         cmp.l   _phystop.w,d0
         bhi.w   .no_room
+        adda.l  d1,a0
+        move.l  #EFFECT_GUARD,(a0)      ; then from the end to the start
         moveq   #0,d0
-        lsr.l   #2,d1
-        beq.s   .guard
-.clear: move.l  d0,(a0)+
+        moveq   #0,d2
+        moveq   #0,d3
+        moveq   #0,d4
+        moveq   #0,d5
+        moveq   #0,d6
+        moveq   #0,d7
+        movea.l d0,a1
+        movea.l d1,a4                   ; 128 bytes at a time, 9.5 cycles per long
+        lsr.l   #7,d1
+        beq.s   .rest
+.clear: rept    4
+        movem.l d0/d2-d7/a1,-(a0)
+        endr
         subq.l  #1,d1
         bne.s   .clear
-.guard: move.l  #EFFECT_GUARD,(a0)
+.rest:  move.l  a4,d1
+        andi.w  #127,d1
+        lsr.w   #2,d1
+        bra.s   .longs
+.long:  move.l  d0,-(a0)
+.longs: dbra    d1,.long
 
         lea     effect_memory,a5
         move.l  SEQUENCE_PARAM(a2),d0
