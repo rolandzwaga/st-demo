@@ -21,7 +21,7 @@ import type { FrameAction } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { parseListing } from '../../tools/measure/listing.ts';
-import { testTune } from '../../tools/sound/test-tune.ts';
+import { dubstep } from '../../tools/sound/dubstep.ts';
 
 const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 
@@ -121,9 +121,9 @@ const machineState = [
 
 test('for ten minutes the effects follow each other without a trace and without a lost frame', async () => {
   const { image, long, byte } = await buildWithLabels('demo');
-  const round = testTune.frames.length;
-  const rounds = 20;
-  const inPicture = 700;
+  const round = dubstep.frames.length;
+  const rounds = 7;
+  const inPicture = 800;
   const inBox = 1777;
   const at = Array.from({ length: rounds }, (_, index) => index * round);
   const commands = [

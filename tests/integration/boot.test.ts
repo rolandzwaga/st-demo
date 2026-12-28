@@ -148,7 +148,7 @@ test('a payload that spans both sides of several tracks is loaded completely', a
     `        include "${payloadSource}"\n        incbin  "${filler}"\n`,
   );
   const { image, report } = await build({ outDir: join(dir, 'large'), payload: source });
-  assert.match(report.join('\n'), / in 3\d\d sectors /);
+  assert.match(report.join('\n'), / in [3-9]\d\d sectors /);
   assertDemoRuns(await boot('large-run', image));
 });
 

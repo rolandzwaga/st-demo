@@ -15,13 +15,14 @@ import { labelAddresses } from '../../tools/build/memory.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import { parseListing } from '../../tools/measure/listing.ts';
+import { dubstep } from '../../tools/sound/dubstep.ts';
 import {
   between,
   crossingsPerSecond,
   loudness,
   soundOfAvi,
 } from '../../tools/sound/recording.ts';
-import { registerTest, stepFrames, testTones, testTune } from '../../tools/sound/test-tune.ts';
+import { registerTest, stepFrames, testTones } from '../../tools/sound/register-test.ts';
 import { framesPerSecond } from '../../tools/sound/tune.ts';
 
 let dir = '';
@@ -92,7 +93,7 @@ test('the chip holds what the tune says for the frame, under both effects', asyn
   const { image } = await build({ outDir });
   const labels = await labelsOf(outDir);
   const long = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).l`;
-  const frames = [700, 701, 767, 900, 1300, 1500, 1777, 2000, 2170, 2600];
+  const frames = [800, 801, 850, 900, 1300, 1500, 1777, 2000, 2170, 2600];
   const { ok, log } = await runHatari(
     {
       media: { kind: 'floppy', image },
@@ -110,10 +111,10 @@ test('the chip holds what the tune says for the frame, under both effects', asyn
   const values = debuggerValues(log);
   const chip = [...log.matchAll(/^Reg \$([0-9A-F]{2}) : \$([0-9A-F]{2})$/gm)];
   assert.equal(chip.length, 16 * frames.length);
-  const length = testTune.frames.length;
+  const length = dubstep.frames.length;
   frames.forEach((frame, index) => {
     const position = ((values[index * 2] ?? NaN) - (values[index * 2 + 1] ?? NaN)) / 16;
-    const { registers = [] } = testTune.frames[(position - 1 + length) % length] ?? {};
+    const { registers = [] } = dubstep.frames[(position - 1 + length) % length] ?? {};
     const held = chip
       .slice(index * 16, index * 16 + 13)
       .map((match) => Number.parseInt(match[2] ?? '', 16));

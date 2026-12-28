@@ -32,9 +32,10 @@ Last updated: 2026-12-28.
 | 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Done |
 | 5 | Engine foundation | M4 | R5 | Done |
 | 6 | Graphics and sound pipeline | M5 | R6 | Done |
-| 7 | A dubstep track on the YM2149 (experiment) | - | - | Next |
-| 8 | Demo production | M6 | R7 | Not started |
+| 7 | A dubstep track on the YM2149 (experiment) | - | - | Done |
+| 8 | Demo production | M6 | R7 | Next |
 | 9 | Demo in the browser | - | - | Published; still to be seen working by a person |
+| 10 | A faster music player | - | - | Not started |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -287,18 +288,21 @@ chip has three square waves, one noise source and one envelope.
 
 Work:
 
-- [ ] Try out the sounds on their own first: a wobble bass (volume, pitch and
+- [x] Try out the sounds on their own first: a wobble bass (volume, pitch and
       the envelope as a second oscillator), sub bass, kick, snare, hi-hats.
-- [ ] Find out how far one set of register values per frame gets. Only if that is
-      not enough, look at timer effects, and at what they cost: a timer interrupt
-      cannot be served while the borders are open.
-- [ ] Compose the track: about 140 beats a minute, half-time drums, a build-up
+- [x] Find out how far one set of register values per frame gets: far enough, so
+      timer effects were not tried. A timer interrupt could not be served while the
+      borders are open.
+- [x] Compose the track: about 140 beats a minute, half-time drums, a build-up
       and a drop. Original, so that it can be published with the demo.
-- [ ] Play it in the demo, recorded from Hatari for listening.
+- [x] Play it in the demo, recorded from Hatari for listening.
+- [x] A person has listened to it: it stays.
 
-Exit criterion: the track plays from the floppy in Hatari with the effects
-running, without a missed frame, and a person who has listened to it decides
-whether it is good enough for the demo.
+Exit criterion, met on 2026-12-28: the track plays from the floppy in Hatari with
+the effects running, without a missed frame, which a test covers, and a person who
+has listened to it decides whether it is good enough for the demo. It is.
+
+Details: `docs/sound.md`.
 
 ## Phase 8: demo production
 
@@ -351,6 +355,27 @@ Hatari remains the reference. How the demo behaves in the browser is not a test
 result, and nothing is changed in the demo to suit another emulator.
 
 Details: `docs/web-page.md`.
+
+## Phase 10: a faster music player
+
+Goal: find out whether the player of phase 6 can be made faster. Added on
+2026-12-28; neither planning document has it. It depends only on phase 6.
+
+Now: 612 cycles in every frame, of which 472 go to writing the registers: 32
+each, and 56 for the mixer (measured).
+
+Work:
+
+- [ ] Look for faster ways to write the chip, such as `movep`, or several registers
+      with one instruction. Any that relies on how the chip answers at other
+      addresses needs a source, and stays an experiment until it has one.
+- [ ] See what a record laid out for the player instead of by register saves, and
+      what it costs in memory.
+- [ ] Measure each candidate with `npm run measure`.
+
+Exit criterion: the fastest version that still takes the same time in every frame,
+or proof by measurement that nothing worth having was found. The sound and border
+tests pass unchanged.
 
 ## Research gaps
 

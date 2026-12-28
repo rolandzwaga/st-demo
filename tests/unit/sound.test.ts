@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { dubstep, frameOfBar } from '../../tools/sound/dubstep.ts';
 import {
   between,
   crossingsPerSecond,
@@ -7,8 +8,8 @@ import {
   soundOfAvi,
   toWav,
 } from '../../tools/sound/recording.ts';
-import { barFrames, registerTest, testTune } from '../../tools/sound/test-tune.ts';
-import { encodeTune, tonePeriod, tuneBytes } from '../../tools/sound/tune.ts';
+import { registerTest } from '../../tools/sound/register-test.ts';
+import { encodeTune, framesPerSecond, tonePeriod, tuneBytes } from '../../tools/sound/tune.ts';
 import type { SoundFrame } from '../../tools/sound/tune.ts';
 
 const registers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
@@ -57,9 +58,35 @@ test('values that a register cannot hold are refused', () => {
   assert.throws(() => encodeTune({ frames: [], loop: 0, beats: [] }), /at least one frame/);
 });
 
-test('the tunes made for testing can be encoded, and the long one is whole bars', () => {
+test('the register test can be encoded', () => {
   assert.equal(encodeTune(registerTest).length, tuneBytes(300));
-  assert.equal(encodeTune(testTune).length, tuneBytes(16 * barFrames));
+});
+
+test('the dubstep track is 48 bars, and three bars are 256 whole frames', () => {
+  assert.equal(encodeTune(dubstep).length, tuneBytes(48 * (256 / 3)));
+  assert.deepEqual([0, 3, 12, 48].map(frameOfBar), [0, 256, 1024, 4096]);
+});
+
+test('before each drop there is half a bar of silence', () => {
+  [12, 36].forEach((drop) => {
+    const silence = dubstep.frames.slice(frameOfBar(drop) - 42, frameOfBar(drop));
+    silence.forEach(({ registers }) => assert.deepEqual(registers.slice(8, 11), [0, 0, 0]));
+    const first = dubstep.frames[frameOfBar(drop)];
+    assert.ok(first?.registers.slice(8, 11).some((volume) => volume > 0));
+  });
+});
+
+test('the envelope is started only where it was not in use', () => {
+  const inUse = dubstep.frames.map(({ registers }) => registers.slice(8, 11).includes(16));
+  dubstep.frames.forEach(({ shape }, frame) => {
+    assert.equal(shape !== undefined, inUse[frame] === true && inUse[frame - 1] !== true);
+  });
+});
+
+test('the beats that effects flash on come no more than three times a second', () => {
+  const gaps = dubstep.beats.slice(1).map((beat, index) => beat - (dubstep.beats[index] ?? 0));
+  assert.ok(dubstep.beats.length > 60);
+  assert.ok(Math.min(...gaps) > framesPerSecond / 3, String(Math.min(...gaps)));
 });
 
 const rate = 8000;

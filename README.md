@@ -10,8 +10,8 @@ bootable floppy disk, the way it would have been in the late 1980s.
 
 It is at an early stage. The floppy boots straight into our own code, which runs
 two test effects in turn: a diagnostic picture with all four screen borders open,
-and a moving box, to a test tune. The real effects, graphics and music are still
-to come.
+and a moving box, to a dubstep track for the ST's sound chip. The real effects and
+graphics are still to come.
 
 ## The idea
 
@@ -39,9 +39,10 @@ to come.
 | 4 | Border removal | Done |
 | 5 | Engine foundation | Done |
 | 6 | Graphics and sound pipeline | Done |
-| 7 | A dubstep track on the YM2149 (experiment) | Next |
-| 8 | Demo production | |
+| 7 | A dubstep track on the YM2149 (experiment) | Done |
+| 8 | Demo production | Next |
 | 9 | Demo in the browser | Published |
+| 10 | A faster music player | |
 
 [ROADMAP.md](ROADMAP.md) has the details of each phase.
 

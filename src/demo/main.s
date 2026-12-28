@@ -34,11 +34,13 @@ main:
         lea     sequence,a0
         bra.w   sequence_run
 
-; What the demo consists of: effect, frames, parameter. A bar of the tune is 96
-; frames.
+; What the demo consists of: effect, frames, parameter. The box comes with the drops
+; of the tune: bars 12 to 28 and 36 to 48, at 85 1/3 frames per bar.
 sequence:
-        dc.l    effect_picture,8*96,0
-        dc.l    effect_box,8*96,1
+        dc.l    effect_picture,1024,0
+        dc.l    effect_box,1366,1
+        dc.l    effect_picture,682,0
+        dc.l    effect_box,1024,1
         dc.l    0
 
         include "borders.s"
@@ -59,7 +61,7 @@ data_start:
         include "picture_data.s"
         even
 tune:
-        incbin  "test-tune.tun"
+        incbin  "dubstep.tun"
         even
 stack_end:
         ds.b    STACK_SIZE

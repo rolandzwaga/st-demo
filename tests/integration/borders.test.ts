@@ -34,8 +34,8 @@ const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url))
 const failureDir = join(repoRoot, 'build', 'golden-failures');
 const experiment = join(repoRoot, 'src', 'experiments', 'open_borders.s');
 
-/** The picture appears around frame 575, when the floppy drive has stopped. */
-const settledFrame = 650;
+/** The demo's picture appears around frame 719, that of the experiments earlier. */
+const settledFrame = 800;
 
 const closed: Borders = { top: false, bottom: false, left: false, right: false };
 

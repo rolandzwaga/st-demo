@@ -145,10 +145,10 @@ test('the demo starts again after a reset while it has the interrupts', async ()
         `reset-${kind}`,
         undefined,
         [
-          { frame: 700, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
-          { frame: 800, screenshot: 'again.png', debuggerCommands: state },
+          { frame: 800, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
+          { frame: 810, screenshot: 'again.png', debuggerCommands: state },
         ],
-        1700,
+        1900,
       );
       const [code, vector, wiped, codeAgain, vectorAgain] = debuggerValues(result.log);
       assert.ok(vector !== undefined && vector > 0x10000 && vector < 0x20000, 'we have the interrupt');
