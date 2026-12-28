@@ -58,6 +58,7 @@ test('every component has a directory named after its pinned version', () => {
   assert.equal(paths.hatari, `/tc/hatari-${pins.hatari.version}/bin/hatari`);
   assert.equal(paths.tosRom, `/tc/emutos-${pins.emutos.version}/etos192uk.img`);
   assert.equal(paths.rgAsm, `/tc/rg-asm-${pins.rgAsm.version}/rg-asm`);
+  assert.equal(paths.neostDir, `/tc/neost-${pins.neost.version}`);
 });
 
 test('a component counts as installed only when stamped with the very same pin', async () => {

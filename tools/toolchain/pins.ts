@@ -40,10 +40,18 @@ export type RgAsmPin = {
   readonly binary: FileDigest & { readonly pathInArchive: string };
 };
 
+export type NeostPin = {
+  readonly version: string;
+  readonly source: ArchiveSource;
+  /** What is kept of the archive: the emulator without its page, demos and ROMs. */
+  readonly webFiles: readonly string[];
+};
+
 export type Pins = {
   readonly hatari: HatariPin;
   readonly emutos: EmutosPin;
   readonly rgAsm: RgAsmPin;
+  readonly neost: NeostPin;
 };
 
 export const pins: Pins = {
@@ -94,5 +102,18 @@ export const pins: Pins = {
       sha256: 'e7745199e92f955be827d3c47bf53272d15dcff46ae293b339b3f7abf227e0f6',
       bytes: 8590472,
     },
+  },
+
+  // The emulator of the web page only; it plays no part in building or
+  // testing. NeoST (GPL 3 or later), compiled to WebAssembly by its author.
+  // The checksum is that of the released archive when it was first downloaded.
+  neost: {
+    version: '0.7.9',
+    source: {
+      url: 'https://github.com/habib256/neost/releases/download/0.7.9/NeoST-0.7.9-web-wasm.zip',
+      sha256: '095e02b2858529ee3e275958cdc13fe121c73a4b3b0e8be93a91967d35d077b7',
+      bytes: 57105192,
+    },
+    webFiles: ['index.js', 'index.wasm', 'licenses'],
   },
 };

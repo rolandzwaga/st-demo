@@ -82,6 +82,13 @@ const checkAssembler = async (paths: ToolchainPaths, { rgAsm }: Pins): Promise<F
     : { name, status: 'fail', detail: `${paths.rgAsm} does not report version ${rgAsm.version}` };
 };
 
+const checkNeost = async (paths: ToolchainPaths, { neost }: Pins): Promise<Finding> => {
+  const name = 'web emulator';
+  return (await isInstalled(paths.neostDir, neost))
+    ? { name, status: 'ok', detail: `NeoST ${neost.version} (${paths.neostDir})` }
+    : { name, status: 'fail', detail: `NeoST ${neost.version} is not installed; ${installHint}` };
+};
+
 const main = async (): Promise<void> => {
   const paths = toolchainPaths(toolchainRoot(process.env, homedir()), pins);
   const findings: readonly Finding[] = [
@@ -89,6 +96,7 @@ const main = async (): Promise<void> => {
     await checkAssembler(paths, pins),
     await checkHatari(paths, pins),
     await checkTosRom(paths, pins),
+    await checkNeost(paths, pins),
   ];
   console.log(formatFindings(findings));
   if (hasFailure(findings)) process.exitCode = 1;

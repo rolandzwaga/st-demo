@@ -33,7 +33,7 @@ Last updated: 2026-12-28.
 | 5 | Engine foundation | M4 | R5 | Not started |
 | 6 | Graphics and sound pipeline | M5 | R6 | Not started |
 | 7 | Demo production | M6 | R7 | Not started |
-| 8 | Demo in the browser | - | - | Not started; can start now |
+| 8 | Demo in the browser | - | - | Built; the page is still to be published |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -287,38 +287,35 @@ beginning to end without intervention (spec M6), and the release states:
 
 ## Phase 8: demo in the browser
 
-Goal: find out whether the compiled demo can be published on this repository's
-GitHub Pages, running in the browser in NeoST
-(<https://github.com/habib256/neost>), an Atari ST emulator with a WebAssembly
-build, and publish it if so. Neither planning document has this; it was added
-on 2026-12-28.
+Goal: publish the compiled demo on this repository's GitHub Pages, running in
+the browser in NeoST (<https://github.com/habib256/neost>), an Atari ST emulator
+with a WebAssembly build. Neither planning document has this; it was added on
+2026-12-28.
 
-It had to wait for phase 2, so that there is an actual test screen to show. That
-is there now. NeoST has not been looked into yet.
+Research, done on 2026-12-28 with NeoST 0.7.9. Decision: go ahead.
 
-Research first:
+- [x] It can be embedded in a page of ours and starts our floppy image by itself.
+- [x] The test screen boots in it and is identical to the golden frame, pixel for
+      pixel.
+- [x] It runs with the pinned EmuTOS ROM, and both may be redistributed (GPL).
+- [x] It needs static files only, so GitHub Pages can serve it.
+- [ ] Whether its video timing is accurate enough for border removal can only be
+      tried once phase 4 has something to show.
 
-- [ ] Can its WebAssembly build be embedded in a page of ours and start our
-      floppy image by itself?
-- [ ] Does the test screen boot in it and look the same as in Hatari? How
-      accurate is its video timing, which the border removal of phase 4 will
-      depend on?
-- [ ] Which ROM does it need, and may we redistribute that ROM and the
-      emulator itself?
-- [ ] Does it run on GitHub Pages, which serves static files only and does not
-      let a site set its own HTTP headers?
-- [ ] Decide whether to go ahead, and record why.
+Then:
 
-Then, only if the answer is yes:
+- [x] A page that runs the image, with the emulator pinned like the other tools.
+- [x] A GitHub Actions job that publishes it after every merge to `main`, using
+      the image built and tested in the same run.
+- [ ] First publication. It needs GitHub Pages to be enabled in the repository's
+      settings, with "GitHub Actions" as the source.
 
-- [ ] A page that runs the image, with the emulator pinned like the other tools.
-- [ ] Publish it from GitHub Actions, using the image built from `main`.
-
-Exit criteria: either the published page boots the image and shows the test
-screen, or the reason it cannot is recorded here.
+Exit criterion: the published page boots the image and shows the test screen.
 
 Hatari remains the reference. How the demo behaves in the browser is not a test
 result, and nothing is changed in the demo to suit another emulator.
+
+Details: `docs/web-page.md`.
 
 ## Research gaps
 

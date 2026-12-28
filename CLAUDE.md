@@ -13,6 +13,7 @@ Read before working:
 - `docs/toolchain.md`, `docs/hatari-testing.md`: how to build and run.
 - `docs/boot-process.md`: the disk, the boot sector, the machine state the demo
   starts in, and what the solid colours on the screen mean.
+- `docs/web-page.md`: the browser version and how it is published.
 
 ## The target
 
@@ -34,6 +35,10 @@ npm run doctor
 
 ```bash
 npm run build
+```
+
+```bash
+npm run build:site
 ```
 
 ```bash
@@ -83,6 +88,9 @@ If the doctor reports a missing tool, run `npm run toolchain:install`.
 
 - Golden frames are in `tests/golden/`. Replace one only for an intended change,
   and only after looking at the new capture.
+
+- NeoST only shows the demo on the web page. Never use it as evidence, and never
+  change the demo to suit it.
 
 ## Working method
 
