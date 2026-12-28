@@ -38,7 +38,7 @@ wait_nops macro
 ; The three switches. Each takes the same time whether it is wanted or not. A
 ; move.b dn,(an) takes 8 cycles and writes in the second four of them.
 ;
-; d0.b = 2 high resolution, d1.b = 0 low, d2.b = 2 50 Hz, d3.b = 0 60 Hz
+; d0.b = 2 high resolution and 50 Hz, d1.b = 0 low resolution and 60 Hz
 ; a0 = shift_mode, a1 = sync_mode
 
 ; 20 cycles. High resolution at cycle 0 of the line, low again at 12.
@@ -55,8 +55,8 @@ switch_left macro
 ; 16 cycles. 60 Hz at cycle 376, 50 Hz again at 384.
 switch_right macro
         ifne    OPEN_RIGHT
-        move.b  d3,(a1)
-        move.b  d2,(a1)
+        move.b  d1,(a1)
+        move.b  d0,(a1)
         else
         wait_nops 4
         endc
@@ -88,6 +88,37 @@ line_middle macro
         else
         wait_nops \1
         endc
+        endm
+
+; open_top: open the top border and synchronise, \1 turns of 12 cycles after the
+; start. A handler has to have the same number of cycles before it as borders_vbl, or
+; make up for the difference. Ends SYNC_NOPS+2 nops before cycle 508 of the first
+; line. Goes to .done if the border did not open.
+;
+; Changes:  d4, d5
+open_top macro
+; Top: at cycle 502 of line 33 the GLUE starts the display if the frequency is
+; 60 Hz. The interrupt comes within a few cycles of the same place. The pulse
+; may come some 25 cycles earlier or 30 later.
+        move.w  #\1-1,d4
+.top:   dbra    d4,.top
+        ifne    OPEN_TOP
+        move.b  d1,(a1)
+        wait_nops 14
+        move.b  d0,(a1)
+        endc
+
+; Synchronise with the first displayed line: the video counter's lowest byte
+; leaves 0 when the line's first bytes are fetched, and then advances by 2 every
+; 4 cycles. The shift takes 4 cycles less for every 2 the counter is ahead, so
+; that everything after it is at the same cycle in every frame.
+        moveq   #0,d5
+        move.w  #SYNC_TRIES-1,d4
+.sync:  move.b  video_count_low.w,d5
+        dbne    d4,.sync
+        beq.w   .done                   ; the top border did not open
+        neg.w   d5
+        lsl.l   d5,d5
         endm
 
 ; borders_vbl: level 4 interrupt handler, once per frame. Keeps the CPU for
@@ -122,28 +153,7 @@ borders_vbl:
         moveq   #SYNC_50HZ,d2
         moveq   #0,d3
 
-; Top: at cycle 502 of line 33 the GLUE starts the display if the frequency is
-; 60 Hz. The interrupt comes within a few cycles of the same place. The pulse
-; may come some 25 cycles earlier or 30 later.
-        move.w  #TOP_DELAY-1,d4
-.top:   dbra    d4,.top
-        ifne    OPEN_TOP
-        move.b  d3,(a1)
-        wait_nops 14
-        move.b  d2,(a1)
-        endc
-
-; Synchronise with the first displayed line: the video counter's lowest byte
-; leaves 0 when the line's first bytes are fetched, and then advances by 2 every
-; 4 cycles. The shift takes 4 cycles less for every 2 the counter is ahead, so
-; that everything after it is at the same cycle in every frame.
-        moveq   #0,d5
-        move.w  #SYNC_TRIES-1,d4
-.sync:  move.b  video_count_low.w,d5
-        dbne    d4,.sync
-        beq.w   .done                   ; the top border did not open
-        neg.w   d5
-        lsl.l   d5,d5
+        open_top TOP_DELAY
         wait_nops SYNC_NOPS
 
         ifne    OPEN_TOP
@@ -171,7 +181,7 @@ borders_vbl:
         switch_stabilise
         wait_nops 4
         ifne    OPEN_BOTTOM
-        move.b  d3,(a1)                 ; cycle 480
+        move.b  d1,(a1)                 ; cycle 480
         else
         wait_nops 2
         endc
@@ -179,7 +189,7 @@ borders_vbl:
         move.w  #END_LINE-LAST_LINE-2,d4 ; 8 cycles
         wait_nops 4
         switch_left
-        move.b  d2,(a1)                 ; cycle 20
+        move.b  d0,(a1)                 ; cycle 20
         line_middle 87
         switch_right
         wait_nops 13

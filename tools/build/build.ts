@@ -13,7 +13,10 @@ import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealPayload } from '../disk/payload.ts';
 import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
 import { toColourWords, toPaletteWords } from '../graphics/planar.ts';
+import { pentagramField, plasmaColours, plasmaPicture, waves, waveTable } from '../graphics/plasma.ts';
+import { sineTable } from '../graphics/tables.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
+import { encodeView, tunnelPalettes, tunnelTexture, tunnelView } from '../graphics/tunnel.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
 import { dubstep } from '../sound/dubstep.ts';
@@ -36,7 +39,15 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'overscan.scr': () => toOverscanMemory(overscanPattern, allOpen),
   'sound-test.tun': () => encodeTune(registerTest),
   'dubstep.tun': () => encodeTune(dubstep),
+  'plasma.pal': plasmaColours,
+  'plasma.scr': () => plasmaPicture(pentagramField),
+  'plasma1.tab': () => waveTable(waves[0]),
+  'plasma2.tab': () => waveTable(waves[1]),
   'raster.pal': () => toColourWords(rasterColours),
+  'tunnel.pal': tunnelPalettes,
+  'tunnel.tab': () => sineTable(256, 40),
+  'tunnel.tex': tunnelTexture,
+  'tunnel.viw': () => encodeView(tunnelView),
 };
 
 /**

@@ -16,6 +16,7 @@ TUNE_BYTES      equ     16
 ; frames since the latest beat in its highest byte, which the 68000 does not look at.
 PLAY_BYTES      equ     32
 PLAY_MIXER      equ     15              ; where the value of register 7 is
+PLAY_VOLUME_B   equ     19              ; and of register 9
 
 ; music_tick: play one frame. Called by the vertical blank handlers.
 ;

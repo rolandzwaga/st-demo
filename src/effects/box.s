@@ -12,8 +12,6 @@
 BOX_SIZE        equ     32
 BOX_X_MAX       equ     286             ; the last position that fits: 48 pixels, the
 BOX_Y_MAX       equ     168             ; widest it gets, from a multiple of 16
-SCREEN_BYTES    equ     32000           ; a multiple of 256
-SCREEN_LINE     equ     160
 
 ; Its memory: the screens, then:
 BOX_DRAWN       equ     2*SCREEN_BYTES  ; .l x 2  where the box is in each screen, or 0
