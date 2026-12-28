@@ -1,5 +1,5 @@
 /**
- * The test screen, booted from the floppy image and compared with its golden
+ * The demo's screen, booted from the floppy image and compared with its golden
  * frame: once at a fixed frame, and throughout ten minutes.
  *
  * Needs the installed toolchain: npm run toolchain:install
@@ -17,12 +17,12 @@ import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 
-const golden = fileURLToPath(new URL('../golden/test-screen.png', import.meta.url));
+const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 const failureDir = join(repoRoot, 'build', 'golden-failures');
 
 const tenMinutes = 30_000;
-/** The first is well after the boot; the picture appears around frame 415. */
-const firstCapture = 600;
+/** The first is well after the boot; the picture appears around frame 575. */
+const firstCapture = 650;
 
 let dir = '';
 let image = '';
@@ -60,13 +60,13 @@ const run = async (name: string, captures: readonly number[]): Promise<RunResult
   return result;
 };
 
-test('the floppy boots into the test screen, exactly as in its golden frame', async () => {
+test('the floppy boots into the borderless screen, exactly as in its golden frame', async () => {
   const result = await run('golden', [firstCapture]);
   const { ok, message } = await checkGolden({
     golden,
     capture: result.screenshots[0] ?? '',
     failureDir,
-    name: 'test-screen',
+    name: 'overscan',
   });
   assert.ok(ok, message);
 
@@ -105,7 +105,7 @@ test('for ten minutes the picture does not change and no frame is missed', async
     golden,
     capture: screenshots.at(-1) ?? '',
     failureDir,
-    name: 'test-screen-after-ten-minutes',
+    name: 'overscan-after-ten-minutes',
   });
   assert.ok(ok, message);
 });

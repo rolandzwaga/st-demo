@@ -15,7 +15,9 @@ Read before working:
   starts in, and what the solid colours on the screen mean.
 - `docs/timing.md`: who serves the interrupts, how to measure a routine, and the
   first cycle budget.
-- `docs/web-page.md`: the browser version and how it is published.
+- `docs/borders.md`: how the borders are opened, what that needs, and the picture's
+  layout in memory.
+- `docs/web-page.md`: the browser version, the releases, and how they are published.
 
 ## The target
 
@@ -74,6 +76,9 @@ If the doctor reports a missing tool, run `npm run toolchain:install`.
   timings. Where timing matters, use `npm run measure` (`docs/timing.md`) and say
   that it was measured.
 - No two boots reach the demo at the same cycle. Synchronise; never rely on it.
+- The border code is right in one 4-cycle slot only. After touching
+  `src/engine/borders.s`, run `tests/integration/borders.test.ts`. The CPU must be in
+  `stop` when the vertical blank interrupt comes.
 - The manual for the pinned assembler is `README.md` in the rg-asm directory
   of the toolchain (the doctor prints the path). Use it, not the website.
 - For every routine: document the registers it changes, its stack use, the

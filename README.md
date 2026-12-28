@@ -3,12 +3,14 @@
 A demo for the Atari 1040 STFM, written in 68000 assembly and delivered as a
 bootable floppy disk, the way it would have been in the late 1980s.
 
-**[Run it in the browser](https://rolandzwaga.github.io/st-demo/)**
+**[Run it in the browser](https://rolandzwaga.github.io/st-demo/)** or
+**[download the floppy image](https://github.com/rolandzwaga/st-demo/releases)**
 
-![The diagnostic test screen](tests/golden/test-screen.png)
+![The diagnostic picture, with all four borders open](tests/golden/overscan.png)
 
-It is at an early stage. The floppy boots straight into our own code and shows
-a diagnostic test screen. The effects, graphics and music are still to come.
+It is at an early stage. The floppy boots straight into our own code, opens all
+four screen borders and shows a diagnostic picture. The effects, graphics and
+music are still to come.
 
 ## The idea
 
@@ -16,8 +18,8 @@ a diagnostic test screen. The effects, graphics and music are still to come.
   out of 512, a YM2149 sound chip and one floppy drive. Nothing that only later
   models had, such as a blitter or hardware scrolling.
 - **Borderless.** The ST normally surrounds its picture with a wide border.
-  Removing it takes code that is timed to the processor cycle, and it is the
-  first big technical goal.
+  Removing it takes code that is timed to the processor cycle. It was the first
+  big technical goal, and works in the emulator.
 - **Built with AI.** The code is written with an AI coding agent, working from a
   specification. So everything is built to be checked: pinned tools, repeatable
   builds, and tests that boot the floppy and compare the screen pixel by pixel.
@@ -33,8 +35,8 @@ a diagnostic test screen. The effects, graphics and music are still to come.
 | 1 | Bootable floppy | Done |
 | 2 | Standard low-resolution screen | Done |
 | 3 | Timing and interrupts | Done |
-| 4 | Border removal | Next |
-| 5 | Engine foundation | |
+| 4 | Border removal | Done |
+| 5 | Engine foundation | Next |
 | 6 | Graphics and sound pipeline | |
 | 7 | Demo production | |
 | 8 | Demo in the browser | Published |
@@ -77,7 +79,8 @@ npm run hatari -- --floppy build/demo.st
 | [docs/boot-process.md](docs/boot-process.md) | From power-on to the demo |
 | [docs/hatari-testing.md](docs/hatari-testing.md) | Running, testing and measuring in Hatari |
 | [docs/timing.md](docs/timing.md) | Interrupts, measuring routines, and the first cycle budget |
-| [docs/web-page.md](docs/web-page.md) | The browser version and how it is published |
+| [docs/borders.md](docs/borders.md) | How the borders are opened, and what that relies on |
+| [docs/web-page.md](docs/web-page.md) | The browser version, the releases, and how they are published |
 | [The specification](atari_stfm_demo_development_spec.md) and [research notes](atari_stfm_technical_research.md) | What the project set out to do, and what is known about the hardware |
 
 ## Licence

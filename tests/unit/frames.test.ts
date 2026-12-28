@@ -7,7 +7,13 @@ import { compareFrames, crop, differenceFrame } from '../../tools/frames/frame.t
 import type { Frame } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng, encodePng } from '../../tools/frames/png.ts';
-import { testPalette, testPattern } from '../../tools/graphics/test-pattern.ts';
+import {
+  allOpen,
+  expectedCapture,
+  overscanPattern,
+  rasterColours,
+} from '../../tools/graphics/overscan.ts';
+import { testPalette } from '../../tools/graphics/test-pattern.ts';
 
 const draw = (
   width: number,
@@ -88,22 +94,10 @@ test('a capture that differs from its golden frame is kept, with a difference im
   }
 });
 
-test('the golden frame of the test screen is the picture it was made from', async () => {
+test('the golden frame of the demo is the picture it was made from', async () => {
   // Independent of the conversion to bitplanes and of the assembly code: the
   // description of the pattern, drawn straight into the area Hatari shows.
-  const [left, top] = [48, 29];
-  const rgbOf = (colour: number): readonly number[] =>
-    [8, 4, 0].map((shift) => ((colour >> shift) & 7) * 0x22);
-  const border = rgbOf(testPalette[0] ?? NaN);
-  const expected = draw(416, 276, (x, y) => {
-    const [column, line] = [x - left, y - top];
-    const inside = column >= 0 && column < 320 && line >= 0 && line < 200;
-    return inside
-      ? rgbOf(testPalette[testPattern.pixels[line * 320 + column] ?? NaN] ?? NaN)
-      : border;
-  });
-  const golden = decodePng(
-    await readFile(new URL('../golden/test-screen.png', import.meta.url)),
-  );
+  const golden = decodePng(await readFile(new URL('../golden/overscan.png', import.meta.url)));
+  const expected = expectedCapture(overscanPattern, testPalette, allOpen, rasterColours);
   assert.deepEqual(compareFrames(expected, golden), { kind: 'same' });
 });

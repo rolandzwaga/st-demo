@@ -6,14 +6,14 @@ project's machine profile. They are not proof of what a physical ST does.
 
 ## Who serves the interrupts
 
-At the start the ROM does. The demo shows its picture, waits until the ROM has
-switched the floppy drive off, and then calls `interrupts_take`
-(`src/engine/interrupts.s`). From then on:
+At the start the ROM does. The demo waits until the ROM has switched the floppy
+drive off, and then calls `interrupts_take` (`src/engine/interrupts.s`). From then
+on:
 
 | Interrupt | Level | |
 |---|---|---|
 | Horizontal blank | 2 | Below our interrupt level, 3, so it does not occur |
-| Vertical blank | 4 | Ours: counts the frame, 44 cycles plus entry |
+| Vertical blank | 4 | Ours: counts the frame, 44 cycles plus entry. The demo then puts `borders_vbl` in its place, which also counts (`borders.md`). |
 | MFP: 200 Hz clock, keyboard, everything else | 6 | Masked; stays pending |
 
 `interrupts_restore` gives everything back. Three things to know:
@@ -84,7 +84,7 @@ less a counting loop gets done.
 moves from line to line in steps of 4, a spread of 20 cycles. Entering an
 interrupt takes a varying time. Border removal needs better than that, so an
 interrupt alone will not do: the code has to synchronise with the beam after it
-is entered.
+is entered. `borders.md` tells how.
 
 One trap found on the way: with both interrupts on, the vertical blank interrupt
 arrives during the first instruction of a horizontal one. A status register

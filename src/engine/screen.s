@@ -1,4 +1,5 @@
-; The ordinary low-resolution screen: 320 x 200, 16 colours, 50 Hz.
+; The low-resolution screen, 16 colours, 50 Hz: 320 x 200, or more with the
+; borders open (borders.s).
 ;
 ; Registers and system variables: The Concise Atari ST Reference Guide,
 ; appendix A ($466) and appendix B ($FF8201 to $FF8260).
@@ -8,7 +9,8 @@
 ; The display is black while it changes over, so nothing half-set is seen.
 ;
 ; In:       a0.l  bitmap, 32000 bytes, on a 256-byte boundary (the hardware
-;                 has no register for the lowest address byte)
+;                 has no register for the lowest address byte); more with the
+;                 borders open
 ;           a1.l  palette, 16 words
 ; Changes:  d0, d1, a1
 ; Stack:    4 bytes beyond the return address, 8 while waiting
