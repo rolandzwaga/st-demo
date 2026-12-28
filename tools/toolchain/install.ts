@@ -57,13 +57,18 @@ const say = (message: string): void => {
   console.error(`[toolchain] ${message}`);
 };
 
+/** Runs apt-get as root: directly, or through sudo if that needs no password. */
+const aptGet = (...args: readonly string[]) => {
+  const command = ['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', ...args];
+  return process.getuid?.() === 0
+    ? execOrThrow('env', command.slice(1))
+    : execOrThrow('sudo', ['-n', ...command]);
+};
+
 const installSystemPackages = async (): Promise<void> => {
-  const env = { ...process.env, DEBIAN_FRONTEND: 'noninteractive' };
   say(`installing system packages: ${systemPackages.join(' ')}`);
-  await execOrThrow('apt-get', ['update', '-qq'], { env });
-  await execOrThrow('apt-get', ['install', '-y', '--no-install-recommends', ...systemPackages], {
-    env,
-  });
+  await aptGet('update', '-qq');
+  await aptGet('install', '-y', '--no-install-recommends', ...systemPackages);
 };
 
 const isAvailable = ({ probe: [command, ...args] }: Prerequisite): Promise<boolean> =>
