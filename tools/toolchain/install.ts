@@ -18,7 +18,7 @@ import { exists } from '../lib/files.ts';
 import { reportsHatariVersion, reportsRgAsmVersion } from './checks.ts';
 import { isInstalled, stampFor, stampPath, toolchainPaths, toolchainRoot } from './paths.ts';
 import { pins } from './pins.ts';
-import type { EmutosPin, HatariPin, RgAsmPin } from './pins.ts';
+import type { EmutosPin, HatariPin, NeostPin, RgAsmPin } from './pins.ts';
 
 /** Debian/Ubuntu packages needed to fetch and build the toolchain. */
 const systemPackages = [
@@ -198,6 +198,19 @@ const fetchRgAsm =
     }
   };
 
+const fetchNeost =
+  (pin: NeostPin, work: string) =>
+  async (dest: string): Promise<void> => {
+    const archive = join(work, 'neost.zip');
+
+    say(`neost ${pin.version}: fetching ${pin.source.url}`);
+    await download(pin.source.url, archive);
+    await requireDigest(archive, pin.source, 'The NeoST archive');
+    // unzip fails if a pattern matches nothing, so none of them can go missing.
+    const patterns = pin.webFiles.flatMap((name) => (name.includes('.') ? [name] : [`${name}/*`]));
+    await execOrThrow('unzip', ['-q', archive, ...patterns, '-d', dest]);
+  };
+
 type Outcome = 'already installed' | 'installed';
 
 /**
@@ -248,7 +261,7 @@ const main = async (): Promise<void> => {
   await mkdir(paths.root, { recursive: true });
   const work = await mkdtemp(join(tmpdir(), 'st-demo-toolchain-'));
   try {
-    // The two downloads come first: they take seconds, the Hatari build minutes.
+    // The downloads come first: they take seconds, the Hatari build minutes.
     const rgAsm = await installComponent(paths.rgAsmDir, pins.rgAsm, fetchRgAsm(pins.rgAsm, work));
     say(`rg-asm ${pins.rgAsm.version}: ${rgAsm} (${paths.rgAsmDir})`);
 
@@ -258,6 +271,9 @@ const main = async (): Promise<void> => {
       fetchEmutos(pins.emutos, work),
     );
     say(`emutos ${pins.emutos.version}: ${emutos} (${paths.emutosDir})`);
+
+    const neost = await installComponent(paths.neostDir, pins.neost, fetchNeost(pins.neost, work));
+    say(`neost ${pins.neost.version}: ${neost} (${paths.neostDir})`);
 
     const hatari = await installComponent(
       paths.hatariDir,

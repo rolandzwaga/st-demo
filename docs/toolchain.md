@@ -31,15 +31,16 @@ assembler is used. The emulator side is in `hatari-testing.md`.
 
 | Command | What it does |
 |---|---|
-| `npm ci` | Installs the two development dependencies (TypeScript, Node types). |
+| `npm ci` | Installs the development dependencies: TypeScript, `pngjs` for the captures, and type definitions. |
 | `npm run toolchain:install` | Installs the pinned toolchain. Does nothing if it is already there. |
 | `npm run doctor` | Verifies that the installed toolchain is exactly the pinned one. |
 | `npm run build` | Builds the bootable floppy image `build/demo.st`. See `boot-process.md`. |
+| `npm run build:site` | Builds the web site in `build/site`. See `web-page.md`. |
 | `npm run asm -- <file.s> -o <out>` | Assembles one source file. |
 | `npm run hatari -- [options]` | Runs the emulated machine. See `hatari-testing.md`. |
 | `npm run check` | Type-checks the host tools and tests. |
 | `npm test` | Unit tests of the planning code. Need no toolchain. |
-| `npm run test:integration` | Runs the real assembler and emulator. Needs the toolchain. Takes about 15 seconds. |
+| `npm run test:integration` | Runs the real assembler and emulator. Needs the toolchain. Takes about 70 seconds, most of it a ten-minute run of the emulated machine. |
 
 On Debian or Ubuntu, `npm run toolchain:install -- --system-packages` also
 installs the build requirements with apt. It needs to be root, or able to use
@@ -57,6 +58,7 @@ set. Each component has a directory named after its version:
 st-demo-toolchain/
 ├── hatari-2.6.1/      bin/hatari, share/
 ├── emutos-1.4/        etos192uk.img
+├── neost-0.7.9/       index.js, index.wasm, licenses/
 └── rg-asm-0.14.35/    rg-asm, README.md (its manual), RELEASE-NOTES.md, licences
 ```
 
@@ -72,6 +74,7 @@ A component is built in `<name>.partial` and renamed into place when complete.
 | Hatari | 2.6.1 | GPL 2 or later | `github.com/hatari/hatari`, tag `v2.6.1`, built from source | The tag must resolve to the pinned commit |
 | EmuTOS | 1.4, 192 KB UK image | GPL 2 | SourceForge, `emutos-192k-1.4.zip` | SHA-256 of the archive and of the ROM image |
 | rg-asm | 0.14.35, Linux x86-64 | MIT or Apache 2.0 | The vendor's download bucket | SHA-256 of the archive and of the executable |
+| NeoST | 0.7.9, WebAssembly | GPL 3 or later | Its GitHub release, `NeoST-0.7.9-web-wasm.zip` | SHA-256 of the archive |
 
 Notes:
 
@@ -91,6 +94,8 @@ Notes:
 - **rg-asm** is distributed as a binary; no public source repository is known.
   The vendor publishes checksums only inside the archive, so the archive pin
   is trust on first use. The archive carries MIT and Apache 2.0 licence texts.
+- **NeoST** is used by the web page only (`web-page.md`), never for building or
+  testing. Its archive pin is trust on first use too.
 
 ## Changing a pin
 
@@ -277,6 +282,8 @@ fast (three releases on the day it was pinned), and the two findings above.
 and runs both test suites, so the image is booted in Hatari there too. The
 toolchain is cached under a key made from the files in `tools/toolchain/`; a
 changed pin therefore builds a new one.
+
+On a push to `main` a second job then publishes the web page (`web-page.md`).
 
 The actions it uses are pinned to commits, with the release in a comment.
 

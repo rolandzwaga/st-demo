@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>st-demo: an Atari ST demo in the browser</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0 auto; padding: 1.5rem 1rem 3rem; max-width: 832px;
+    background: #14161a; color: #d8dbe0; font: 16px/1.5 system-ui, sans-serif;
+  }
+  h1 { margin: 0 0 1rem; font-size: 1.4rem; }
+  a { color: #8fb8ff; }
+  /* The emulator sets the canvas size itself, in its own style attribute. */
+  canvas {
+    display: block; width: 100% !important; height: auto !important;
+    background: #000; image-rendering: pixelated;
+  }
+  #status { min-height: 1.5em; margin: .5rem 0 1.5rem; color: #a7adb8; }
+  footer { font-size: .875rem; color: #a7adb8; }
+</style>
+</head>
+<body>
+<h1>st-demo</h1>
+<canvas id="canvas" width="832" height="552" aria-label="The screen of the emulated Atari ST"></canvas>
+<p id="status" role="status">Loading the emulator…</p>
+<p>
+  A demo for the Atari 1040 STFM, written in 68000 assembly. This page starts an
+  emulated ST with the floppy image built from the latest sources. Work in
+  progress: for now it shows a test screen.
+</p>
+<p>
+  <a href="https://github.com/rolandzwaga/st-demo">Sources and documentation</a> ·
+  <a href="demo.st" download>Download the floppy image</a>
+</p>
+<footer>
+  Runs in <a href="https://github.com/habib256/neost/tree/@NEOST_VERSION@">NeoST @NEOST_VERSION@</a>
+  (GPL 3 or later) with the <a href="https://emutos.sourceforge.io/">EmuTOS @EMUTOS_VERSION@</a> ROM (GPL 2);
+  the links lead to their source code.
+  Licences: <a href="emulator/licenses/GPL-3.0.txt">GPL 3</a>,
+  <a href="emulator/licenses/GPL-2.0.txt">GPL 2</a>,
+  <a href="emulator/licenses/THIRD-PARTY.txt">parts of NeoST</a>.
+  The demo is developed and tested in Hatari; what you see here is not a test result.
+</footer>
+<script>
+  const statusLine = document.getElementById('status');
+  const say = (text) => { statusLine.textContent = text; };
+  const fail = (error) => {
+    console.error(error);
+    say('The emulator stopped: ' + (error?.message ?? error) + '. If reloading does not help, try a recent browser.');
+  };
+
+  const download = async (path) => {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(path + ': HTTP ' + response.status);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  const files = Promise.all(['etos192uk.img', 'demo.st'].map(download));
+  files.catch(fail);
+
+  /** Browsers that have it let the emulator pause in the middle of a frame. */
+  const canSuspend =
+    typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
+
+  // What the emulator's own script, loaded below, expects to find.
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    noInitialRun: true,
+    print: console.log,
+    printErr: console.warn,
+    onAbort: fail,
+    onFrameFailed: fail,
+    instantiateWasm: (imports, done) => {
+      if (canSuspend) {
+        imports.env.neost_jspi_park = new WebAssembly.Suspending(imports.env.neost_jspi_park);
+      }
+      WebAssembly.instantiateStreaming(fetch('emulator/index.wasm'), imports).then(
+        ({ instance, module }) => {
+          if (canSuspend) {
+            Module.neostTickPromising = WebAssembly.promising(instance.exports.neost_web_tick);
+            Module.neostJspi = true;
+          }
+          done(instance, module);
+        },
+      ).catch(fail);
+      return {};
+    },
+    onRuntimeInitialized: () => {
+      files.then(([rom, floppy]) => {
+        Module.FS.mkdir('/st');
+        Module.FS.writeFile('/st/etos192uk.img', rom);
+        Module.FS.writeFile('/st/demo.st', floppy);
+        // Show the borders too, instead of zooming in on the picture.
+        Module.ccall('neost_set_auto_zoom', null, ['number'], [0]);
+        Module.callMain(['/st/etos192uk.img', '/st/demo.st']);
+        say('Running: a 1040 ST with 1 MB. It boots from the floppy in about eight seconds.');
+      }).catch(fail);
+    },
+  };
+</script>
+<script src="emulator/index.js" onerror="fail(new Error('emulator/index.js did not load'))"></script>
+</body>
+</html>

@@ -14,6 +14,8 @@ export type ToolchainPaths = {
   readonly rgAsmDir: string;
   /** The assembler executable. */
   readonly rgAsm: string;
+  /** The browser emulator: the files named in its pin. */
+  readonly neostDir: string;
 };
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -46,6 +48,7 @@ export const toolchainPaths = (root: string, pins: Pins): ToolchainPaths => {
     tosRom: join(emutosDir, basename(pins.emutos.rom.pathInArchive)),
     rgAsmDir,
     rgAsm: join(rgAsmDir, pins.rgAsm.binary.pathInArchive),
+    neostDir: join(root, `neost-${pins.neost.version}`),
   };
 };
 

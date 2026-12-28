@@ -12,6 +12,7 @@
     "toolchain:install": "node tools/toolchain/install.ts",
     "doctor": "node tools/toolchain/doctor.ts",
     "build": "node tools/build/cli.ts",
+    "build:site": "node tools/web/cli.ts",
     "asm": "node tools/asm/cli.ts",
     "hatari": "node tools/hatari/cli.ts",
     "check": "tsc --noEmit",
