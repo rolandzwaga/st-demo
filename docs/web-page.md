@@ -71,7 +71,7 @@ Limits:
 - Tried in Chromium only, at desktop and phone size, and with JSPI (a recent
   WebAssembly feature) switched off. Firefox and Safari were not tried. NeoST's
   notes name recent versions of both as working.
-- The page has no sound. NeoST hands its sound to the page, and ours does
-  nothing with it. That is for when there is music.
+- The page has no sound, although the demo has music now. NeoST hands its sound to
+  the page, and ours does nothing with it.
 - No automatic test opens the page in a browser. The tests check that the site
   is complete and carries the right floppy image.

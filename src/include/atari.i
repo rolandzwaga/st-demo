@@ -18,6 +18,10 @@ shift_mode      equ     $ffff8260       ; .b  bits 0-1: resolution
 SHIFT_LOW       equ     0               ; 320 x 200, 4 planes
 
 psg_select      equ     $ffff8800       ; .b  write: register number, read: its value
+psg_data        equ     $ffff8802       ; .b  write: value for the selected register
+PSG_MIXER       equ     7               ; bits 0-2 tone off, 3-5 noise off, 6-7 port directions
+MIXER_PORTS     equ     %11000000
+MIXER_ALL_OFF   equ     %00111111
 PSG_PORT_A      equ     14
 PORT_A_DRIVES   equ     %00000110       ; 0 selects drive A (bit 1), B (bit 2)
 

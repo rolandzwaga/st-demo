@@ -38,6 +38,8 @@ export type RunResult = {
   readonly logFile: string;
   readonly screenshots: readonly string[];
   readonly missingScreenshots: readonly string[];
+  /** The recording that was asked for. */
+  readonly movie?: string;
 };
 
 const mediaFile = (media: Media): string | undefined => {
@@ -101,7 +103,8 @@ export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<Run
   if (plan.env['HOME'] !== undefined) await mkdir(plan.env['HOME'], { recursive: true });
   await copyFile(machineProfile, profile);
   // A capture left by an earlier run must never pass for one made by this run.
-  await Promise.all(plan.screenshots.map((path) => rm(path, { force: true })));
+  const captures = [...plan.screenshots, ...(plan.movie === undefined ? [] : [plan.movie])];
+  await Promise.all(captures.map((path) => rm(path, { force: true })));
   await Promise.all(plan.scripts.map(({ path, content }) => writeFile(path, content)));
 
   const timeoutMs = options.timeoutMs ?? defaultTimeoutMs(spec);
@@ -114,7 +117,9 @@ export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<Run
   const present = await Promise.all(plan.screenshots.map(exists));
   const screenshots = plan.screenshots.filter((_, index) => present[index] === true);
   const missingScreenshots = plan.screenshots.filter((_, index) => present[index] !== true);
-  const ok = result.code === 0 && !result.timedOut && missingScreenshots.length === 0;
+  const movieMissing = plan.movie !== undefined && !(await exists(plan.movie));
+  const ok =
+    result.code === 0 && !result.timedOut && missingScreenshots.length === 0 && !movieMissing;
 
   const logFile = join(outDir, 'hatari.log');
   await writeFile(logFile, result.output);
@@ -149,5 +154,6 @@ export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<Run
     logFile,
     screenshots,
     missingScreenshots,
+    ...(plan.movie === undefined ? {} : { movie: plan.movie }),
   };
 };

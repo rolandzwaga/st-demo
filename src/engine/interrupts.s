@@ -61,14 +61,19 @@ interrupts_restore:
         move.w  (sp)+,sr
         rts
 
-; vbl_handler: interrupt handler, level 4, once per frame. Counts the frame.
+; vbl_handler: interrupt handler, level 4, once per frame. Counts the frame and
+; plays the music.
 ;
 ; Changes:  nothing
-; Stack:    none beyond the exception frame
+; Stack:    20 bytes beyond the exception frame
 ; Memory:   _frclock, the ROM's own frame counter. So everything that waits for
-;           a frame works the same whoever serves the interrupt.
+;           a frame works the same whoever serves the interrupt. What music_tick
+;           changes.
 vbl_handler:
         addq.l  #1,_frclock.w
+        movem.l d0/a0-a2,-(sp)
+        bsr.w   music_tick
+        movem.l (sp)+,d0/a0-a2
         rte
 
 interrupts_saved:

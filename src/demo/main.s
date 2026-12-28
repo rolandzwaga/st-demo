@@ -27,13 +27,18 @@ main:
         bsr.w   exceptions_install
         bsr.w   drives_wait_off
         bsr.w   interrupts_take
+; The tune and the sequence start in the same frame and are equally long.
+        bsr.w   frame_sleep
+        lea     tune,a0
+        bsr.w   music_play
         lea     sequence,a0
         bra.w   sequence_run
 
-; What the demo consists of: effect, frames, parameter.
+; What the demo consists of: effect, frames, parameter. A bar of the tune is 96
+; frames.
 sequence:
-        dc.l    effect_picture,1000,0
-        dc.l    effect_box,500,1
+        dc.l    effect_picture,8*96,0
+        dc.l    effect_box,8*96,1
         dc.l    0
 
         include "borders.s"
@@ -41,6 +46,7 @@ sequence:
         include "effects.s"
         include "exceptions.s"
         include "interrupts.s"
+        include "music.s"
         include "palette.s"
         include "screen.s"
 
@@ -51,6 +57,9 @@ sequence:
         even
 data_start:
         include "picture_data.s"
+        even
+tune:
+        incbin  "test-tune.tun"
         even
 stack_end:
         ds.b    STACK_SIZE

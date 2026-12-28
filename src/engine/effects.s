@@ -13,7 +13,7 @@ EFFECT_MEMORY   equ     16              ; bytes it needs, a multiple of 4
 
 ; A sequence is a table of entries of three longs, ended by a 0:
 SEQUENCE_EFFECT equ     0               ; the effect's description
-SEQUENCE_FRAMES equ     4               ; how long it runs
+SEQUENCE_FRAMES equ     4               ; its share of the time, with the change to it
 SEQUENCE_PARAM  equ     8               ; handed to its init routine
 SEQUENCE_ENTRY  equ     12
 
@@ -30,6 +30,8 @@ EFFECT_GUARD    equ     $5afec0de       ; follows the effect's memory
 sequence_run:
         move.l  a0,sequence_start
         clr.l   frames_missed
+        move.l  _frclock.w,sequence_due
+        bsr.w   display_black
 .again: move.l  sequence_start,sequence_now
 .next:  movea.l sequence_now,a0
         tst.l   SEQUENCE_EFFECT(a0)
@@ -38,8 +40,8 @@ sequence_run:
         addi.l  #SEQUENCE_ENTRY,sequence_now
         bra.s   .next
 
-; effect_run: one effect, from its preparation to its end. The display is black
-; before and after.
+; effect_run: one effect, from its preparation to its end. The display has to be
+; black, and is black again when it returns.
 ;
 ; In:       sequence_now  its entry in the table
 ; Changes:  all registers
@@ -49,9 +51,12 @@ sequence_run:
 ; Ends:     returns; or stops with COLOUR_NO_ROOM if the machine has too little
 ;           memory, or with COLOUR_BAD_EFFECT if the effect wrote beyond its own
 effect_run:
-        bsr.w   display_black
         movea.l sequence_now,a2
         movea.l SEQUENCE_EFFECT(a2),a3
+; From end to end, not from the effect's first frame: however long a change takes,
+; the sequence does not fall behind the music.
+        move.l  SEQUENCE_FRAMES(a2),d0
+        add.l   d0,sequence_due
 
 ; Its memory: enough of it, cleared, and followed by the guard.
         lea     effect_memory,a0
@@ -93,13 +98,14 @@ effect_run:
 .frame: bsr.w   frame_sleep
         movea.l sequence_now,a2
         move.l  _frclock.w,d0
+        move.l  d0,d2
         sub.l   effect_started,d0       ; d0.l  frame of this effect, from 1
         move.l  d0,d1
         sub.l   effect_frame,d1
         subq.l  #1,d1
         add.l   d1,frames_missed
         move.l  d0,effect_frame
-        cmp.l   SEQUENCE_FRAMES(a2),d0
+        cmp.l   sequence_due,d2
         bcc.s   .end
         lea     effect_memory,a5
         movea.l SEQUENCE_EFFECT(a2),a3
@@ -159,6 +165,7 @@ frame_sleep:
 
 sequence_start: ds.l    1
 sequence_now:   ds.l    1               ; entry that is running
+sequence_due:   ds.l    1               ; _frclock when it has to end
 effect_started: ds.l    1               ; _frclock at its frame 0
 effect_frame:   ds.l    1               ; its current frame
 frames_missed:  ds.l    1               ; frames that came and went during a frame routine

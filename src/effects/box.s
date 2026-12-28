@@ -1,12 +1,12 @@
 ; Effect: a box of 32 x 32 pixels that bounces around an ordinary screen. It is here
-; to use what the picture does not: memory, two screen buffers and work in every
-; frame.
+; to use what the picture does not: memory, two screen buffers, work in every frame,
+; and the music: the background lights up on every beat.
 ;
 ; Parameter: the box's colour, 1 to 15
 ; Memory:   two screens and a few variables
 ; Screen:   320 x 200, borders closed
 ; Interrupt: vbl_handler
-; PSG:      not used
+; PSG:      not used; follows music_beat
 ; Per frame: see box_frame
 ; Can be ended at any frame.
 BOX_SIZE        equ     32
@@ -57,10 +57,19 @@ box_shutdown:
 ; In:       a5.l  its memory; d0.l  frame
 ; Changes:  d0-d7, a0-a2, a4
 ; Stack:    4 bytes beyond the return address
-; Memory:   its own; the video base address
+; Memory:   its own; the video base address; colour 0
 ; Interrupts: safe with them on
-; Takes:    about 6,150 cycles, 4% of a PAL frame, measured in Hatari
+; Takes:    about 6,220 cycles, 4% of a PAL frame, measured in Hatari
 box_frame:
+        moveq   #0,d1
+        move.b  music_beat,d1
+        cmpi.w  #BOX_GLOW,d1
+        bls.s   .glow
+        moveq   #BOX_GLOW,d1
+.glow:  add.w   d1,d1
+        lea     box_glow(pc),a0
+        move.w  (a0,d1.w),palette.w
+
         move.l  d0,d1
         divu.w  #BOX_X_MAX,d0           ; 2 pixels per frame to the right, then back
         swap    d0
@@ -137,6 +146,11 @@ box_frame:
 
         movea.l a4,a0
         bra.w   screen_address
+
+; The background for each frame after a beat; the last one stays.
+BOX_GLOW        equ     6
+box_glow:
+        dc.w    $0357,$0246,$0235,$0135,$0124,$0024,$0013
 
 box_colours:
         dc.w    $0013,$0777,$0700,$0070,$0007,$0770,$0077,$0707

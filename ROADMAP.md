@@ -14,7 +14,7 @@ are stable.
 
 The phases are ordered by gates, not dates. Neither document sets a schedule,
 and none is invented here: a phase is done when its exit criteria are met, and
-the next one does not start before that. Phase 8 is the one exception: it
+the next one does not start before that. Phase 9 is the one exception: it
 depends only on phase 2, and no other phase waits for it. This follows the spec's own rule that
 the first meaningful result is a stable, bootable, borderless test pattern and
 not a collection of effects (spec section 21).
@@ -31,9 +31,10 @@ Last updated: 2026-12-28.
 | 3 | Timing and interrupts | part of M2/M3 | R3 | Done |
 | 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Done |
 | 5 | Engine foundation | M4 | R5 | Done |
-| 6 | Graphics and sound pipeline | M5 | R6 | Next |
-| 7 | Demo production | M6 | R7 | Not started |
-| 8 | Demo in the browser | - | - | Published; still to be seen working by a person |
+| 6 | Graphics and sound pipeline | M5 | R6 | Done |
+| 7 | A dubstep track on the YM2149 (experiment) | - | - | Next |
+| 8 | Demo production | M6 | R7 | Not started |
+| 9 | Demo in the browser | - | - | Published; still to be seen working by a person |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -261,18 +262,45 @@ Goal: assets and music can get into the demo, and their cost is known.
 
 Work:
 
-- [ ] Image converter to the interleaved planar format; palette tools.
-- [ ] Font and texture pipeline; lookup-table generator.
-- [ ] YM2149 register test as a small, independent program (research
+- [x] Image converter to the interleaved planar format; palette tools.
+- [x] Font and texture pipeline; lookup-table generator.
+- [x] YM2149 register test as a small, independent program (research
       decision 6), with audio capture for regression checks.
-- [ ] Choose a music player by quality, CPU cost and redistribution terms, and
-      benchmark its worst case (research gap 6).
-- [ ] Synchronise music and effects.
+- [x] Choose a music player by quality, CPU cost and redistribution terms, and
+      benchmark its worst case (research gap 6): our own, 612 cycles in every
+      frame. Others were compared by what their authors say, not measured.
+- [x] Synchronise music and effects.
 
-Exit criterion: a short sequence of effects runs with music and meets its
-timing requirements (spec M5).
+Exit criterion, met in Hatari on 2026-12-28 and covered by a test: a short sequence
+of effects runs with music and meets its timing requirements (spec M5). In twenty
+rounds of the tune the effects stay on the same frame of it, and none is missed.
 
-## Phase 7: demo production
+Details: `docs/graphics.md` and `docs/sound.md`.
+
+## Phase 7: a dubstep track on the YM2149
+
+Goal: find out whether a convincing dubstep track can be made on this chip. An
+experiment, added on 2026-12-28; neither planning document has it.
+
+The style lives on what the YM2149 lacks: deep, moving bass and heavy drums. The
+chip has three square waves, one noise source and one envelope.
+
+Work:
+
+- [ ] Try out the sounds on their own first: a wobble bass (volume, pitch and
+      the envelope as a second oscillator), sub bass, kick, snare, hi-hats.
+- [ ] Find out how far one set of register values per frame gets. Only if that is
+      not enough, look at timer effects, and at what they cost: a timer interrupt
+      cannot be served while the borders are open.
+- [ ] Compose the track: about 140 beats a minute, half-time drums, a build-up
+      and a drop. Original, so that it can be published with the demo.
+- [ ] Play it in the demo, recorded from Hatari for listening.
+
+Exit criterion: the track plays from the floppy in Hatari with the effects
+running, without a missed frame, and a person who has listened to it decides
+whether it is good enough for the demo.
+
+## Phase 8: demo production
 
 Goal: the demo itself.
 
@@ -293,7 +321,7 @@ beginning to end without intervention (spec M6), and the release states:
 > Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
 > Physical Atari STFM hardware testing was not performed.
 
-## Phase 8: demo in the browser
+## Phase 9: demo in the browser
 
 Goal: publish the compiled demo on this repository's GitHub Pages, running in
 the browser in NeoST (<https://github.com/habib256/neost>), an Atari ST emulator
@@ -335,7 +363,7 @@ The seven gaps of research section 13, and where each is settled:
 | 3 | Which TOS ROM is the reference | Phase 0 | EmuTOS 1.4 UK in use; second ROM undecided |
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
 | 5 | Usable cycle budget for the first raster routine | Phase 3 | Measured: 158 of 512 cycles per scanline for one colour change |
-| 6 | Which YM2149 player | Phase 6 | Open |
+| 6 | Which YM2149 player | Phase 6 | Closed: our own, which plays prepared register values (`docs/sound.md`) |
 | 7 | Safest way to reclaim memory after boot | Phase 5 | Closed for now: the ROM's screen is taken, its 62 KiB of low memory is not (`docs/engine.md`) |
 
 Found while building the environment, and not in either document:

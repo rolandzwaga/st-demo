@@ -43,6 +43,7 @@ forever:
         include "drives.s"
         include "exceptions.s"
         include "interrupts.s"
+        include "music.s"
         include "palette.s"
         include "screen.s"
 

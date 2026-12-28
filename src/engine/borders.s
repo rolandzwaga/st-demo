@@ -12,7 +12,7 @@
 ; a 50 Hz frame of 313 scanlines of 512 cycles.
 
 ; Found by measuring in Hatari where the writes end up.
-TOP_DELAY       equ     1422
+TOP_DELAY       equ     1369
 SYNC_NOPS       equ     67
 
 NORMAL_LINE     equ     63              ; first displayed line, 50 Hz
@@ -94,9 +94,10 @@ line_middle macro
 ; itself until the last displayed line has been drawn.
 ;
 ; Changes:  nothing
-; Stack:    40 bytes beyond the exception frame
+; Stack:    44 bytes beyond the exception frame
 ; Memory:   _frclock; the video registers sync_mode and shift_mode, which are
-;           50 Hz and low resolution again when it returns; colour 0
+;           50 Hz and low resolution again when it returns; colour 0;
+;           what music_tick changes
 ; PAL:      relies on 313 lines of 512 cycles. No other interrupt may be served
 ;           while it runs: interrupts_take has seen to that.
 ; Needs:    the CPU asleep in a stop instruction when the interrupt comes. Running
@@ -107,6 +108,7 @@ line_middle macro
 borders_vbl:
         movem.l d0-d5/a0-a3,-(sp)
         addq.l  #1,_frclock.w
+        bsr.w   music_tick              ; always takes the same time
         lea     shift_mode.w,a0
         lea     sync_mode.w,a1
         ifne    RASTER

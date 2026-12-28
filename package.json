@@ -16,6 +16,7 @@
     "asm": "node tools/asm/cli.ts",
     "hatari": "node tools/hatari/cli.ts",
     "measure": "node tools/measure/cli.ts",
+    "convert": "node tools/graphics/cli.ts",
     "check": "tsc --noEmit",
     "test": "node --test \"tests/unit/**/*.test.ts\"",
     "test:integration": "node --test \"tests/integration/**/*.test.ts\""

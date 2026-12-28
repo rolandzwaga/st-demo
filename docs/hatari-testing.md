@@ -73,7 +73,7 @@ after 3,000 frames and captures two frames on the way.
 |---|---|
 | `--floppy <image>` | Floppy image for drive A. |
 | `--program <file>` | GEMDOS program for the ROM to start. |
-| `--headless` | No window, no sound, full speed, no personal Hatari settings. Needs `--frames`. |
+| `--headless` | No window, no sound output, full speed, no personal Hatari settings. Needs `--frames`. |
 | `--frames <n>` | Switch off after n frames. |
 | `--screenshot-at <n,n,...>` | Frames to capture. Frame 1500 is saved as `frame-001500.png`. |
 | `--out <dir>` | Output directory. Default `build/hatari-run`. |
@@ -216,8 +216,8 @@ still not proof of physical hardware timing.
 - **`--program` skips the boot path.** It proves code, not the floppy.
 - **Boots differ by a few cycles**, depending on the second they are started in.
   See `timing.md`.
-- **No audio capture yet.** Sound is emulated but nothing records it.
-- **Only wake-up state 3 is exercised.**
+- **Only the border tests go through all four wake-up states.** Everything else runs
+  in state 3.
 - **Hatari's own `--zoom` option must not be used.** It doubles the emulated
   display and with it every capture. The profile enlarges only the window.
 - Hatari prints its version with `--version` and then exits with status 1.
