@@ -14,7 +14,8 @@ are stable.
 
 The phases are ordered by gates, not dates. Neither document sets a schedule,
 and none is invented here: a phase is done when its exit criteria are met, and
-the next one does not start before that. This follows the spec's own rule that
+the next one does not start before that. Phase 8 is the one exception: it
+depends only on phase 2, and no other phase waits for it. This follows the spec's own rule that
 the first meaningful result is a stable, bootable, borderless test pattern and
 not a collection of effects (spec section 21).
 
@@ -32,6 +33,7 @@ Last updated: 2026-12-28.
 | 5 | Engine foundation | M4 | R5 | Not started |
 | 6 | Graphics and sound pipeline | M5 | R6 | Not started |
 | 7 | Demo production | M6 | R7 | Not started |
+| 8 | Demo in the browser | - | - | Not started; can start once phase 2 is done |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -278,6 +280,41 @@ beginning to end without intervention (spec M6), and the release states:
 
 > Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
 > Physical Atari STFM hardware testing was not performed.
+
+## Phase 8: demo in the browser
+
+Goal: find out whether the compiled demo can be published on this repository's
+GitHub Pages, running in the browser in NeoST
+(<https://github.com/habib256/neost>), an Atari ST emulator with a WebAssembly
+build, and publish it if so. Neither planning document has this; it was added
+on 2026-12-28.
+
+Starts only when phase 2 is done, so that there is an actual test screen to
+show. NeoST has not been looked into yet.
+
+Research first:
+
+- [ ] Can its WebAssembly build be embedded in a page of ours and start our
+      floppy image by itself?
+- [ ] Does the test screen boot in it and look the same as in Hatari? How
+      accurate is its video timing, which the border removal of phase 4 will
+      depend on?
+- [ ] Which ROM does it need, and may we redistribute that ROM and the
+      emulator itself?
+- [ ] Does it run on GitHub Pages, which serves static files only and does not
+      let a site set its own HTTP headers?
+- [ ] Decide whether to go ahead, and record why.
+
+Then, only if the answer is yes:
+
+- [ ] A page that runs the image, with the emulator pinned like the other tools.
+- [ ] Publish it from GitHub Actions, using the image built from `main`.
+
+Exit criteria: either the published page boots the image and shows the test
+screen, or the reason it cannot is recorded here.
+
+Hatari remains the reference. How the demo behaves in the browser is not a test
+result, and nothing is changed in the demo to suit another emulator.
 
 ## Research gaps
 
