@@ -31,8 +31,8 @@ Last updated: 2026-12-28.
 | 3 | Timing and interrupts | part of M2/M3 | R3 | Done |
 | 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Done |
 | 5 | Engine foundation | M4 | R5 | Done |
-| 6 | Graphics and sound pipeline | M5 | R6 | Next |
-| 7 | A dubstep track on the YM2149 (experiment) | - | - | Not started |
+| 6 | Graphics and sound pipeline | M5 | R6 | Done |
+| 7 | A dubstep track on the YM2149 (experiment) | - | - | Next |
 | 8 | Demo production | M6 | R7 | Not started |
 | 9 | Demo in the browser | - | - | Published; still to be seen working by a person |
 
@@ -262,16 +262,20 @@ Goal: assets and music can get into the demo, and their cost is known.
 
 Work:
 
-- [ ] Image converter to the interleaved planar format; palette tools.
-- [ ] Font and texture pipeline; lookup-table generator.
-- [ ] YM2149 register test as a small, independent program (research
+- [x] Image converter to the interleaved planar format; palette tools.
+- [x] Font and texture pipeline; lookup-table generator.
+- [x] YM2149 register test as a small, independent program (research
       decision 6), with audio capture for regression checks.
-- [ ] Choose a music player by quality, CPU cost and redistribution terms, and
-      benchmark its worst case (research gap 6).
-- [ ] Synchronise music and effects.
+- [x] Choose a music player by quality, CPU cost and redistribution terms, and
+      benchmark its worst case (research gap 6): our own, 612 cycles in every
+      frame. Others were compared by what their authors say, not measured.
+- [x] Synchronise music and effects.
 
-Exit criterion: a short sequence of effects runs with music and meets its
-timing requirements (spec M5).
+Exit criterion, met in Hatari on 2026-12-28 and covered by a test: a short sequence
+of effects runs with music and meets its timing requirements (spec M5). In twenty
+rounds of the tune the effects stay on the same frame of it, and none is missed.
+
+Details: `docs/graphics.md` and `docs/sound.md`.
 
 ## Phase 7: a dubstep track on the YM2149
 
@@ -359,7 +363,7 @@ The seven gaps of research section 13, and where each is settled:
 | 3 | Which TOS ROM is the reference | Phase 0 | EmuTOS 1.4 UK in use; second ROM undecided |
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
 | 5 | Usable cycle budget for the first raster routine | Phase 3 | Measured: 158 of 512 cycles per scanline for one colour change |
-| 6 | Which YM2149 player | Phase 6 | Open |
+| 6 | Which YM2149 player | Phase 6 | Closed: our own, which plays prepared register values (`docs/sound.md`) |
 | 7 | Safest way to reclaim memory after boot | Phase 5 | Closed for now: the ROM's screen is taken, its 62 KiB of low memory is not (`docs/engine.md`) |
 
 Found while building the environment, and not in either document:

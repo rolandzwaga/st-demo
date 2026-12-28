@@ -1,0 +1,74 @@
+# Graphics tools
+
+From images on the host to data the ST can use. All of it is in `tools/graphics/`,
+and the same input always gives the same output.
+
+`tests/integration/assets.test.ts` uses a converted picture, a font and a table on
+the emulated ST and compares the result pixel by pixel.
+
+## Pictures
+
+```bash
+npm run convert -- image.png -o build/image --dither floyd-steinberg
+```
+
+This writes `image.scr` (the bitmap, 4 interleaved planes), `image.pal` (16 words),
+`image.json` (source, checksum, options, palette and error) and `image.png`, which
+shows what to expect.
+
+| Option | |
+|---|---|
+| `--colours <n>` | Colours to choose, 2 to 16. Fewer leaves some for other things. |
+| `--dither <method>` | `none`, `ordered` or `floyd-steinberg` |
+
+- The width has to be a multiple of 16. Nothing is scaled.
+- The ST has 8 levels per component, 512 colours. An image drawn in at most 16 of
+  them is converted without loss, except with `ordered`.
+- The chosen colours go from dark to light. Colour 0, which is also the border, is
+  the darkest.
+- `floyd-steinberg` suits photographs. `ordered` is a regular pattern, which does
+  not crawl when a picture moves.
+
+The palette is chosen by dividing the image's colours where they differ most. In
+code, `convert` can also be given a palette, for images that have to share one.
+
+For a picture with open borders, `toOverscanMemory` lays the bitmap out as
+`borders.md` describes.
+
+## Fonts and tiles
+
+`encodeFont` cuts a sheet of characters into tiles of one size:
+
+| Bytes | Content |
+|---|---|
+| 0-95 | For each ASCII code from 32 to 127 the number of its tile. Characters the font does not have get the space's. |
+| 96- | The tiles, one after the other |
+
+With one plane a tile has one bit per pixel, for a width that is a multiple of 8;
+the program chooses the colour. With four planes it has the sheet's colours, for a
+width that is a multiple of 16. `cutTiles` with `toPlanar` does the same for tiles
+that are not characters.
+
+## Textures
+
+`toTexture` gives one byte per pixel, the colour's number. Both sides have to be
+powers of 2, so that an effect can wrap around with an `and`. This is not a format
+the screen understands.
+
+## Tables
+
+`encodeTable` writes whole numbers as big-endian bytes, words or longs, and refuses
+a value that does not fit. `sineTable(length, amplitude)` makes one full turn in
+words, rounded to the nearest whole number; the cosine starts a quarter further on.
+
+| Example | Format | Range | Error | Memory |
+|---|---|---|---|---|
+| `sineTable(256, 100)` | word | -100 to 100 | at most 0.5 | 512 bytes |
+
+A table for an effect goes into its header in the same way: format, range,
+precision, memory.
+
+## In the build
+
+`generatedFiles` in `tools/build/build.ts` lists the data made from code. No image
+files are in the demo yet; the first ones come with the effects that need them.

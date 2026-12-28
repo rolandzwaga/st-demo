@@ -59,7 +59,7 @@ box_shutdown:
 ; Stack:    4 bytes beyond the return address
 ; Memory:   its own; the video base address; colour 0
 ; Interrupts: safe with them on
-; Takes:    about 6,210 cycles, 4% of a PAL frame, measured in Hatari
+; Takes:    about 6,220 cycles, 4% of a PAL frame, measured in Hatari
 box_frame:
         moveq   #0,d1
         move.b  music_beat,d1

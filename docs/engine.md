@@ -9,15 +9,19 @@ over. It never returns to the ROM.
 
 ```text
 sequence:
-        dc.l    effect_picture,1000,0
-        dc.l    effect_box,500,1
+        dc.l    effect_picture,8*96,0
+        dc.l    effect_box,8*96,1
         dc.l    0
 ```
+
+An entry's frames count from the end of the one before it, so they include the
+change. However long a change takes, the sequence stays level with the music
+(`sound.md`).
 
 The two effects there now are not meant to be pretty. `effect_picture` shows the
 diagnostic picture with all borders open and does nothing per frame. `effect_box`
 moves a box over an ordinary screen and uses everything the other does not: its
-own memory, two screen buffers and work in every frame.
+own memory, two screen buffers, work in every frame, and the beat of the music.
 
 ## What an effect is
 
@@ -41,7 +45,7 @@ The engine runs it like this:
 5. The display goes black again, `shutdown` is called, and the engine checks that
    the effect stayed within its memory.
 
-A black screen is the only transition there is. From picture to box it takes 7 frames, most of
+A black screen is the only transition there is. From picture to box it takes 6 frames, most of
 them for clearing 64 KB.
 
 ## The contract
@@ -55,7 +59,7 @@ pointer.
 | `frame` | `a5` = its memory, `d0.l` = the frame of this effect, from 1 |
 | `shutdown` | `a5` = its memory |
 
-**Stack.** 1 KiB in all, on which `borders_vbl` needs 46 bytes. An effect that
+**Stack.** 1 KiB in all, on which `borders_vbl` needs 50 bytes. An effect that
 needs more than 512 bytes has to use its own memory.
 
 **Time.** `frame` has to be done before the next vertical blank. If it is not, frames are
@@ -71,9 +75,10 @@ are left for `frame`, and a late frame loses its borders (`borders.md`).
 | Video base address | The engine while changing over. After that the effect, through `screen_address`. |
 | Palette | The same. The engine makes it black at the end. |
 | Resolution, 50/60 Hz, vector `$70` | The engine, and `borders_vbl` within a frame. It resets them at the end. |
-| Other vectors, the MFP, the sound chip | An effect that changes them must put them back in `shutdown`. |
+| The sound chip | The music (`sound.md`). It plays on through every change. |
+| Other vectors, the MFP | An effect that changes them must put them back in `shutdown`. |
 | Interrupt level | The engine, 3. An effect must not change it. |
-| `_frclock` | Every vertical blank handler must count it. |
+| `_frclock` | Every vertical blank handler must count it, and call `music_tick`. |
 
 **Documentation.** Every effect says in its header what it needs: memory,
 screen, interrupt handler, sound chip, the cost of a frame, and whether it can
@@ -90,10 +95,10 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 |---|---|---|
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
 | `$800`-`$FFFF` | 62 KiB | The ROM's memory, and free memory below the load address |
-| `$10000`-`data_start` | 2 KiB | Code |
-| `data_start`-`stack_end` | 63 KiB | Data: at present the picture |
+| `$10000`-`data_start` | 3 KiB | Code |
+| `data_start`-`stack_end` | 87 KiB | Data: at present the picture and the tune |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
-| `effect_memory` to the end of RAM | 894 KiB | The running effect's |
+| `effect_memory` to the end of RAM | 869 KiB | The running effect's |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more
@@ -117,5 +122,5 @@ divides it up itself. Screens must be on a 256-byte boundary; the block starts o
 4. Measure `frame` with `npm run measure` (`timing.md`) and put the result in the header.
 
 What the engine does not have, because nothing needs it yet: transitions other than
-a cut to black, end conditions other than time, cues from music, and more than one
+a cut to black, end conditions other than time, and more than one
 set of open borders per program (`borders.s` is assembled for one).

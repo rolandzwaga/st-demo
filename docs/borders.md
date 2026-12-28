@@ -92,8 +92,9 @@ Of these, 72 go to the switches and the loop. The other 440 are free, in three
 pieces of 356, 52 and 32 cycles, for code that always takes the same time. The
 raster bar uses 20 of them.
 
-Before the first line some 17,000 cycles are spent waiting, which code of a known
-length could use. After the last line only about three lines are left before the
+Before the first line some 17,000 cycles are spent waiting. The music is played
+there, in 612 (`sound.md`); the rest is free for other code that always takes the
+same time. `TOP_DELAY` has to make up for it. After the last line only about three lines are left before the
 next frame.
 
 ## The picture in memory

@@ -10,7 +10,8 @@ bootable floppy disk, the way it would have been in the late 1980s.
 
 It is at an early stage. The floppy boots straight into our own code, which runs
 two test effects in turn: a diagnostic picture with all four screen borders open,
-and a moving box. The real effects, graphics and music are still to come.
+and a moving box, to a test tune. The real effects, graphics and music are still
+to come.
 
 ## The idea
 
@@ -37,8 +38,8 @@ and a moving box. The real effects, graphics and music are still to come.
 | 3 | Timing and interrupts | Done |
 | 4 | Border removal | Done |
 | 5 | Engine foundation | Done |
-| 6 | Graphics and sound pipeline | Next |
-| 7 | A dubstep track on the YM2149 (experiment) | |
+| 6 | Graphics and sound pipeline | Done |
+| 7 | A dubstep track on the YM2149 (experiment) | Next |
 | 8 | Demo production | |
 | 9 | Demo in the browser | Published |
 
@@ -82,6 +83,8 @@ npm run hatari -- --floppy build/demo.st
 | [docs/timing.md](docs/timing.md) | Interrupts, measuring routines, and the first cycle budget |
 | [docs/borders.md](docs/borders.md) | How the borders are opened, and what that relies on |
 | [docs/engine.md](docs/engine.md) | How effects are run, what they may do, and the memory map |
+| [docs/graphics.md](docs/graphics.md) | Converting images, fonts, textures and tables |
+| [docs/sound.md](docs/sound.md) | How music is played, and what it costs |
 | [docs/web-page.md](docs/web-page.md) | The browser version, the releases, and how they are published |
 | [The specification](atari_stfm_demo_development_spec.md) and [research notes](atari_stfm_technical_research.md) | What the project set out to do, and what is known about the hardware |
 

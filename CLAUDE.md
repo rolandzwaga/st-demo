@@ -19,6 +19,8 @@ Read before working:
   layout in memory.
 - `docs/engine.md`: the contract between the engine and an effect, and the memory
   map. Read it before writing an effect.
+- `docs/graphics.md`: converting images, fonts, textures and tables.
+- `docs/sound.md`: how music is played, its format and its limits.
 - `docs/web-page.md`: the browser version, the releases, and how they are published.
 
 ## The target
@@ -60,6 +62,10 @@ npm run measure -- <routine> <file.s>... [--setup <instruction>] [--calls <n>] [
 ```
 
 ```bash
+npm run convert -- <image.png> -o <name> [--colours <n>] [--dither <method>]
+```
+
+```bash
 npm run check && npm test && npm run build && npm run test:integration
 ```
 
@@ -78,6 +84,7 @@ If the doctor reports a missing tool, run `npm run toolchain:install`.
   timings. Where timing matters, use `npm run measure` (`docs/timing.md`) and say
   that it was measured.
 - No two boots reach the demo at the same cycle. Synchronise; never rely on it.
+- `music_tick` must always take the same number of cycles: `borders_vbl` counts on it.
 - The border code is right in one 4-cycle slot only. After touching
   `src/engine/borders.s`, run `tests/integration/borders.test.ts`. The CPU must be in
   `stop` when the vertical blank interrupt comes.
