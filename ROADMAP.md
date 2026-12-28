@@ -14,7 +14,8 @@ are stable.
 
 The phases are ordered by gates, not dates. Neither document sets a schedule,
 and none is invented here: a phase is done when its exit criteria are met, and
-the next one does not start before that. This follows the spec's own rule that
+the next one does not start before that. Phase 8 is the one exception: it
+depends only on phase 2, and no other phase waits for it. This follows the spec's own rule that
 the first meaningful result is a stable, bootable, borderless test pattern and
 not a collection of effects (spec section 21).
 
@@ -25,13 +26,14 @@ Last updated: 2026-12-28.
 | Phase | Goal | Spec | Research | Status |
 |---|---|---|---|---|
 | 0 | Toolchain and development environment | M0 | R0 | Done, with three open points |
-| 1 | Bootable floppy | M1 | R1 | Next |
-| 2 | Standard low-resolution screen | M2 | R2 | Not started |
+| 1 | Bootable floppy | M1 | R1 | Done |
+| 2 | Standard low-resolution screen | M2 | R2 | Next |
 | 3 | Timing and interrupts | part of M2/M3 | R3 | Not started |
 | 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Not started |
 | 5 | Engine foundation | M4 | R5 | Not started |
 | 6 | Graphics and sound pipeline | M5 | R6 | Not started |
 | 7 | Demo production | M6 | R7 | Not started |
+| 8 | Demo in the browser | - | - | Not started; can start once phase 2 is done |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -96,41 +98,40 @@ Details: `docs/toolchain.md` and `docs/hatari-testing.md`.
 Goal: a 720 KiB floppy image that Hatari cold-boots into our own code, with no
 desktop interaction (spec section 5, research section 3).
 
-Work:
+Done:
 
-- [ ] Verify the boot-sector format against the references before writing
-      code: BPB fields, the `$1234` checksum over the sector's 256 words, the
-      conventional loader fields (spec section 5.3 forbids guessing).
-- [ ] Disk-image builder (host tool): 80 tracks, 2 sides, 9 sectors, 512 bytes,
-      1,440 sectors, 737,280 bytes, with a valid BPB so that it mounts as a
-      normal ST floppy (research section 3.3). It places the payload at a
-      fixed, documented sector range, sets the checksum, and refuses invalid
-      input. A loader that understands the file system is not required (spec
-      section 5.4).
-- [ ] Boot sector in position-independent assembly. Use the conventional Atari
-      loader mechanism first; write a custom FDC loader only if that proves
-      insufficient (research decision 2).
-- [ ] Second-stage loader if the boot sector cannot hold the loading, error
-      handling and payload validation.
-- [ ] Manifest per image: payload size, sector allocation, load address, entry
-      address, checksums.
-- [ ] One build command that goes from sources to image, and fails on any
-      missing tool or invalid size.
-- [ ] Document the machine state at entry: what TOS has set up, which memory is
-      in use, where the stack is (input to research gap 7).
-- [ ] Make failures visible: exception handlers of our own from the first
-      stage that can hold them, so that an illegal instruction or an address
-      error ends in a state a test can recognise, whatever the ROM would have
-      done with it.
+- [x] Boot-sector format verified before writing code: BIOS parameters, the
+      `$1234` checksum and the conventional loader fields, from the references
+      the research cites and from the source of the pinned ROM. All agree.
+- [x] Disk-image builder: a standard 80-track double-sided FAT12 disk with the
+      payload in a fixed, contiguous sector range. It refuses invalid input
+      and checks the finished image.
+- [x] Boot sector in position-independent assembly. It uses the conventional
+      loader layout and the ROM's `Floprd`; a custom FDC loader is not needed
+      (research decision 2). One correction to the research: the ROM does not
+      act on the loader fields. The sector's own code has to do the loading.
+- [x] No second-stage loader: loading, retries, error handling and payload
+      validation fit into the boot sector with more than half of it free.
+- [x] Manifest per image, with checksums, addresses, sizes, tool versions and
+      source revision.
+- [x] One build command, `npm run build`, from sources to image.
+- [x] Machine state at entry measured and documented (input to research gap 7).
+- [x] Failures are visible: a solid colour for each way loading can fail, and
+      exception handlers of our own that leave a record of any crash.
+- [x] Continuous integration: a GitHub Actions workflow that installs the
+      pinned toolchain, runs the build and both test suites, and so boots the
+      image in Hatari, for every pull request and every push to `main`.
 
-Exit criteria:
+Exit criteria, each covered by a test:
 
-- The image is a valid 720 KiB double-sided ST floppy, and its geometry and
-  checksum are checked by tests.
-- A cold boot in Hatari reaches the custom entry point and shows it visibly,
-  without the desktop appearing and without any input.
-- Repeated cold boots behave identically, and two builds from the same sources
-  give the same image, byte for byte.
+- [x] The image is a valid 720 KiB double-sided ST floppy, and its geometry and
+      checksum are checked by tests.
+- [x] A cold boot in Hatari reaches the custom entry point and shows it
+      visibly, without the desktop appearing and without any input.
+- [x] Repeated cold boots behave identically, and two builds from the same
+      sources give the same image, byte for byte.
+
+Details: `docs/boot-process.md`.
 
 ## Phase 2: standard low-resolution screen
 
@@ -280,6 +281,41 @@ beginning to end without intervention (spec M6), and the release states:
 > Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
 > Physical Atari STFM hardware testing was not performed.
 
+## Phase 8: demo in the browser
+
+Goal: find out whether the compiled demo can be published on this repository's
+GitHub Pages, running in the browser in NeoST
+(<https://github.com/habib256/neost>), an Atari ST emulator with a WebAssembly
+build, and publish it if so. Neither planning document has this; it was added
+on 2026-12-28.
+
+Starts only when phase 2 is done, so that there is an actual test screen to
+show. NeoST has not been looked into yet.
+
+Research first:
+
+- [ ] Can its WebAssembly build be embedded in a page of ours and start our
+      floppy image by itself?
+- [ ] Does the test screen boot in it and look the same as in Hatari? How
+      accurate is its video timing, which the border removal of phase 4 will
+      depend on?
+- [ ] Which ROM does it need, and may we redistribute that ROM and the
+      emulator itself?
+- [ ] Does it run on GitHub Pages, which serves static files only and does not
+      let a site set its own HTTP headers?
+- [ ] Decide whether to go ahead, and record why.
+
+Then, only if the answer is yes:
+
+- [ ] A page that runs the image, with the emulator pinned like the other tools.
+- [ ] Publish it from GitHub Actions, using the image built from `main`.
+
+Exit criteria: either the published page boots the image and shows the test
+screen, or the reason it cannot is recorded here.
+
+Hatari remains the reference. How the demo behaves in the browser is not a test
+result, and nothing is changed in the demo to suit another emulator.
+
 ## Research gaps
 
 The seven gaps of research section 13, and where each is settled:
@@ -292,7 +328,7 @@ The seven gaps of research section 13, and where each is settled:
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
 | 5 | Usable cycle budget for the first raster routine | Phase 3 | Open |
 | 6 | Which YM2149 player | Phase 6 | Open |
-| 7 | Safest way to reclaim memory after boot | Phases 1 and 5 | Open |
+| 7 | Safest way to reclaim memory after boot | Phase 5 | Open; the state at entry is measured |
 
 Found while building the environment, and not in either document:
 

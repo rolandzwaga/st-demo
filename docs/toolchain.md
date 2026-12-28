@@ -34,14 +34,16 @@ assembler is used. The emulator side is in `hatari-testing.md`.
 | `npm ci` | Installs the two development dependencies (TypeScript, Node types). |
 | `npm run toolchain:install` | Installs the pinned toolchain. Does nothing if it is already there. |
 | `npm run doctor` | Verifies that the installed toolchain is exactly the pinned one. |
+| `npm run build` | Builds the bootable floppy image `build/demo.st`. See `boot-process.md`. |
 | `npm run asm -- <file.s> -o <out>` | Assembles one source file. |
 | `npm run hatari -- [options]` | Runs the emulated machine. See `hatari-testing.md`. |
 | `npm run check` | Type-checks the host tools and tests. |
 | `npm test` | Unit tests of the planning code. Need no toolchain. |
 | `npm run test:integration` | Runs the real assembler and emulator. Needs the toolchain. Takes about 15 seconds. |
 
-On Debian or Ubuntu, as root, `npm run toolchain:install -- --system-packages`
-also installs the build requirements with apt.
+On Debian or Ubuntu, `npm run toolchain:install -- --system-packages` also
+installs the build requirements with apt. It needs to be root, or able to use
+sudo without a password.
 
 The first installation takes about two minutes, nearly all of it the Hatari
 build.
@@ -267,6 +269,16 @@ fast (three releases on the day it was pinned), and the two findings above.
   not the code.
 - **GNU as** for m68k is freely licensed but uses a different syntax and
   produces neither GEMDOS programs nor Atari-style listings by itself.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to
+`main`: it installs the pinned toolchain, type-checks, builds the floppy image
+and runs both test suites, so the image is booted in Hatari there too. The
+toolchain is cached under a key made from the files in `tools/toolchain/`; a
+changed pin therefore builds a new one.
+
+The actions it uses are pinned to commits, with the release in a comment.
 
 ## Cloud sessions
 

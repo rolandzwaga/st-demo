@@ -11,6 +11,8 @@ Read before working:
   the specification. Where they disagree, the research wins.
 - `ROADMAP.md`: the phases, their exit criteria and what is open.
 - `docs/toolchain.md`, `docs/hatari-testing.md`: how to build and run.
+- `docs/boot-process.md`: the disk, the boot sector, the machine state the demo
+  starts in, and what the solid colours on the screen mean.
 
 ## The target
 
@@ -31,6 +33,10 @@ npm run doctor
 ```
 
 ```bash
+npm run build
+```
+
+```bash
 npm run asm -- <file.s> -o <output> [--raw] [--pic] [--listing <file>] [--symbols]
 ```
 
@@ -39,7 +45,7 @@ npm run hatari -- [--floppy <image> | --program <file>] [--headless --frames <n>
 ```
 
 ```bash
-npm run check && npm test && npm run test:integration
+npm run check && npm test && npm run build && npm run test:integration
 ```
 
 If the doctor reports a missing tool, run `npm run toolchain:install`.
