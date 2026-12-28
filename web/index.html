@@ -28,11 +28,13 @@
 <p>
   A demo for the Atari 1040 STFM, written in 68000 assembly. This page starts an
   emulated ST with the floppy image built from the latest sources. Work in
-  progress: for now it shows a test screen.
+  progress: for now it shows a test picture with all four borders open.
 </p>
 <p>
   <a href="https://github.com/rolandzwaga/st-demo">Sources and documentation</a> ·
-  <a href="demo.st" download>Download the floppy image</a>
+  <a href="https://github.com/rolandzwaga/st-demo/releases/latest/download/demo.st">Download the floppy image</a>
+  for your own emulator or ST ·
+  <a href="https://github.com/rolandzwaga/st-demo/releases">All releases</a>
 </p>
 <footer>
   Runs in <a href="https://github.com/habib256/neost/tree/@NEOST_VERSION@">NeoST @NEOST_VERSION@</a>
@@ -94,7 +96,7 @@
         // Show the borders too, instead of zooming in on the picture.
         Module.ccall('neost_set_auto_zoom', null, ['number'], [0]);
         Module.callMain(['/st/etos192uk.img', '/st/demo.st']);
-        say('Running: a 1040 ST with 1 MB. It boots from the floppy in about eight seconds.');
+        say('Running: a 1040 ST with 1 MB. It boots from the floppy in about twelve seconds.');
       }).catch(fail);
     },
   };

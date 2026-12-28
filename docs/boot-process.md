@@ -15,10 +15,11 @@ with EmuTOS 1.4 UK under the project's machine profile.
    and checks the payload's sum.
 3. It jumps to the payload's first instruction (`src/demo/main.s`). From here
    on nothing returns to the ROM.
-4. The demo takes a stack and the CPU's error exceptions for itself, then sets
-   up the screen (`src/engine/screen.s`) and shows the diagnostic test screen.
-   That is all it does so far. The picture is there by frame 420 (measured),
-   about eight seconds after power-on.
+4. The demo takes a stack and the CPU's error exceptions for itself, waits for
+   the drive to stop, takes the interrupts, opens the borders
+   (`src/engine/borders.s`) and shows the diagnostic picture. That is all it does
+   so far. The picture is there by frame 576 (measured), about twelve seconds
+   after power-on.
 
 There is no second-stage loader. Loading, error handling and payload validation
 fit into the boot sector with more than half of it to spare.
@@ -96,8 +97,8 @@ to the wrong place.
 The picture is in the payload too, on a 256-byte boundary, and is displayed
 where it was loaded. The boot sector has checked that this memory is free, so
 no fixed screen address is assumed. Its data comes from
-`tools/graphics/test-pattern.ts`, which also says what each part of the
-pattern is there to reveal.
+`tools/graphics/overscan.ts` and `tools/graphics/test-pattern.ts`, which also say
+what each part of the pattern is there to reveal.
 
 ## State of the machine
 
@@ -119,9 +120,9 @@ then has:
 | | |
 |---|---|
 | Stack | 1 KiB inside the payload |
-| Screen | Low resolution, 50 Hz, our bitmap and palette |
+| Screen | Low resolution, 50 Hz, our bitmap and palette, all borders open (`borders.md`) |
 | Vectors 2 to 11 | Ours |
-| Vertical blank interrupt | Ours, once the drive is off, about two seconds after the picture appears (`timing.md`) |
+| Vertical blank interrupt | Ours, once the drive is off, about two seconds after loading (`timing.md`). The picture appears then. |
 | Other interrupts | Masked from then on |
 | Traps | Still the ROM's, including its memory below `$E4F8` |
 
@@ -159,7 +160,7 @@ instead and the record stays empty.
 | `demo.st` | The floppy image. The same sources always give the same bytes. |
 | `demo.json` | Manifest: checksums, sizes, sector range, load and entry address, tool versions, source revision |
 | `bootsector.lst`, `payload.lst` | Listings with addresses, bytes and nominal cycle counts |
-| `test-pattern.scr`, `test-pattern.pal` | The test screen as bitplanes, and its palette |
+| `overscan.scr`, `overscan.pal`, `raster.pal` | The picture as bitplanes, its palette, and the raster's colours |
 | `bootsector.bin`, `payload.bin` | As assembled, before the disk tool completes them |
 
 The build fails, and leaves no image, if a tool is missing, a source does not

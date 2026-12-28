@@ -33,8 +33,9 @@ drive, and whether there is a window and sound.
 MMU/GLUE "wake-up states" at random when it is powered on, and that the state
 shifts the timings at which border removal and other video tricks have to be
 made. Hatari emulates all four and defaults to state 3, which the profile pins
-(`VideoTiming = 3`). Code that only works in one state is fragile, so border
-experiments have to be repeated in the other three. That is roadmap work.
+(`VideoTiming = 3`). Code that only works in one state is fragile, so the border
+tests repeat every run in all four, with `wakeUpState` in the run description of
+`runHatari`. The profile stays as it is.
 
 Do not change the profile to make something pass. It is the definition of the
 target.
@@ -148,7 +149,7 @@ frame by hand. There is no command for it on purpose.
 
 | Golden frame | Shows |
 |---|---|
-| `test-screen.png` | The diagnostic test screen. A unit test also draws the pattern directly from its description and expects the same picture, so this one does not rest on inspection alone. |
+| `overscan.png` | The demo's diagnostic picture with all borders open. A unit test also draws the pattern directly from its description and expects the same picture, so this one does not rest on inspection alone. |
 
 ## The debugger from a script
 

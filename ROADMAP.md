@@ -29,8 +29,8 @@ Last updated: 2026-12-28.
 | 1 | Bootable floppy | M1 | R1 | Done |
 | 2 | Standard low-resolution screen | M2 | R2 | Done |
 | 3 | Timing and interrupts | part of M2/M3 | R3 | Done |
-| 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Next |
-| 5 | Engine foundation | M4 | R5 | Not started |
+| 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Done |
+| 5 | Engine foundation | M4 | R5 | Next |
 | 6 | Graphics and sound pipeline | M5 | R6 | Not started |
 | 7 | Demo production | M6 | R7 | Not started |
 | 8 | Demo in the browser | - | - | Published; still to be seen working by a person |
@@ -176,7 +176,7 @@ Work, done on 2026-12-28:
 - [x] First cycle budget: one interrupt per scanline with one colour change takes
       158 of the 512 cycles (research gap 5).
 - [ ] A timer experiment (Timer B or similar): left out, because nothing needs it
-      yet. Phase 4 decides.
+      yet. Phase 4 did not need it either.
 
 Exit criteria, all met in Hatari:
 
@@ -194,40 +194,38 @@ Goal: the spec's proof of concept (its section 8), the project's first
 technical gate: a bootable test pattern on the largest stable display area
 Hatari reproduces.
 
-Work, each step as a standalone experiment that is not built into an engine
-until it has repeatable results (research decision 5):
+Work, done on 2026-12-28:
 
-- [ ] Study known ST overscan routines and pick candidates for Hatari 2.6.x
+- [x] Known ST overscan routines studied; Alien's and Flix's serve as the basis
       (research gap 1).
-- [ ] Top border. Then bottom border.
-- [ ] Left border. Then right border (research gap 2: does Hatari reproduce
-      the chosen timing consistently?).
-- [ ] Combined overscan, with the diagnostic pattern covering the whole area.
-- [ ] Raster palette changes at known positions, once the display is stable.
-- [ ] Repeat every experiment in each of the four GLUE/MMU wake-up states.
-      A real STF powers on in one of them at random and the states shift
-      border timings; Hatari defaults to state 3, which the profile pins.
-      Neither planning document mentions this.
-- [ ] For each technique, record the registers involved, the timing
-      assumptions, the synchronisation method, the measured budget, and any
-      Hatari setting it depends on (spec section 3.1).
-- [ ] Measure and document the resulting display size. No overscan resolution
-      is assumed beforehand.
+- [x] Top, bottom, left and right border, each as a standalone experiment
+      (research gap 2: Hatari reproduces the timing consistently).
+- [x] Combined overscan, with the diagnostic pattern covering the whole area.
+- [x] Raster palette changes at known positions: a bar with a colour per line.
+- [x] Everything repeated in each of the four GLUE/MMU wake-up states. A real STF
+      powers on in one of them at random and the states shift border timings.
+      Neither planning document mentions this. One and the same code works in all.
+- [x] Registers, timing assumptions, synchronisation, budget, margins and the
+      dependence on Hatari recorded.
+- [x] Resulting display size measured: 412 x 274 visible pixels in Hatari.
+- [x] The disk boots into it.
+- [x] CI keeps every built image, and makes a release after a merge to `main` if the
+      image has changed (added on 2026-12-28; the first run is the merge itself).
 
-Exit criteria (spec section 8.3):
+Exit criteria (spec section 8.3), each covered by a test in Hatari:
 
-- The image is valid and boots from cold without desktop interaction.
-- The test pattern is stable and correctly positioned.
-- Border removal behaves the same across at least 20 cold boots, started in
-  different seconds (`docs/timing.md`).
-- A ten-minute run shows no crash, lockup or visible timing drift.
-- Captures match their golden frames.
-- All registers and timing assumptions are documented, as are the limitations
-  specific to Hatari.
+- [x] The image is valid and boots from cold without desktop interaction.
+- [x] The test pattern is stable and correctly positioned.
+- [x] Border removal behaves the same across 20 cold boots, started in different
+      seconds (`docs/timing.md`).
+- [x] A ten-minute run shows no crash, lockup or visible timing drift.
+- [x] Captures match their golden frames.
+- [x] All registers and timing assumptions are documented, as are the limitations
+      specific to Hatari.
 
-If some border cannot be removed reliably, that is recorded as the result: which
-borders are open, which technique fails and why. Success is not claimed, and no
-emulator-specific compensation is added (spec sections 3.1 and 8.3).
+One of these limitations matters for real hardware: Hatari does not show what the
+stabiliser is for, so whether it does its work is untested. Details:
+`docs/borders.md`.
 
 ## Phase 5: engine foundation
 
@@ -301,8 +299,7 @@ Research, done on 2026-12-28 with NeoST 0.7.9. Decision: go ahead.
       pixel.
 - [x] It runs with the pinned EmuTOS ROM, and both may be redistributed (GPL).
 - [x] It needs static files only, so GitHub Pages can serve it.
-- [ ] Whether its video timing is accurate enough for border removal can only be
-      tried once phase 4 has something to show.
+- [x] Its video timing is accurate enough for border removal: it opens all four.
 
 Then:
 
@@ -310,6 +307,7 @@ Then:
 - [x] A GitHub Actions job that publishes it after every merge to `main`, using
       the image built and tested in the same run.
 - [x] First publication, on 2026-12-28.
+- [x] The page links to the latest release (phase 4).
 
 Exit criterion: the published page boots the image and shows the test screen.
 
@@ -324,8 +322,8 @@ The seven gaps of research section 13, and where each is settled:
 
 | # | Gap | Settled in | State |
 |---|---|---|---|
-| 1 | Which border-removal routines suit Hatari 2.6.x | Phase 4 | Open |
-| 2 | Does Hatari reproduce left/right border timing consistently | Phase 4 | Open |
+| 1 | Which border-removal routines suit Hatari 2.6.x | Phase 4 | Closed: `docs/borders.md` |
+| 2 | Does Hatari reproduce left/right border timing consistently | Phase 4 | Closed: yes, in all four wake-up states |
 | 3 | Which TOS ROM is the reference | Phase 0 | EmuTOS 1.4 UK in use; second ROM undecided |
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
 | 5 | Usable cycle budget for the first raster routine | Phase 3 | Measured: 158 of 512 cycles per scanline for one colour change |

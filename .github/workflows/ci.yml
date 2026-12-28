@@ -31,6 +31,15 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:integration
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: floppy-image
+          path: |
+            build/demo.st
+            build/demo.json
+          if-no-files-found: error
+
       - run: npm run build:site
 
       - if: github.event_name == 'push'
@@ -38,11 +47,50 @@ jobs:
         with:
           path: build/site
 
-  # After a merge to main, and only if everything above passed. Needs GitHub
+  # After a merge to main, and only if everything above passed: a release, if the
+  # floppy image is not the one in the latest release.
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh run download "$GITHUB_RUN_ID" --name floppy-image --dir new
+          latest=$(gh release list --limit 1 --json tagName --jq '.[].tagName')
+          if [ -n "$latest" ]; then
+            gh release download "$latest" --pattern demo.st --dir released
+            if cmp --silent new/demo.st released/demo.st; then
+              echo "The image is the one in $latest: no new release."
+              exit 0
+            fi
+          fi
+          cat > notes.md <<END
+          \`demo.st\` is a bootable 720 KiB floppy image for a PAL Atari 1040 STFM with
+          a colour monitor. Insert it in an emulator, or write it to a double-density
+          disk. \`demo.json\` lists its checksums and the versions it was built with.
+
+          Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
+          Physical Atari STFM hardware testing was not performed.
+
+          SHA-256 of \`demo.st\`: \`$(sha256sum new/demo.st | cut -d ' ' -f 1)\`
+          END
+          gh release create "floppy-$GITHUB_RUN_NUMBER" new/demo.st new/demo.json \
+            --target "$GITHUB_SHA" --title "Floppy image $GITHUB_RUN_NUMBER" --notes-file notes.md
+
+  # After the release, because the page links to it. Needs GitHub
   # Pages to be enabled with "GitHub Actions" as its source (docs/web-page.md).
   publish:
     if: github.event_name == 'push'
-    needs: build
+    needs: [build, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
