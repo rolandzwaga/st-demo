@@ -203,8 +203,8 @@ test('measuring a routine gives its cycles, and refuses to give wrong ones', asy
   // lea 8, moveq 4, 16 x move 8, dbra 15 x 12 and 16 the last time, rts 16.
   assert.equal(filled.cyclesPerCall, 8 + 4 + 16 * 8 + 15 * 12 + 16 + 16);
   assert.deepEqual(filled.lines.map(({ timesPerCall }) => timesPerCall), [1, 1, 16, 16, 1]);
-  // The music's 612, the calls to it and saving its registers; 44 without it.
-  assert.equal(handled.cyclesPerCall, 760);
+  // The music's 348, the calls to it and saving its registers; 44 without it.
+  assert.equal(handled.cyclesPerCall, 480);
 });
 
 test('one interrupt per scanline costs what docs/timing.md says', async () => {

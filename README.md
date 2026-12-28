@@ -42,7 +42,7 @@ graphics are still to come.
 | 7 | A dubstep track on the YM2149 (experiment) | Done |
 | 8 | Demo production | Next |
 | 9 | Demo in the browser | Published |
-| 10 | A faster music player | |
+| 10 | A faster music player | Done |
 
 [ROADMAP.md](ROADMAP.md) has the details of each phase.
 

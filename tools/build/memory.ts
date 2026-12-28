@@ -13,6 +13,8 @@ export type MemoryUse = {
   readonly codeBytes: number;
   readonly dataBytes: number;
   readonly stackBytes: number;
+  /** What the payload fills behind itself: the tune as it is played. */
+  readonly workBytes: number;
   /** Where the memory of the running effect begins. */
   readonly effectMemory: number;
   readonly effects: readonly EffectMemory[];
@@ -54,7 +56,15 @@ export const memoryUse = (
   const sequence = labels.get('sequence');
   const dataStart = labels.get('data_start');
   const stackEnd = labels.get('stack_end');
-  if (sequence === undefined || dataStart === undefined || stackEnd === undefined) return undefined;
+  const memoryStart = labels.get('memory_start');
+  if (
+    sequence === undefined ||
+    dataStart === undefined ||
+    stackEnd === undefined ||
+    memoryStart === undefined
+  ) {
+    return undefined;
+  }
 
   const names = new Map([...labels].map(([name, address]) => [address, name]));
   const long = (address: number): number => payload.readUInt32BE(address - loadAddress);
@@ -65,12 +75,14 @@ export const memoryUse = (
     bytes: long(address + memoryField),
   }));
 
-  const effectMemory = loadAddress + payload.length;
+  const payloadEnd = loadAddress + payload.length;
+  const effectMemory = long(memoryStart);
   const peakAddress = effectMemory + Math.max(0, ...effects.map(({ bytes }) => bytes)) + guardBytes;
   return {
     codeBytes: dataStart - loadAddress,
     dataBytes: stackEnd - dataStart,
-    stackBytes: effectMemory - stackEnd,
+    stackBytes: payloadEnd - stackEnd,
+    workBytes: effectMemory - payloadEnd,
     effectMemory,
     effects,
     peakAddress,

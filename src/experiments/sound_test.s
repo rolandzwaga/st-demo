@@ -17,6 +17,9 @@ main:
         bsr.w   drives_wait_off
         bsr.w   interrupts_take
         lea     tune,a0
+        lea     tune_room,a1
+        bsr.w   music_expand
+        lea     tune_room,a0
         bsr.w   music_play
         move.l  _frclock.w,started
         moveq   #0,d0
@@ -38,3 +41,4 @@ tune:
         even
         ds.b    1024
 stack_top:
+tune_room:                              ; behind what is loaded

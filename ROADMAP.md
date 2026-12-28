@@ -35,7 +35,7 @@ Last updated: 2026-12-28.
 | 7 | A dubstep track on the YM2149 (experiment) | - | - | Done |
 | 8 | Demo production | M6 | R7 | Next |
 | 9 | Demo in the browser | - | - | Published; still to be seen working by a person |
-| 10 | A faster music player | - | - | Not started |
+| 10 | A faster music player | - | - | Done |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -268,7 +268,7 @@ Work:
 - [x] YM2149 register test as a small, independent program (research
       decision 6), with audio capture for regression checks.
 - [x] Choose a music player by quality, CPU cost and redistribution terms, and
-      benchmark its worst case (research gap 6): our own, 612 cycles in every
+      benchmark its worst case (research gap 6): our own, then 612 cycles in every
       frame. Others were compared by what their authors say, not measured.
 - [x] Synchronise music and effects.
 
@@ -361,21 +361,23 @@ Details: `docs/web-page.md`.
 Goal: find out whether the player of phase 6 can be made faster. Added on
 2026-12-28; neither planning document has it. It depends only on phase 6.
 
-Now: 612 cycles in every frame, of which 472 go to writing the registers: 32
-each, and 56 for the mixer (measured).
+Before: 612 cycles in every frame, of which 472 went to writing the registers: 32
+each, and 56 for the mixer. Now: 348, 43% less (both measured).
 
 Work:
 
-- [ ] Look for faster ways to write the chip, such as `movep`, or several registers
-      with one instruction. Any that relies on how the chip answers at other
-      addresses needs a source, and stays an experiment until it has one.
-- [ ] See what a record laid out for the player instead of by register saves, and
-      what it costs in memory.
-- [ ] Measure each candidate with `npm run measure`.
+- [x] Look for faster ways to write the chip: `movep.l` writes two registers at
+      once. It relies on the chip answering at `$8804` and `$8806`, for which
+      Hatari's source is the reference.
+- [x] See what a record laid out for the player saves, and what it costs in memory:
+      32 bytes per frame instead of 16, made on the ST, 128 KiB for this tune.
+- [x] Measure each candidate with `npm run measure`: four ways to write the chip.
 
-Exit criterion: the fastest version that still takes the same time in every frame,
-or proof by measurement that nothing worth having was found. The sound and border
-tests pass unchanged.
+Exit criterion, met on 2026-12-28: the fastest of the versions measured that still
+takes the same time in every frame. The border tests pass unchanged. The sound test
+checks the same things, and knows the new layout.
+
+Details: `docs/sound.md`.
 
 ## Research gaps
 

@@ -113,7 +113,8 @@ test('the chip holds what the tune says for the frame, under both effects', asyn
   assert.equal(chip.length, 16 * frames.length);
   const length = dubstep.frames.length;
   frames.forEach((frame, index) => {
-    const position = ((values[index * 2] ?? NaN) - (values[index * 2 + 1] ?? NaN)) / 16;
+    // The highest byte of the address is the beat.
+    const position = (((values[index * 2] ?? NaN) & 0xffffff) - (values[index * 2 + 1] ?? NaN)) / 32;
     const { registers = [] } = dubstep.frames[(position - 1 + length) % length] ?? {};
     const held = chip
       .slice(index * 16, index * 16 + 13)
