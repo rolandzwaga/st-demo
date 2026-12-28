@@ -93,7 +93,8 @@ read, sound output off, and no waiting for real time. Verified with 2.6.1:
 - it is byte-identical from one run to the next.
 
 Headless runs are fast: where this was set up, about 800 frames per second,
-so that a ten-minute soak run (30,000 frames) took 38 seconds.
+so that a ten-minute soak run (30,000 frames) took 38 seconds. With the borders
+open Hatari has more to do: the same run of the demo takes about 160.
 
 ## What a run leaves behind
 
