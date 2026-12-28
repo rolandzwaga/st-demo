@@ -1,0 +1,137 @@
+/**
+ * From sources to a bootable floppy image: assembles the boot sector and the
+ * payload, puts them on a disk, checks the disk and describes it.
+ */
+
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assemble } from '../asm/assemble.ts';
+import type { AssemblySpec } from '../asm/plan.ts';
+import { bootOffsets, firstDataSector, sectorBytes } from '../disk/format.ts';
+import { buildImage, imageProblems } from '../disk/image.ts';
+import { payloadSumTarget, sealPayload } from '../disk/payload.ts';
+import { digestOf } from '../lib/digest.ts';
+import { exec, succeeded } from '../lib/exec.ts';
+import { pins } from '../toolchain/pins.ts';
+
+export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+export const bootSource = join(repoRoot, 'src', 'boot', 'bootsector.s');
+export const payloadSource = join(repoRoot, 'src', 'demo', 'main.s');
+const includeDirs = ['include', 'engine'].map((name) => join(repoRoot, 'src', name));
+
+/**
+ * Above everything the ROM uses when it calls the boot sector ($E4F8 with
+ * EmuTOS 1.4, measured). The boot sector checks it again on the machine.
+ */
+export const defaultLoadAddress = 0x10000;
+
+export type BuildSpec = {
+  readonly outDir: string;
+  /** What the disk boots into. Default: the demo. */
+  readonly payload?: string;
+  readonly loadAddress?: number;
+};
+
+export type BuildResult = {
+  readonly image: string;
+  readonly manifest: string;
+  /** One line per part, with sizes. */
+  readonly report: readonly string[];
+};
+
+const hex = (value: number): string => `$${value.toString(16).toUpperCase()}`;
+
+const assembled = async (spec: AssemblySpec): Promise<Buffer> => {
+  const result = await assemble(spec);
+  if (!result.ok) {
+    throw new Error(`${relative(repoRoot, spec.source)} does not assemble:\n${result.messages}`);
+  }
+  return readFile(spec.output);
+};
+
+/** The commit the sources are at, and whether they have been changed since. */
+const sourceRevision = async (): Promise<{ commit: string; modified: boolean } | null> => {
+  const git = (...args: readonly string[]) => exec('git', ['-C', repoRoot, ...args]);
+  const [head, status] = await Promise.all([git('rev-parse', 'HEAD'), git('status', '--porcelain')]);
+  return succeeded(head) && succeeded(status)
+    ? { commit: head.output.trim(), modified: status.output.trim() !== '' }
+    : null;
+};
+
+export const build = async (spec: BuildSpec): Promise<BuildResult> => {
+  const loadAddress = spec.loadAddress ?? defaultLoadAddress;
+  const source = spec.payload ?? payloadSource;
+  const out = (name: string): string => join(spec.outDir, name);
+  const [image, manifest] = [out('demo.st'), out('demo.json')];
+
+  await mkdir(spec.outDir, { recursive: true });
+  // A failed build must not leave an older image to be taken for a new one.
+  await Promise.all([image, manifest].map((path) => rm(path, { force: true })));
+
+  const [bootSector, code] = await Promise.all([
+    assembled({
+      source: bootSource,
+      output: out('bootsector.bin'),
+      listing: out('bootsector.lst'),
+      kind: 'raw',
+      positionIndependent: true,
+      includeDirs,
+      defines: [`PAYLOAD_SUM=${hex(payloadSumTarget)}`],
+    }),
+    assembled({
+      source,
+      output: out('payload.bin'),
+      listing: out('payload.lst'),
+      kind: 'raw',
+      includeDirs,
+      defines: [`LOAD_ADDRESS=${hex(loadAddress)}`],
+    }),
+  ]);
+
+  const payload = sealPayload(code);
+  const disk = buildImage({ bootSector, payload, loadAddress });
+  const problems = imageProblems(disk);
+  if (problems.length > 0) throw new Error(`The image is not valid:\n  ${problems.join('\n  ')}`);
+  await writeFile(image, disk);
+
+  const bootFree = bootOffsets.checksum - bootSector.length;
+  const sectorCount = payload.length / sectorBytes;
+  const endAddress = loadAddress + payload.length;
+  await writeFile(
+    manifest,
+    `${JSON.stringify(
+      {
+        image: { file: 'demo.st', ...digestOf(disk) },
+        bootSector: { ...digestOf(disk.subarray(0, sectorBytes)), freeBytes: bootFree },
+        payload: {
+          source: relative(repoRoot, resolve(source)),
+          assembledBytes: code.length,
+          ...digestOf(payload),
+          firstSector: firstDataSector,
+          sectorCount,
+          loadAddress: hex(loadAddress),
+          endAddress: hex(endAddress),
+          entryAddress: hex(loadAddress),
+          sum: hex(payloadSumTarget),
+        },
+        toolchain: pins,
+        sourceRevision: await sourceRevision(),
+      },
+      null,
+      2,
+    )}\n`,
+  );
+
+  return {
+    image,
+    manifest,
+    report: [
+      `boot sector  ${bootSector.length} bytes, ${bootFree} free`,
+      `payload      ${code.length} bytes in ${sectorCount} sectors from ${firstDataSector}, loaded at ${hex(loadAddress)}-${hex(endAddress)}`,
+      `image        ${image}`,
+      `manifest     ${manifest}`,
+    ],
+  };
+};

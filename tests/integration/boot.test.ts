@@ -1,0 +1,233 @@
+/**
+ * Boots floppy images made by the build on the emulated STFM: the demo itself,
+ * and images that make each failure path of the loader and the exception
+ * handlers happen.
+ *
+ * Needs the installed toolchain: npm run toolchain:install
+ */
+
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { build, defaultLoadAddress, payloadSource } from '../../tools/build/build.ts';
+import { bootChecksum, bootOffsets, sectorBytes, wordSum } from '../../tools/disk/format.ts';
+import { runHatari } from '../../tools/hatari/run.ts';
+import type { RunResult } from '../../tools/hatari/run.ts';
+import { digestOf } from '../../tools/lib/digest.ts';
+
+/** src/include/atari.i */
+const colours = {
+  running: 0x070,
+  crashed: 0x700,
+  noRoom: 0x077,
+  noRead: 0x770,
+  badData: 0x707,
+} as const;
+
+/** Long after the boot has finished, in one way or another. */
+const settledFrame = 800;
+
+let dir = '';
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'st-demo-boot-'));
+});
+
+after(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const paletteCommands = Array.from(
+  { length: 16 },
+  (_, index) => `e ($${(0xff8240 + index * 2).toString(16)}).w`,
+);
+
+const boot = async (
+  name: string,
+  image: string,
+  options: { readonly captures?: readonly number[]; readonly commands?: readonly string[] } = {},
+): Promise<RunResult> => {
+  const result = await runHatari(
+    {
+      media: { kind: 'floppy', image },
+      display: 'headless',
+      frames: settledFrame + 100,
+      actions: [
+        ...(options.captures ?? []).map((frame) => ({ frame, screenshot: `at-${frame}.png` })),
+        {
+          frame: settledFrame,
+          screenshot: 'settled.png',
+          debuggerCommands: [...paletteCommands, ...(options.commands ?? [])],
+        },
+      ],
+    },
+    { outDir: join(dir, name) },
+  );
+  assert.ok(result.ok, result.log);
+  return result;
+};
+
+/** The values the debugger printed, in the order they were asked for. */
+const valuesIn = (result: RunResult): readonly number[] =>
+  [...result.log.matchAll(/^ {2}value at \(\$[0-9a-f]+\)\.[bwl] = \$([0-9a-f]+)$/gm)].map((match) =>
+    Number.parseInt(match[1] ?? '', 16),
+  );
+
+/** With all 16 entries the same, nothing but that colour can be on the screen. */
+const assertScreenIs = (result: RunResult, colour: number): void =>
+  assert.deepEqual(valuesIn(result).slice(0, 16), Array(16).fill(colour), result.log);
+
+const capturesOf = (result: RunResult): Promise<readonly Buffer[]> =>
+  Promise.all(result.screenshots.map((path) => readFile(path)));
+
+/** The image with some of its boot sector replaced, and the checksum made right again. */
+const withBootFields = (image: Buffer, offset: number, bytes: readonly number[]): Buffer => {
+  const changed = Buffer.concat([
+    image.subarray(0, offset),
+    Buffer.from(bytes),
+    image.subarray(offset + bytes.length, bootOffsets.checksum),
+    Buffer.alloc(2),
+  ]);
+  const correction = (bootChecksum - wordSum(changed)) & 0xffff;
+  return Buffer.concat([
+    changed.subarray(0, bootOffsets.checksum),
+    Buffer.from([correction >> 8, correction & 0xff]),
+    image.subarray(sectorBytes),
+  ]);
+};
+
+test('two builds from the same sources give the same image, and the manifest describes it', async () => {
+  const [first, second] = await Promise.all([
+    build({ outDir: join(dir, 'build1') }),
+    build({ outDir: join(dir, 'build2') }),
+  ]);
+  const image = await readFile(first.image);
+  assert.deepEqual(image, await readFile(second.image));
+
+  const manifest = JSON.parse(await readFile(first.manifest, 'utf8')) as {
+    readonly image: unknown;
+    readonly payload: {
+      readonly firstSector: number;
+      readonly sectorCount: number;
+      readonly sha256: string;
+    };
+  };
+  const { firstSector, sectorCount, sha256 } = manifest.payload;
+  assert.deepEqual(manifest.image, { file: 'demo.st', ...digestOf(image) });
+  const stored = image.subarray(firstSector * sectorBytes, (firstSector + sectorCount) * sectorBytes);
+  assert.equal(sha256, digestOf(stored).sha256);
+});
+
+test('a cold boot reaches the demo without any input, the same way every time', async () => {
+  const { image } = await build({ outDir: join(dir, 'demo') });
+  const captures = [100, 200, 300, 400, 600];
+  const runs = await Promise.all(
+    [1, 2, 3].map((run) => boot(`cold${run}`, image, { captures, commands: ['e ($10004).w'] })),
+  );
+  runs.forEach((run) => {
+    assertScreenIs(run, colours.running);
+    assert.equal(valuesIn(run)[16], 0, 'no crash is recorded');
+  });
+  const [first, ...others] = await Promise.all(runs.map(capturesOf));
+  others.forEach((other) => assert.deepEqual(other, first));
+});
+
+test('a payload that spans both sides of several tracks is loaded completely', async () => {
+  const filler = join(dir, 'filler.bin');
+  const source = join(dir, 'large.s');
+  await writeFile(
+    filler,
+    Buffer.from(Array.from({ length: 100_000 }, (_, index) => (index * index + (index >> 8)) & 0xff)),
+  );
+  await writeFile(
+    source,
+    `        include "${payloadSource}"\n        incbin  "${filler}"\n`,
+  );
+  const { image, report } = await build({ outDir: join(dir, 'large'), payload: source });
+  assert.match(report.join('\n'), / in 1\d\d sectors /);
+  assertScreenIs(await boot('large-run', image), colours.running);
+});
+
+test('the loader stops with a colour of its own for each thing that can go wrong', async () => {
+  const good = await readFile((await build({ outDir: join(dir, 'good') })).image);
+  const variant = async (name: string, content: Buffer): Promise<RunResult> => {
+    const path = join(dir, `${name}.st`);
+    await writeFile(path, content);
+    return boot(name, path);
+  };
+  const loadingAt = async (name: string, loadAddress: number): Promise<RunResult> =>
+    boot(`${name}-run`, (await build({ outDir: join(dir, name), loadAddress })).image);
+
+  const damagedAt = 18 * sectorBytes + 700;
+  const damaged = Buffer.concat([
+    good.subarray(0, damagedAt),
+    Buffer.from([(good[damagedAt] ?? 0) ^ 1]),
+    good.subarray(damagedAt + 1),
+  ]);
+  const [badData, noRead, tooLow, tooHigh] = await Promise.all([
+    variant('damaged', damaged),
+    // Sector 1440 would be on track 80, which the disk does not have.
+    variant('unreadable', withBootFields(good, bootOffsets.firstSector, [1440 >> 8, 1440 & 0xff])),
+    loadingAt('low', 0x8000),
+    loadingAt('high', 0xf7e00),
+  ]);
+  assertScreenIs(badData, colours.badData);
+  assertScreenIs(noRead, colours.noRead);
+  assertScreenIs(tooLow, colours.noRoom);
+  assertScreenIs(tooHigh, colours.noRoom);
+});
+
+test('a CPU exception ends in a red screen and a record of what happened', async () => {
+  const crash = async (name: string, instructions: readonly string[]) => {
+    const source = join(dir, `${name}.s`);
+    await writeFile(
+      source,
+      [
+        '        include "atari.i"',
+        '        org     LOAD_ADDRESS',
+        '        bra.w   main',
+        '        include "crash_record.s"',
+        'main:   bsr.w   exceptions_install',
+        '        move.l  #$12345678,d7',
+        ...instructions.map((instruction) => `        ${instruction}`),
+        '        move.w  #COLOUR_RUNNING,d0',
+        '        bsr.w   palette_fill',
+        'stay:   bra.s   stay',
+        '        include "exceptions.s"',
+        '        include "palette.s"',
+        '',
+      ].join('\n'),
+    );
+    const { image } = await build({ outDir: join(dir, name), payload: source });
+    const at = (offset: number): string => `$${(defaultLoadAddress + offset).toString(16)}`;
+    const result = await boot(`${name}-run`, image, {
+      commands: [
+        `e (${at(4)}).w`,
+        `e (${at(6)}).w`,
+        `e (${at(8)}).l`,
+        `e (${at(12)}).l`,
+        `e (${at(16 + 7 * 4)}).l`,
+      ],
+    });
+    assertScreenIs(result, colours.crashed);
+    const [vector, sr, pc, access, d7] = valuesIn(result).slice(16);
+    assert.equal(d7, 0x12345678, 'the registers are those of the crash');
+    assert.equal((sr ?? 0) & 0x2000, 0x2000, 'it happened in supervisor mode');
+    const opcodes = await readFile(join(dir, name, 'payload.bin'));
+    return { vector, access, opcode: opcodes.readUInt16BE((pc ?? 0) - defaultLoadAddress) };
+  };
+
+  const [illegal, hidden, odd, zero] = await Promise.all([
+    crash('illegal', ['illegal']),
+    // The ROM would have emulated this 68010 instruction without a word.
+    crash('from-ccr', ['move.w  ccr,d0']),
+    crash('odd-address', ['move.w  $20001,d0']),
+    crash('zero-divide', ['moveq   #0,d1', 'divu.w  d1,d0']),
+  ]);
+  assert.deepEqual([illegal.vector, illegal.opcode], [4, 0x4afc]);
+  assert.deepEqual([hidden.vector, hidden.opcode], [4, 0x42c0]);
+  assert.deepEqual([odd.vector, odd.access], [3, 0x20001]);
+  assert.equal(zero.vector, 5);
+});
