@@ -9,8 +9,10 @@ over. It never returns to the ROM.
 
 ```text
 sequence:
-        dc.l    effect_picture,8*96,0
-        dc.l    effect_box,8*96,1
+        dc.l    effect_picture,1024,0
+        dc.l    effect_box,1366,1
+        dc.l    effect_picture,682,0
+        dc.l    effect_box,1024,1
         dc.l    0
 ```
 
@@ -96,9 +98,9 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
 | `$800`-`$FFFF` | 62 KiB | The ROM's memory, and free memory below the load address |
 | `$10000`-`data_start` | 3 KiB | Code |
-| `data_start`-`stack_end` | 87 KiB | Data: at present the picture and the tune |
+| `data_start`-`stack_end` | 127 KiB | Data: at present the picture and the tune |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
-| `effect_memory` to the end of RAM | 869 KiB | The running effect's |
+| `effect_memory` to the end of RAM | 829 KiB | The running effect's |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

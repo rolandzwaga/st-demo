@@ -17,7 +17,7 @@ with EmuTOS 1.4 UK under the project's machine profile.
    on nothing returns to the ROM.
 4. The demo takes a stack and the CPU's error exceptions for itself, waits for
    the drive to stop, takes the interrupts and starts its sequence of effects
-   (`engine.md`). The first picture is there by frame 580 (measured), about twelve
+   (`engine.md`). The first picture is there by frame 719 (measured), about fourteen
    seconds after power-on.
 
 There is no second-stage loader. Loading, error handling and payload validation

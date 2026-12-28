@@ -68,12 +68,38 @@ cannot hold.
 
 ## Where music can come from
 
-- **Code.** `tools/sound/test-tune.ts` has the tune of the demo so far: 16 bars, 125
-  beats a minute, 30.7 seconds, written for this project to test with.
+- **Code.** `tools/sound/dubstep.ts` has the tune of the demo so far, written for this
+  project. `tools/sound/voices.ts` turns voices (tone, noise, volume) into registers.
 - **YM files.** `readYm` in `tools/sound/ym.ts` reads YM3! and YM3b, which are not
   packed. Hatari can record any program's music as such a file (F12, "Sound"). The
   reader is tested with files made for the purpose, not yet with one from Hatari or
   a tracker. Mind the rights: music in this repository is published.
+
+## The dubstep track
+
+The question of roadmap phase 7: can the chip do a style that lives on deep, moving
+bass and heavy drums? 48 bars in F minor, 82 seconds, 64 KB. A sixteenth note is
+5 1/3 frames, which makes 140.6 beats a minute, and 256 frames for three bars.
+
+| Sound | How |
+|---|---|
+| Sub bass | The envelope as an oscillator: a repeating triangle at bass pitch, on a voice with neither tone nor noise. Duller than the chip's square wave: a spectral centre of about 800 Hz against 1,300. |
+| Wobble | A second voice plays a square wave that climbs through the overtones of the bass, 1 to 16 and back, and swells with it. It stands in for the filter the chip does not have. One to four times per beat. |
+| Growl | The wobble with noise at its peak, in the second half of the drops |
+| Scream | A square wave that falls from the 40th overtone to the 6th in one beat |
+| Kick | A square wave falling from 240 to 45 Hz in 8 frames, with a click of noise. The bass is silent for its first 3 frames. |
+| Snare, hi-hats | Noise at different pitches, and a short tone under the snare |
+
+Eight bass sounds were tried before (measured in recordings from Hatari). This one
+moved most: its spectral centre goes from about 600 to 2,100 Hz with every wobble, and
+it gets twice as loud. A sawtooth envelope with the sweep on the same voice, the other
+candidate, stays bright all the time.
+
+One set of registers per frame was enough. The fastest wobble takes 5 1/3 frames.
+Timer effects were not tried: none can be served while the borders are open.
+
+Effects follow the kicks and snares that fall on a beat, not the drum rolls, so that
+nothing flashes more than three times a second. A test checks that.
 
 ## Why not an existing player
 
@@ -89,7 +115,7 @@ Research gap 6 asks which player has the best quality, cost and terms.
 Minymiser plays the same kind of data, packed to roughly a tenth. It was not
 measured here. Two things decided against it for now: its time varies, so
 `borders_vbl` cannot take it in, and after the last line only about three scanlines
-are left. And memory is not short: 807 KiB are free. It is the first thing to look
+are left. And memory is not short: 767 KiB are free. It is the first thing to look
 at if a tune gets too long for the disk.
 
 ## Checking it

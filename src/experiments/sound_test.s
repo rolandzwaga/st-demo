@@ -1,5 +1,5 @@
 ; Experiment: the sound chip on its own. Plays the register test of
-; tools/sound/test-tune.ts, over and over, behind a black screen: a tone on each
+; tools/sound/register-test.ts, over and over, behind a black screen: a tone on each
 ; voice, noise, a falling envelope, silence, a second each.
 ;
 ; tests/integration/sound.test.ts provides sound-test.tun and records what Hatari
