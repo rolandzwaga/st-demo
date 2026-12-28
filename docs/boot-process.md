@@ -121,7 +121,9 @@ then has:
 | Stack | 1 KiB inside the payload |
 | Screen | Low resolution, 50 Hz, our bitmap and palette |
 | Vectors 2 to 11 | Ours |
-| Interrupts, traps | Still the ROM's, including its memory below `$E4F8` |
+| Vertical blank interrupt | Ours, once the drive is off, about two seconds after the picture appears (`timing.md`) |
+| Other interrupts | Masked from then on |
+| Traps | Still the ROM's, including its memory below `$E4F8` |
 
 Another ROM will have other values. The boot sector checks `_membot` and
 `_memtop` instead of relying on these. What may be reclaimed once the ROM is no

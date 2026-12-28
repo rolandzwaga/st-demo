@@ -28,12 +28,12 @@ Last updated: 2026-12-28.
 | 0 | Toolchain and development environment | M0 | R0 | Done, with three open points |
 | 1 | Bootable floppy | M1 | R1 | Done |
 | 2 | Standard low-resolution screen | M2 | R2 | Done |
-| 3 | Timing and interrupts | part of M2/M3 | R3 | Next |
-| 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Not started |
+| 3 | Timing and interrupts | part of M2/M3 | R3 | Done |
+| 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Next |
 | 5 | Engine foundation | M4 | R5 | Not started |
 | 6 | Graphics and sound pipeline | M5 | R6 | Not started |
 | 7 | Demo production | M6 | R7 | Not started |
-| 8 | Demo in the browser | - | - | Built; the page is still to be published |
+| 8 | Demo in the browser | - | - | Published; still to be seen working by a person |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -167,25 +167,26 @@ Goal: know where in the frame the CPU is, and be able to measure what code
 costs, before anything depends on it. The research adds this phase; the spec
 folds it into its video work.
 
-Work:
+Work, done on 2026-12-28:
 
-- [ ] VBL handler with a frame counter; verify the cadence against Hatari's own
-      VBL count over a long run.
-- [ ] Take over and restore vectors and MFP state cleanly; confirm the machine
-      survives leaving the test and resetting (research section 5.3).
-- [ ] A timer experiment (Timer B or similar), only if a later phase needs it.
-- [ ] Timing measurement tool: run a routine in Hatari with its profiler and
-      report the measured cycles per instruction and per routine, next to the
-      assembler's nominal figures. Results are emulator measurements and are
-      labelled as such (spec section 14.2).
-- [ ] First cycle budget: measure a concrete raster routine including its
-      interrupt overhead (research gap 5).
+- [x] VBL handler with a frame counter: `src/engine/interrupts.s`.
+- [x] Take over and restore the vector and the MFP state. The machine survives
+      both returning to the ROM and a reset, soft or hard.
+- [x] Timing measurement tool: `npm run measure`.
+- [x] First cycle budget: one interrupt per scanline with one colour change takes
+      158 of the 512 cycles (research gap 5).
+- [ ] A timer experiment (Timer B or similar): left out, because nothing needs it
+      yet. Phase 4 decides.
 
-Exit criteria:
+Exit criteria, all met in Hatari:
 
 - The frame counter matches the emulator's frame count over a ten-minute run.
 - A measured cycle count can be produced for any routine by one command.
 - Entering and leaving a test leaves the machine in a working state.
+
+Two results phase 4 has to take into account: an interrupt alone places a colour
+change only to within 20 cycles, and no two boots start the demo at exactly the
+same cycle. Details: `docs/timing.md`.
 
 ## Phase 4: border removal
 
@@ -217,7 +218,8 @@ Exit criteria (spec section 8.3):
 
 - The image is valid and boots from cold without desktop interaction.
 - The test pattern is stable and correctly positioned.
-- Border removal behaves the same across at least 20 cold boots.
+- Border removal behaves the same across at least 20 cold boots, started in
+  different seconds (`docs/timing.md`).
 - A ten-minute run shows no crash, lockup or visible timing drift.
 - Captures match their golden frames.
 - All registers and timing assumptions are documented, as are the limitations
@@ -307,8 +309,7 @@ Then:
 - [x] A page that runs the image, with the emulator pinned like the other tools.
 - [x] A GitHub Actions job that publishes it after every merge to `main`, using
       the image built and tested in the same run.
-- [ ] First publication. It needs GitHub Pages to be enabled in the repository's
-      settings, with "GitHub Actions" as the source.
+- [x] First publication, on 2026-12-28.
 
 Exit criterion: the published page boots the image and shows the test screen.
 
@@ -327,7 +328,7 @@ The seven gaps of research section 13, and where each is settled:
 | 2 | Does Hatari reproduce left/right border timing consistently | Phase 4 | Open |
 | 3 | Which TOS ROM is the reference | Phase 0 | EmuTOS 1.4 UK in use; second ROM undecided |
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
-| 5 | Usable cycle budget for the first raster routine | Phase 3 | Open |
+| 5 | Usable cycle budget for the first raster routine | Phase 3 | Measured: 158 of 512 cycles per scanline for one colour change |
 | 6 | Which YM2149 player | Phase 6 | Open |
 | 7 | Safest way to reclaim memory after boot | Phase 5 | Open; the state at entry is measured |
 

@@ -13,6 +13,8 @@ Read before working:
 - `docs/toolchain.md`, `docs/hatari-testing.md`: how to build and run.
 - `docs/boot-process.md`: the disk, the boot sector, the machine state the demo
   starts in, and what the solid colours on the screen mean.
+- `docs/timing.md`: who serves the interrupts, how to measure a routine, and the
+  first cycle budget.
 - `docs/web-page.md`: the browser version and how it is published.
 
 ## The target
@@ -50,6 +52,10 @@ npm run hatari -- [--floppy <image> | --program <file>] [--headless --frames <n>
 ```
 
 ```bash
+npm run measure -- <routine> <file.s>... [--setup <instruction>] [--calls <n>] [--handler]
+```
+
+```bash
 npm run check && npm test && npm run build && npm run test:integration
 ```
 
@@ -65,8 +71,9 @@ If the doctor reports a missing tool, run `npm run toolchain:install`.
   `move ccr,<ea>`, although the 68000 lacks them. Do not use them. The ROM
   silently emulates the last one, so a test run will not show the mistake.
 - Cycle counts in the assembler's listing are nominal 68000 figures, not ST
-  timings. Where timing matters, measure with Hatari's profiler
-  (`docs/hatari-testing.md`, "Measuring time") and say that it was measured.
+  timings. Where timing matters, use `npm run measure` (`docs/timing.md`) and say
+  that it was measured.
+- No two boots reach the demo at the same cycle. Synchronise; never rely on it.
 - The manual for the pinned assembler is `README.md` in the rg-asm directory
   of the toolchain (the doctor prints the path). Use it, not the website.
 - For every routine: document the registers it changes, its stack use, the

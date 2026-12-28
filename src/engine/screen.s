@@ -13,8 +13,8 @@
 ; Changes:  d0, d1, a1
 ; Stack:    4 bytes beyond the return address, 8 while waiting
 ; Memory:   writes only the video registers
-; Interrupts: must be on: the frames are counted by the ROM's VBL interrupt.
-;           That interrupt leaves the registers set here alone.
+; Interrupts: must be on: the frames are counted by the VBL interrupt, the
+;           ROM's or ours. Neither touches the registers set here.
 ; Takes:    three to four frames
 ; Needs supervisor mode.
 screen_show:
@@ -54,8 +54,8 @@ palette_set:
 ;
 ; Changes:  d0
 ; Stack:    none beyond the return address
-; Memory:   reads the ROM's frame counter
-; Interrupts: must be on, with the ROM's VBL handler in place; hangs otherwise
+; Memory:   reads the frame counter
+; Interrupts: must be on, served by the ROM or by vbl_handler; hangs otherwise
 frame_wait:
         move.l  _frclock.w,d0
 .same:  cmp.l   _frclock.w,d0

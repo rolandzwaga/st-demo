@@ -38,6 +38,7 @@ assembler is used. The emulator side is in `hatari-testing.md`.
 | `npm run build:site` | Builds the web site in `build/site`. See `web-page.md`. |
 | `npm run asm -- <file.s> -o <out>` | Assembles one source file. |
 | `npm run hatari -- [options]` | Runs the emulated machine. See `hatari-testing.md`. |
+| `npm run measure -- <routine> <file.s>` | Measures what a routine costs in the emulated machine. See `timing.md`. |
 | `npm run check` | Type-checks the host tools and tests. |
 | `npm test` | Unit tests of the planning code. Need no toolchain. |
 | `npm run test:integration` | Runs the real assembler and emulator. Needs the toolchain. Takes about 70 seconds, most of it a ten-minute run of the emulated machine. |

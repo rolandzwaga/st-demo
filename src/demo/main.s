@@ -4,8 +4,9 @@
 ; passes in and also writes into the boot sector (tools/build/build.ts).
 ;
 ; Entered in supervisor mode with the ROM still in charge of the interrupts.
-; It takes a stack and the error exceptions for itself and shows the diagnostic
-; test screen (tools/graphics/test-pattern.ts).
+; It takes a stack and the error exceptions for itself, shows the diagnostic
+; test screen (tools/graphics/test-pattern.ts), and takes the interrupts once the
+; ROM has no more use for them.
 
         include "atari.i"
 
@@ -21,10 +22,14 @@ main:
         lea     pattern_screen,a0
         lea     pattern_palette,a1
         bsr.w   screen_show
+        bsr.w   drives_wait_off
+        bsr.w   interrupts_take
 forever:
         bra.s   forever
 
+        include "drives.s"
         include "exceptions.s"
+        include "interrupts.s"
         include "palette.s"
         include "screen.s"
 
