@@ -1,0 +1,24 @@
+{
+  "name": "st-demo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Host-side tooling for an Atari 1040 STFM (PAL) demo developed against Hatari",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "toolchain:install": "node tools/toolchain/install.ts",
+    "doctor": "node tools/toolchain/doctor.ts",
+    "asm": "node tools/asm/cli.ts",
+    "hatari": "node tools/hatari/cli.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test \"tests/unit/**/*.test.ts\"",
+    "test:integration": "node --test \"tests/integration/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}
