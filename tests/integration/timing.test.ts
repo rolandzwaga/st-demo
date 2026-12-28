@@ -96,7 +96,7 @@ test('a program that gives the interrupts back can return to the ROM', async () 
     'wait:   bsr.w   frame_wait',
     '        dbra    d3,wait',
     '        rts',
-    ...['drives.s', 'interrupts.s', 'palette.s', 'screen.s'].map((name) => `        include "${name}"`),
+    ...['drives.s', 'interrupts.s', 'music.s', 'palette.s', 'screen.s'].map((name) => `        include "${name}"`),
   ]);
   const [left, never] = await Promise.all([
     run('leaving', leaving, [
@@ -145,10 +145,10 @@ test('the demo starts again after a reset while it has the interrupts', async ()
         `reset-${kind}`,
         undefined,
         [
-          { frame: 600, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
+          { frame: 700, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
           { frame: 800, screenshot: 'again.png', debuggerCommands: state },
         ],
-        1500,
+        1700,
       );
       const [code, vector, wiped, codeAgain, vectorAgain] = debuggerValues(result.log);
       assert.ok(vector !== undefined && vector > 0x10000 && vector < 0x20000, 'we have the interrupt');
@@ -179,7 +179,7 @@ test('measuring a routine gives its cycles, and refuses to give wrong ones', asy
     measure({
       ...fill,
       routine: 'vbl_handler',
-      sources: [engine('interrupts.s')],
+      sources: [engine('interrupts.s'), engine('music.s')],
       setup: [],
       handler: true,
       outDir: join(dir, 'handler'),
@@ -203,7 +203,8 @@ test('measuring a routine gives its cycles, and refuses to give wrong ones', asy
   // lea 8, moveq 4, 16 x move 8, dbra 15 x 12 and 16 the last time, rts 16.
   assert.equal(filled.cyclesPerCall, 8 + 4 + 16 * 8 + 15 * 12 + 16 + 16);
   assert.deepEqual(filled.lines.map(({ timesPerCall }) => timesPerCall), [1, 1, 16, 16, 1]);
-  assert.equal(handled.cyclesPerCall, 44);
+  // The music's 612, the calls to it and saving its registers; 44 without it.
+  assert.equal(handled.cyclesPerCall, 760);
 });
 
 test('one interrupt per scanline costs what docs/timing.md says', async () => {

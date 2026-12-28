@@ -43,6 +43,8 @@ export type RunSpec = {
   readonly actions?: readonly FrameAction[];
   /** Default: the one in the machine profile. */
   readonly wakeUpState?: WakeUpState;
+  /** Record picture and sound from power-on to this AVI file in the run's output directory. */
+  readonly movie?: string;
 };
 
 export type RunFiles = {
@@ -67,6 +69,7 @@ export type RunPlan = {
   readonly scripts: readonly ScriptFile[];
   /** The screenshots the run should leave behind. */
   readonly screenshots: readonly string[];
+  readonly movie?: string;
 };
 
 const startupScript = 'debugger.ini';
@@ -75,6 +78,7 @@ const actionScript = (frame: number): string => `frame-${frame}.ini`;
 const isPositiveInteger = (value: number): boolean => Number.isInteger(value) && value > 0;
 
 const isPlainPngName = (name: string): boolean => /^[A-Za-z0-9._-]+\.png$/.test(name);
+const isPlainAviName = (name: string): boolean => /^[A-Za-z0-9._-]+\.avi$/.test(name);
 
 const actionProblems =
   (frames: number | undefined) =>
@@ -106,6 +110,9 @@ export const specProblems = (spec: RunSpec): readonly string[] => {
       : []),
     ...(spec.display === 'headless' && spec.frames === undefined
       ? ['a headless run needs a frame count, or it would never end']
+      : []),
+    ...(spec.movie !== undefined && !isPlainAviName(spec.movie)
+      ? [`movie name "${spec.movie}" must be a plain file name ending in .avi`]
       : []),
     ...actions.flatMap(actionProblems(spec.frames)),
     ...duplicates(actions.map((action) => action.frame)).map(
@@ -158,10 +165,10 @@ const mediaArgs = (media: Media): readonly string[] => {
   }
 };
 
-const displayArgs = (display: RunSpec['display']): readonly string[] =>
+const displayArgs = ({ display, movie }: RunSpec): readonly string[] =>
   display === 'headless'
     ? // Emulated time is unaffected by fast-forward; only the host stops waiting for it.
-      ['--sound', 'off', '--fast-forward', 'true']
+      [...(movie === undefined ? ['--sound', 'off'] : []), '--fast-forward', 'true']
     : // A window run is the profile as it stands: real time, with sound.
       [];
 
@@ -179,6 +186,7 @@ const displayEnv = (display: RunSpec['display'], outDir: string): Readonly<Recor
 export const planRun = (spec: RunSpec, files: RunFiles): RunPlan => {
   const actions = spec.actions ?? [];
   const scripts = scriptsFor(actions, files.outDir);
+  const movie = spec.movie === undefined ? undefined : join(files.outDir, spec.movie);
   return {
     command: files.hatari,
     args: [
@@ -187,9 +195,12 @@ export const planRun = (spec: RunSpec, files: RunFiles): RunPlan => {
       files.profile,
       '--tos',
       files.tosRom,
-      ...displayArgs(spec.display),
+      ...displayArgs(spec),
       ...(spec.wakeUpState === undefined ? [] : ['--video-timing', `ws${spec.wakeUpState}`]),
       ...(spec.frames === undefined ? [] : ['--run-vbls', String(spec.frames)]),
+      ...(movie === undefined
+        ? []
+        : ['--avi-vcodec', 'png', '--png-level', '1', '--avi-file', movie, '--avirecord']),
       ...(scripts.length === 0 ? [] : ['--parse', join(files.outDir, startupScript)]),
       ...mediaArgs(spec.media),
     ],
@@ -202,5 +213,6 @@ export const planRun = (spec: RunSpec, files: RunFiles): RunPlan => {
     screenshots: actions.flatMap(({ screenshot }) =>
       screenshot === undefined ? [] : [join(files.outDir, screenshot)],
     ),
+    ...(movie === undefined ? {} : { movie }),
   };
 };

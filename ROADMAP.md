@@ -14,7 +14,7 @@ are stable.
 
 The phases are ordered by gates, not dates. Neither document sets a schedule,
 and none is invented here: a phase is done when its exit criteria are met, and
-the next one does not start before that. Phase 8 is the one exception: it
+the next one does not start before that. Phase 9 is the one exception: it
 depends only on phase 2, and no other phase waits for it. This follows the spec's own rule that
 the first meaningful result is a stable, bootable, borderless test pattern and
 not a collection of effects (spec section 21).
@@ -32,8 +32,9 @@ Last updated: 2026-12-28.
 | 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Done |
 | 5 | Engine foundation | M4 | R5 | Done |
 | 6 | Graphics and sound pipeline | M5 | R6 | Next |
-| 7 | Demo production | M6 | R7 | Not started |
-| 8 | Demo in the browser | - | - | Published; still to be seen working by a person |
+| 7 | A dubstep track on the YM2149 (experiment) | - | - | Not started |
+| 8 | Demo production | M6 | R7 | Not started |
+| 9 | Demo in the browser | - | - | Published; still to be seen working by a person |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -272,7 +273,30 @@ Work:
 Exit criterion: a short sequence of effects runs with music and meets its
 timing requirements (spec M5).
 
-## Phase 7: demo production
+## Phase 7: a dubstep track on the YM2149
+
+Goal: find out whether a convincing dubstep track can be made on this chip. An
+experiment, added on 2026-12-28; neither planning document has it.
+
+The style lives on what the YM2149 lacks: deep, moving bass and heavy drums. The
+chip has three square waves, one noise source and one envelope.
+
+Work:
+
+- [ ] Try out the sounds on their own first: a wobble bass (volume, pitch and
+      the envelope as a second oscillator), sub bass, kick, snare, hi-hats.
+- [ ] Find out how far one set of register values per frame gets. Only if that is
+      not enough, look at timer effects, and at what they cost: a timer interrupt
+      cannot be served while the borders are open.
+- [ ] Compose the track: about 140 beats a minute, half-time drums, a build-up
+      and a drop. Original, so that it can be published with the demo.
+- [ ] Play it in the demo, recorded from Hatari for listening.
+
+Exit criterion: the track plays from the floppy in Hatari with the effects
+running, without a missed frame, and a person who has listened to it decides
+whether it is good enough for the demo.
+
+## Phase 8: demo production
 
 Goal: the demo itself.
 
@@ -293,7 +317,7 @@ beginning to end without intervention (spec M6), and the release states:
 > Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
 > Physical Atari STFM hardware testing was not performed.
 
-## Phase 8: demo in the browser
+## Phase 9: demo in the browser
 
 Goal: publish the compiled demo on this repository's GitHub Pages, running in
 the browser in NeoST (<https://github.com/habib256/neost>), an Atari ST emulator

@@ -19,8 +19,8 @@ import { runHatari } from '../../tools/hatari/run.ts';
 const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 const failureDir = join(repoRoot, 'build', 'golden-failures');
 
-/** Well after the boot; the picture appears around frame 580. */
-const settledFrame = 650;
+/** Well after the boot; the picture appears around frame 636. */
+const settledFrame = 700;
 
 let dir = '';
 let image = '';

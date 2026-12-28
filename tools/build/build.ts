@@ -16,6 +16,8 @@ import { toColourWords, toPaletteWords } from '../graphics/planar.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
+import { registerTest, testTune } from '../sound/test-tune.ts';
+import { encodeTune } from '../sound/tune.ts';
 import { parseListing } from '../measure/listing.ts';
 import { pins } from '../toolchain/pins.ts';
 import { memoryUse } from './memory.ts';
@@ -31,6 +33,8 @@ const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot,
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'overscan.pal': () => toPaletteWords(testPalette),
   'overscan.scr': () => toOverscanMemory(overscanPattern, allOpen),
+  'sound-test.tun': () => encodeTune(registerTest),
+  'test-tune.tun': () => encodeTune(testTune),
   'raster.pal': () => toColourWords(rasterColours),
 };
 

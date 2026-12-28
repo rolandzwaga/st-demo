@@ -38,8 +38,9 @@ and a moving box. The real effects, graphics and music are still to come.
 | 4 | Border removal | Done |
 | 5 | Engine foundation | Done |
 | 6 | Graphics and sound pipeline | Next |
-| 7 | Demo production | |
-| 8 | Demo in the browser | Published |
+| 7 | A dubstep track on the YM2149 (experiment) | |
+| 8 | Demo production | |
+| 9 | Demo in the browser | Published |
 
 [ROADMAP.md](ROADMAP.md) has the details of each phase.
 

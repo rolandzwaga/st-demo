@@ -21,6 +21,7 @@ import type { FrameAction } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { parseListing } from '../../tools/measure/listing.ts';
+import { testTune } from '../../tools/sound/test-tune.ts';
 
 const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 
@@ -57,22 +58,21 @@ const run = async (
 
 type Built = {
   readonly image: string;
-  /** Debugger command that prints a long at a label. */
+  /** Debugger commands that print a long and a byte at a label. */
   readonly long: (label: string) => string;
+  readonly byte: (label: string) => string;
 };
 
 const buildWithLabels = async (name: string, payload?: string): Promise<Built> => {
   const outDir = join(dir, name);
   const { image } = await build({ outDir, ...(payload === undefined ? {} : { payload }) });
   const labels = labelAddresses(parseListing(await readFile(join(outDir, 'payload.lst'), 'utf8')));
-  return {
-    image,
-    long: (label) => {
-      const address = labels.get(label);
-      if (address === undefined) throw new Error(`no label ${label}`);
-      return `e ($${address.toString(16)}).l`;
-    },
+  const read = (size: string) => (label: string) => {
+    const address = labels.get(label);
+    if (address === undefined) throw new Error(`no label ${label}`);
+    return `e ($${address.toString(16)}).${size}`;
   };
+  return { image, long: read('l'), byte: read('b') };
 };
 
 const inGroupsOf = <T>(size: number, values: readonly T[]): readonly (readonly T[])[] =>
@@ -86,11 +86,16 @@ const bounce = (position: number, end: number): number => {
   return at <= end ? at : 2 * end - at;
 };
 
-/** The box effect as it should look when its frame routine has run for this frame. */
-const boxFrame = (frame: number): Frame => {
+/** box_glow in src/effects/box.s, as Hatari shows the colours. */
+const glow = [0x357, 0x246, 0x235, 0x135, 0x124, 0x024, 0x013].map((colour) =>
+  [colour >> 8, (colour >> 4) & 7, colour & 7].map((component) => component * 0x22),
+);
+
+/** The box effect as drawn for this frame, this many frames after a beat. */
+const boxFrame = (frame: number, sinceBeat: number): Frame => {
   const [left, top] = [48 + bounce(2 * frame, 286), 29 + bounce(frame, 168)];
   const [background, box] = [
-    [0, 0x22, 0x66],
+    glow[Math.min(sinceBeat, glow.length - 1)],
     [0xee, 0xee, 0xee],
   ];
   return {
@@ -115,15 +120,15 @@ const machineState = [
 ];
 
 test('for ten minutes the effects follow each other without a trace and without a lost frame', async () => {
-  const { image, long } = await buildWithLabels('demo');
-  // The picture for 1000 frames, the box for 500, and what the changes take.
-  const round = 1511;
+  const { image, long, byte } = await buildWithLabels('demo');
+  const round = testTune.frames.length;
   const rounds = 20;
-  const inPicture = 650;
+  const inPicture = 700;
   const inBox = 1777;
   const at = Array.from({ length: rounds }, (_, index) => index * round);
   const commands = [
-    ...['effect_frame', 'frames_missed', 'sequence_now'].map(long),
+    ...['effect_frame', 'frames_missed', 'sequence_now', 'music_next'].map(long),
+    byte('music_beat'),
     'e ($466).l',
     'e ($70).l',
     ...machineState,
@@ -144,13 +149,13 @@ test('for ten minutes the effects follow each other without a trace and without 
   const pictures = values.filter((_, index) => index % 2 === 0);
   const boxes = values.filter((_, index) => index % 2 === 1);
 
-  // The same effect at the same frame of it, in every round: nothing drifts.
+  // The same frame of the same effect and of the tune, in every round: nothing drifts.
   [pictures, boxes].forEach((all) => {
-    assert.deepEqual(new Set(all.map(([frame, , entry]) => `${frame} ${entry}`)).size, 1);
+    assert.equal(new Set(all.map(([frame, , entry, next]) => `${frame} ${entry} ${next}`)).size, 1);
     assert.deepEqual(new Set(all.map(([, missed]) => missed)), new Set([0]));
   });
-  assert.notEqual(pictures[0]?.[4], boxes[0]?.[4], 'each effect has its own interrupt handler');
-  const states = new Set(values.map((all) => all.slice(5).join(' ')));
+  assert.notEqual(pictures[0]?.[6], boxes[0]?.[6], 'each effect has its own interrupt handler');
+  const states = new Set(values.map((all) => all.slice(7).join(' ')));
   assert.equal(states.size, 1, [...states].join('\n'));
 
   const captures = (await Promise.all(screenshots.map((path) => readFile(path)))).map(decodePng);
@@ -158,7 +163,8 @@ test('for ten minutes the effects follow each other without a trace and without 
   captures.forEach((capture, index) => {
     // The debugger stops as a new frame begins. The capture is the one before it,
     // and showed what the frame routine had drawn in the frame before that.
-    const expected = index % 2 === 0 ? picture : boxFrame((values[index]?.[0] ?? NaN) - 1);
+    const [frame = NaN, , , , beat = NaN] = values[index] ?? [];
+    const expected = index % 2 === 0 ? picture : boxFrame(frame - 1, beat);
     assert.deepEqual(compareFrames(expected, capture), { kind: 'same' }, `capture ${index}`);
   });
 });
@@ -193,7 +199,7 @@ const payloadWith = async (
       'frame:',
       ...frameRoutine.map((line) => `        ${line}`),
       '        rts',
-      ...['drives', 'effects', 'exceptions', 'interrupts', 'palette', 'screen'].map(
+      ...['drives', 'effects', 'exceptions', 'interrupts', 'music', 'palette', 'screen'].map(
         (file) => `        include "${file}.s"`,
       ),
       '        even',
