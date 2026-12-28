@@ -66,6 +66,13 @@ test('a window run keeps the user environment and real-time speed', () => {
   assert.ok(!args.includes('--run-vbls'));
 });
 
+test('a wake-up state overrides the one in the profile', () => {
+  const { args } = planRun({ ...headless, wakeUpState: 2 }, files);
+  assert.ok(args.indexOf('--video-timing') > args.indexOf('--configfile'));
+  assert.equal(args[args.indexOf('--video-timing') + 1], 'ws2');
+  assert.ok(!planRun(headless, files).args.includes('--video-timing'));
+});
+
 test('a floppy goes into drive A', () => {
   const { args } = planRun({ ...headless, media: { kind: 'floppy', image: '/d/demo.st' } }, files);
   assert.deepEqual(args.slice(-2), ['--disk-a', '/d/demo.st']);

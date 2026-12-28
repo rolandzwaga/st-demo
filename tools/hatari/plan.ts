@@ -27,6 +27,13 @@ export type FrameAction = {
   readonly debuggerCommands?: readonly string[];
 };
 
+/**
+ * How the GLUE's and the MMU's clocks happen to be aligned. A real STF powers on
+ * in one of four states at random; it shifts what the GLUE does by up to 3 cycles.
+ */
+export const wakeUpStates = [1, 2, 3, 4] as const;
+export type WakeUpState = (typeof wakeUpStates)[number];
+
 export type RunSpec = {
   readonly media: Media;
   /** `headless` needs no display, runs at full speed and reads no personal Hatari settings. */
@@ -34,6 +41,8 @@ export type RunSpec = {
   /** Power off after this many VBLs. Required for a headless run. */
   readonly frames?: number;
   readonly actions?: readonly FrameAction[];
+  /** Default: the one in the machine profile. */
+  readonly wakeUpState?: WakeUpState;
 };
 
 export type RunFiles = {
@@ -175,6 +184,7 @@ export const planRun = (spec: RunSpec, files: RunFiles): RunPlan => {
       '--tos',
       files.tosRom,
       ...displayArgs(spec.display),
+      ...(spec.wakeUpState === undefined ? [] : ['--video-timing', `ws${spec.wakeUpState}`]),
       ...(spec.frames === undefined ? [] : ['--run-vbls', String(spec.frames)]),
       ...(scripts.length === 0 ? [] : ['--parse', join(files.outDir, startupScript)]),
       ...mediaArgs(spec.media),

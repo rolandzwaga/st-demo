@@ -124,7 +124,7 @@ test('two builds from the same sources give the same image, and the manifest des
 
 test('a cold boot reaches the demo without any input, the same way every time', async () => {
   const { image } = await build({ outDir: join(dir, 'demo') });
-  const captures = [100, 200, 300, 400, 600];
+  const captures = [100, 200, 300, 400, 500, 650];
   const runs = await Promise.all(
     [1, 2, 3].map((run) => boot(`cold${run}`, image, { captures, commands: ['e ($10004).w'] })),
   );
@@ -148,7 +148,7 @@ test('a payload that spans both sides of several tracks is loaded completely', a
     `        include "${payloadSource}"\n        incbin  "${filler}"\n`,
   );
   const { image, report } = await build({ outDir: join(dir, 'large'), payload: source });
-  assert.match(report.join('\n'), / in 2\d\d sectors /);
+  assert.match(report.join('\n'), / in 3\d\d sectors /);
   assertDemoRuns(await boot('large-run', image));
 });
 
@@ -173,7 +173,8 @@ test('the loader stops with a colour of its own for each thing that can go wrong
     // Sector 1440 would be on track 80, which the disk does not have.
     variant('unreadable', withBootFields(good, bootOffsets.firstSector, [1440 >> 8, 1440 & 0xff])),
     loadingAt('low', 0x8000),
-    loadingAt('high', 0xf0000),
+    // Ends below 1 MiB, but on top of the ROM's screen.
+    loadingAt('high', 0xef000),
   ]);
   assertScreenIs(badData, colours.badData);
   assertScreenIs(noRead, colours.noRead);

@@ -51,10 +51,15 @@ export const toPlanar = ({ width, height, pixels }: Indexed): Buffer => {
   );
 };
 
-/** 16 colours as the palette registers take them: $0RGB, 3 bits per component. */
-export const toPaletteWords = (colours: readonly number[]): Buffer => {
-  if (colours.length !== lowRes.colours) throw new Error(`${colours.length} colours, not 16`);
+/** Colours as the palette registers take them: $0RGB, 3 bits per component. */
+export const toColourWords = (colours: readonly number[]): Buffer => {
   const wrong = colours.find((colour) => (colour & ~0x777) !== 0);
   if (wrong !== undefined) throw new Error(`$${wrong.toString(16)} is not an ST colour`);
   return Buffer.from(colours.flatMap((colour) => [colour >> 8, colour & 0xff]));
+};
+
+/** The same for a whole palette, which has 16 of them. */
+export const toPaletteWords = (colours: readonly number[]): Buffer => {
+  if (colours.length !== lowRes.colours) throw new Error(`${colours.length} colours, not 16`);
+  return toColourWords(colours);
 };

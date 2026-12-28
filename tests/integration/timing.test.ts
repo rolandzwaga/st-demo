@@ -20,7 +20,7 @@ import type { RunResult } from '../../tools/hatari/run.ts';
 import { measure } from '../../tools/measure/measure.ts';
 import { parseProfile } from '../../tools/measure/profile.ts';
 
-const golden = fileURLToPath(new URL('../golden/test-screen.png', import.meta.url));
+const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 const engine = (name: string): string => join(repoRoot, 'src', 'engine', name);
 
 let dir = '';
@@ -159,7 +159,7 @@ test('the demo starts again after a reset while it has the interrupts', async ()
         golden,
         capture: result.screenshots[0] ?? '',
         failureDir: join(repoRoot, 'build', 'golden-failures'),
-        name: `test-screen-after-${kind}-reset`,
+        name: `overscan-after-${kind}-reset`,
       });
       assert.ok(ok, message);
     }),

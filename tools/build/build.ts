@@ -11,8 +11,9 @@ import type { AssemblySpec } from '../asm/plan.ts';
 import { bootOffsets, firstDataSector, sectorBytes } from '../disk/format.ts';
 import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealPayload } from '../disk/payload.ts';
-import { toPaletteWords, toPlanar } from '../graphics/planar.ts';
-import { testPalette, testPattern } from '../graphics/test-pattern.ts';
+import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
+import { toColourWords, toPaletteWords } from '../graphics/planar.ts';
+import { testPalette } from '../graphics/test-pattern.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
 import { pins } from '../toolchain/pins.ts';
@@ -25,8 +26,9 @@ const sourceDirs = ['include', 'engine'].map((name) => join(repoRoot, 'src', nam
 
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
-  'test-pattern.pal': () => toPaletteWords(testPalette),
-  'test-pattern.scr': () => toPlanar(testPattern),
+  'overscan.pal': () => toPaletteWords(testPalette),
+  'overscan.scr': () => toOverscanMemory(overscanPattern, allOpen),
+  'raster.pal': () => toColourWords(rasterColours),
 };
 
 /**
