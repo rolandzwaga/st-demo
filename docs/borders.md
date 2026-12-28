@@ -4,8 +4,8 @@ How the demo fills the screen, what the code relies on, and what was measured.
 All figures are from Hatari 2.6.1 with this project's machine profile. They are
 not proof of what a physical ST does.
 
-The code is `src/engine/borders.s`. The disk boots into it with all four borders
-open, a diagnostic picture (`tools/graphics/overscan.ts`) and a raster bar.
+The code is `src/engine/borders.s`. The demo's first effect uses it with all four
+borders open, a diagnostic picture (`tools/graphics/overscan.ts`) and a raster bar.
 `src/experiments/open_borders.s` opens any combination, for the tests.
 
 ## The result
@@ -24,7 +24,7 @@ open, a diagnostic picture (`tools/graphics/overscan.ts`) and a raster bar.
   depends on the monitor.
 
 It works the same in all four wake-up states (`hatari-testing.md`), across twenty
-cold boots in different seconds, and for ten minutes without a changed pixel.
+cold boots in different seconds, and in every capture of a ten-minute run.
 
 ## How it works
 

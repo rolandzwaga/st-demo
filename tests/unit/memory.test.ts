@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { labelAddresses, memoryUse, ramBytes } from '../../tools/build/memory.ts';
+import type { ListingLine } from '../../tools/measure/listing.ts';
+
+const loadAddress = 0x10000;
+
+/** 16 bytes of code, a sequence of two effects, one shown twice, and their descriptions. */
+const sequenceAt = loadAddress + 16;
+const pictureAt = sequenceAt + 3 * 12 + 4;
+const boxAt = pictureAt + 20;
+const payload = Buffer.alloc(0x1000);
+[pictureAt, 100, 0, boxAt, 50, 1, pictureAt, 100, 0, 0].forEach((value, index) =>
+  payload.writeUInt32BE(value, 16 + index * 4),
+);
+payload.writeUInt32BE(64_020, boxAt - loadAddress + 16);
+
+const listing: readonly ListingLine[] = [
+  { source: 'main:' },
+  { address: loadAddress, cycles: 4, source: 'nop' },
+  { source: 'sequence:' },
+  { address: sequenceAt, source: 'dc.l effect_picture,100,0' },
+  { source: 'effect_picture:' },
+  { address: pictureAt, source: 'dc.l picture_init' },
+  { address: boxAt, source: 'effect_box: dc.l box_init' },
+  { source: 'data_start:' },
+  { source: 'colours:' },
+  { address: loadAddress + 0x100, source: 'incbin "x"' },
+  { source: 'stack_end:' },
+  { address: loadAddress + 0xc00, source: 'ds.b 1024' },
+  { source: 'effect_memory:' },
+];
+
+test('a label on a line of its own has the address of what follows', () => {
+  const labels = labelAddresses(listing);
+  assert.equal(labels.get('main'), loadAddress);
+  assert.equal(labels.get('data_start'), loadAddress + 0x100);
+  assert.equal(labels.get('colours'), loadAddress + 0x100);
+  assert.equal(labels.get('effect_box'), boxAt);
+  assert.equal(labels.has('effect_memory'), false, 'nothing follows it');
+});
+
+test('the memory in use is the payload and what the most demanding effect needs', () => {
+  const peakAddress = loadAddress + 0x1000 + 64_020 + 4;
+  assert.deepEqual(memoryUse(listing, payload, loadAddress), {
+    codeBytes: 0x100,
+    dataBytes: 0xb00,
+    stackBytes: 0x400,
+    effectMemory: loadAddress + 0x1000,
+    effects: [
+      { name: 'effect_picture', bytes: 0 },
+      { name: 'effect_box', bytes: 64_020 },
+    ],
+    peakAddress,
+    freeBytes: ramBytes - peakAddress,
+  });
+});
+
+test('a payload without a sequence has no memory report', () => {
+  assert.equal(memoryUse(listing.slice(0, 2), payload, loadAddress), undefined);
+});

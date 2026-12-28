@@ -13,7 +13,7 @@
 ;                 borders open
 ;           a1.l  palette, 16 words
 ; Changes:  d0, d1, a1
-; Stack:    4 bytes beyond the return address, 8 while waiting
+; Stack:    8 bytes beyond the return address
 ; Memory:   writes only the video registers
 ; Interrupts: must be on: the frames are counted by the VBL interrupt, the
 ;           ROM's or ours. Neither touches the registers set here.
@@ -26,11 +26,7 @@ screen_show:
         bsr.w   palette_fill
         move.b  #SYNC_50HZ,sync_mode.w
         move.b  #SHIFT_LOW,shift_mode.w
-        move.l  a0,d0
-        lsr.l   #8,d0
-        move.b  d0,video_base_low.w     ; address bits 8 to 15
-        lsr.w   #8,d0
-        move.b  d0,video_base_high.w    ; address bits 16 to 23
+        bsr.s   screen_address
         bsr.s   frame_wait              ; the new address counts from a frame's
         bsr.s   frame_wait              ; start; two waits include one for sure
         movea.l (sp)+,a1
@@ -50,6 +46,22 @@ palette_set:
 .next:  move.w  (a1)+,(a0)+
         dbra    d1,.next
         movea.l d0,a0
+        rts
+
+; screen_address: where the picture is, from the next frame on.
+;
+; In:       a0.l  the address, on a 256-byte boundary
+; Changes:  d0
+; Stack:    none beyond the return address
+; Memory:   the two video base registers
+; Interrupts: safe with them on or off. If a frame begins between the two writes, that
+;           frame starts at a mixture of both addresses.
+screen_address:
+        move.l  a0,d0
+        lsr.l   #8,d0
+        move.b  d0,video_base_low.w     ; address bits 8 to 15
+        lsr.w   #8,d0
+        move.b  d0,video_base_high.w    ; address bits 16 to 23
         rts
 
 ; frame_wait: return just after the next vertical blank interrupt.

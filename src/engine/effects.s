@@ -1,0 +1,164 @@
+; Running effects one after the other. docs/engine.md has the contract between the
+; engine and an effect; this is the engine's side of it.
+;
+; The includer provides the label effect_memory, on a 256-byte boundary: from there
+; up to the end of RAM the memory belongs to the effect that is running.
+
+; An effect is described by five longs:
+EFFECT_INIT     equ     0               ; routine: prepare
+EFFECT_FRAME    equ     4               ; routine: once per frame
+EFFECT_SHUTDOWN equ     8               ; routine: undo
+EFFECT_VBL      equ     12              ; interrupt handler while it is shown
+EFFECT_MEMORY   equ     16              ; bytes it needs, a multiple of 4
+
+; A sequence is a table of entries of three longs, ended by a 0:
+SEQUENCE_EFFECT equ     0               ; the effect's description
+SEQUENCE_FRAMES equ     4               ; how long it runs
+SEQUENCE_PARAM  equ     8               ; handed to its init routine
+SEQUENCE_ENTRY  equ     12
+
+EFFECT_GUARD    equ     $5afec0de       ; follows the effect's memory
+
+; sequence_run: run the effects of a table, over and over. Never returns.
+;
+; In:       a0.l  the table
+; Stack:    12 bytes, and what the effects use
+; Memory:   the variables below, effect_memory and what follows, the video
+;           registers, vector $70
+; Interrupts: interrupts_take has been called, and the level is 3
+; Needs supervisor mode.
+sequence_run:
+        move.l  a0,sequence_start
+        clr.l   frames_missed
+.again: move.l  sequence_start,sequence_now
+.next:  movea.l sequence_now,a0
+        tst.l   SEQUENCE_EFFECT(a0)
+        beq.s   .again
+        bsr.s   effect_run
+        addi.l  #SEQUENCE_ENTRY,sequence_now
+        bra.s   .next
+
+; effect_run: one effect, from its preparation to its end. The display is black
+; before and after.
+;
+; In:       sequence_now  its entry in the table
+; Changes:  all registers
+; Stack:    8 bytes beyond the return address, and what the effect uses
+; Memory:   as sequence_run
+; Interrupts: must be on; vbl_handler or the effect's own serves them
+; Ends:     returns; or stops with COLOUR_NO_ROOM if the machine has too little
+;           memory, or with COLOUR_BAD_EFFECT if the effect wrote beyond its own
+effect_run:
+        bsr.w   display_black
+        movea.l sequence_now,a2
+        movea.l SEQUENCE_EFFECT(a2),a3
+
+; Its memory: enough of it, cleared, and followed by the guard.
+        lea     effect_memory,a0
+        move.l  EFFECT_MEMORY(a3),d1
+        move.l  a0,d0
+        add.l   d1,d0
+        addq.l  #4,d0
+        cmp.l   _phystop.w,d0
+        bhi.w   .no_room
+        moveq   #0,d0
+        lsr.l   #2,d1
+        beq.s   .guard
+.clear: move.l  d0,(a0)+
+        subq.l  #1,d1
+        bne.s   .clear
+.guard: move.l  #EFFECT_GUARD,(a0)
+
+        lea     effect_memory,a5
+        move.l  SEQUENCE_PARAM(a2),d0
+        movea.l EFFECT_INIT(a3),a0
+        jsr     (a0)                    ; a0 = its screen, a1 = its palette
+        move.l  a1,-(sp)
+
+; Change over behind a black palette. The hardware takes the new address at the
+; start of the next frame. The effect's handler serves the one after that, so
+; borders it opens are open before there is anything to see. (The raster of
+; borders.s does show in that frame.)
+        bsr.w   screen_address
+        bsr.w   frame_sleep
+        movea.l sequence_now,a2
+        movea.l SEQUENCE_EFFECT(a2),a3
+        move.l  EFFECT_VBL(a3),vbl_vector.w
+        bsr.w   frame_sleep
+        movea.l (sp)+,a1
+        bsr.w   palette_set
+        move.l  _frclock.w,effect_started
+        clr.l   effect_frame
+
+.frame: bsr.w   frame_sleep
+        movea.l sequence_now,a2
+        move.l  _frclock.w,d0
+        sub.l   effect_started,d0       ; d0.l  frame of this effect, from 1
+        move.l  d0,d1
+        sub.l   effect_frame,d1
+        subq.l  #1,d1
+        add.l   d1,frames_missed
+        move.l  d0,effect_frame
+        cmp.l   SEQUENCE_FRAMES(a2),d0
+        bcc.s   .end
+        lea     effect_memory,a5
+        movea.l SEQUENCE_EFFECT(a2),a3
+        movea.l EFFECT_FRAME(a3),a0
+        jsr     (a0)
+        bra.s   .frame
+
+.end:   bsr.w   display_black
+        lea     effect_memory,a5
+        movea.l sequence_now,a2
+        movea.l SEQUENCE_EFFECT(a2),a3
+        movea.l EFFECT_SHUTDOWN(a3),a0
+        jsr     (a0)
+        movea.l sequence_now,a2
+        movea.l SEQUENCE_EFFECT(a2),a3
+        lea     effect_memory,a0
+        adda.l  EFFECT_MEMORY(a3),a0
+        cmpi.l  #EFFECT_GUARD,(a0)
+        bne.s   .broken
+        rts
+
+.broken:
+        move.w  #COLOUR_BAD_EFFECT,d0
+        bra.s   .stop
+.no_room:
+        move.w  #COLOUR_NO_ROOM,d0
+.stop:  move.w  #$2700,sr
+        bsr.w   palette_fill
+.stay:  bra.s   .stay
+
+; display_black: the state in which one effect hands over to the next: a black
+; palette, low resolution, 50 Hz, borders closed, vbl_handler counting frames.
+;
+; Changes:  d0, d1, a1
+; Stack:    4 bytes beyond the return address
+; Memory:   the palette, sync_mode, shift_mode, vector $70
+; Interrupts: must be on, at level 3; returns just after one
+; Needs supervisor mode.
+display_black:
+        moveq   #0,d0
+        bsr.w   palette_fill
+        move.l  #vbl_handler,vbl_vector.w
+        move.b  #SYNC_50HZ,sync_mode.w
+        move.b  #SHIFT_LOW,shift_mode.w
+        ; fall through
+
+; frame_sleep: sleep until the next vertical blank interrupt has been served. An
+; interrupt that finds the CPU asleep is answered at nearly the same time every
+; frame, which borders_vbl needs.
+;
+; Changes:  the condition codes; sets the interrupt level to 3
+; Stack:    none beyond the return address and the exception frame
+; Needs supervisor mode.
+frame_sleep:
+        stop    #$2300
+        rts
+
+sequence_start: ds.l    1
+sequence_now:   ds.l    1               ; entry that is running
+effect_started: ds.l    1               ; _frclock at its frame 0
+effect_frame:   ds.l    1               ; its current frame
+frames_missed:  ds.l    1               ; frames that came and went during a frame routine

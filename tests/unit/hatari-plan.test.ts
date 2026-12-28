@@ -83,13 +83,13 @@ test('a program path is the last argument', () => {
   assert.equal(args.at(-1), '/d/T.PRG');
 });
 
-test('actions become one breakpoint each, with their commands in a script beside it', () => {
+test('actions run in the order of their frames, each setting the breakpoint for the next', () => {
   const plan = planRun(
     {
       ...headless,
       actions: [
-        { frame: 10, screenshot: 'a.png' },
         { frame: 20, screenshot: 'b.png', debuggerCommands: ['info video'] },
+        { frame: 10, screenshot: 'a.png' },
       ],
     },
     files,
@@ -97,14 +97,16 @@ test('actions become one breakpoint each, with their commands in a script beside
   assert.deepEqual(plan.scripts, [
     {
       path: '/out/debugger.ini',
-      content:
-        'breakpoint VBL = 10 :once :trace :quiet :file frame-10.ini\n' +
-        'breakpoint VBL = 20 :once :trace :quiet :file frame-20.ini\n',
+      content: 'breakpoint VBL = 10 :once :trace :quiet :file frame-10.ini\n',
     },
-    { path: '/out/frame-10.ini', content: 'screenshot a.png\n' },
+    {
+      path: '/out/frame-10.ini',
+      content:
+        'breakpoint VBL = 20 :once :trace :quiet :file frame-20.ini\nscreenshot a.png\n',
+    },
     { path: '/out/frame-20.ini', content: 'screenshot b.png\ninfo video\n' },
   ]);
-  assert.deepEqual(plan.screenshots, ['/out/a.png', '/out/b.png']);
+  assert.deepEqual(plan.screenshots, ['/out/b.png', '/out/a.png']);
   assert.deepEqual(plan.args.slice(-2), ['--parse', '/out/debugger.ini']);
 });
 

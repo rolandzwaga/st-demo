@@ -16,13 +16,16 @@ import { toColourWords, toPaletteWords } from '../graphics/planar.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
+import { parseListing } from '../measure/listing.ts';
 import { pins } from '../toolchain/pins.ts';
+import { memoryUse } from './memory.ts';
+import type { MemoryUse } from './memory.ts';
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export const bootSource = join(repoRoot, 'src', 'boot', 'bootsector.s');
 export const payloadSource = join(repoRoot, 'src', 'demo', 'main.s');
-const sourceDirs = ['include', 'engine'].map((name) => join(repoRoot, 'src', name));
+const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot, 'src', name));
 
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
@@ -52,6 +55,14 @@ export type BuildResult = {
 };
 
 const hex = (value: number): string => `$${value.toString(16).toUpperCase()}`;
+
+const kib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
+
+const memoryReport = (memory: MemoryUse): readonly string[] => [
+  `memory       code ${memory.codeBytes}, data ${memory.dataBytes}, stack ${memory.stackBytes} bytes`,
+  ...memory.effects.map(({ name, bytes }) => `             ${name} works in ${bytes} bytes`),
+  `             in use up to ${hex(memory.peakAddress)}, ${kib(memory.freeBytes)} left`,
+];
 
 const assembled = async (spec: AssemblySpec): Promise<Buffer> => {
   const result = await assemble(spec);
@@ -111,6 +122,15 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
   if (problems.length > 0) throw new Error(`The image is not valid:\n  ${problems.join('\n  ')}`);
   await writeFile(image, disk);
 
+  const memory = memoryUse(
+    parseListing(await readFile(out('payload.lst'), 'utf8')),
+    code,
+    loadAddress,
+  );
+  if (memory !== undefined && memory.freeBytes < 0) {
+    throw new Error(`The effects need ${kib(-memory.freeBytes)} more than the machine has`);
+  }
+
   const bootFree = bootOffsets.checksum - bootSector.length;
   const sectorCount = payload.length / sectorBytes;
   const endAddress = loadAddress + payload.length;
@@ -131,6 +151,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
           entryAddress: hex(loadAddress),
           sum: hex(payloadSumTarget),
         },
+        ...(memory === undefined ? {} : { memory }),
         toolchain: pins,
         sourceRevision: await sourceRevision(),
       },
@@ -145,6 +166,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
     report: [
       `boot sector  ${bootSector.length} bytes, ${bootFree} free`,
       `payload      ${code.length} bytes in ${sectorCount} sectors from ${firstDataSector}, loaded at ${hex(loadAddress)}-${hex(endAddress)}`,
+      ...(memory === undefined ? [] : memoryReport(memory)),
       `image        ${image}`,
       `manifest     ${manifest}`,
     ],
