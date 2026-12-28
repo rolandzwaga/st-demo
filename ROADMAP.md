@@ -27,13 +27,13 @@ Last updated: 2026-12-28.
 |---|---|---|---|---|
 | 0 | Toolchain and development environment | M0 | R0 | Done, with three open points |
 | 1 | Bootable floppy | M1 | R1 | Done |
-| 2 | Standard low-resolution screen | M2 | R2 | Next |
-| 3 | Timing and interrupts | part of M2/M3 | R3 | Not started |
+| 2 | Standard low-resolution screen | M2 | R2 | Done |
+| 3 | Timing and interrupts | part of M2/M3 | R3 | Next |
 | 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Not started |
 | 5 | Engine foundation | M4 | R5 | Not started |
 | 6 | Graphics and sound pipeline | M5 | R6 | Not started |
 | 7 | Demo production | M6 | R7 | Not started |
-| 8 | Demo in the browser | - | - | Not started; can start once phase 2 is done |
+| 8 | Demo in the browser | - | - | Not started; can start now |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -138,24 +138,28 @@ Details: `docs/boot-process.md`.
 Goal: a stable, ordinary 320 x 200, 16-colour display under our control, and
 the image-comparison tooling every later phase relies on.
 
-Work:
+Done:
 
-- [ ] Set low resolution, an explicitly chosen screen base and all 16 palette
-      entries.
-- [ ] Diagnostic test pattern: colour bars, pixel patterns, edge markers. It
-      is rendered into the interleaved bitplane layout, so the host-side
-      conversion gets unit tests (research section 4.2).
-- [ ] Golden frames (spec section 16.2): decode captures, compare exactly,
-      compare by region, and on failure keep the new capture and write a
-      difference image.
-- [ ] Boot test from the floppy with a capture at a fixed frame, compared with
+- [x] Low resolution, 50 Hz, an explicitly chosen screen base and all 16
+      palette entries set by our own code. The change-over is timed with the
+      ROM's frame counter; phase 3 replaces that with a VBL handler of our own.
+- [x] Diagnostic test screen: colour bars, single planes, one-pixel patterns,
+      diagonals, rulers, and a colour of its own for each edge. The host
+      converts it to interleaved bitplanes, with unit tests for the patterns
+      research section 4.2 lists.
+- [x] Golden frames (spec section 16.2): captures are decoded and compared
+      exactly, whole or by region. On failure the capture is kept and a
+      difference image written.
+- [x] Boot test from the floppy with a capture at a fixed frame, compared with
       its golden frame.
 
-Exit criteria:
+Exit criteria, each covered by a test:
 
-- The capture at the chosen frame matches its golden frame on every run.
-- A ten-minute run (30,000 frames) shows no instability: captures taken
-  throughout it are identical where the picture is static.
+- [x] The capture at the chosen frame matches its golden frame on every run.
+- [x] A ten-minute run (30,000 frames) shows no instability: captures taken
+      every 1,000 frames are identical.
+
+Details: `docs/hatari-testing.md`, "Golden frames".
 
 ## Phase 3: timing and interrupts
 
@@ -289,8 +293,8 @@ GitHub Pages, running in the browser in NeoST
 build, and publish it if so. Neither planning document has this; it was added
 on 2026-12-28.
 
-Starts only when phase 2 is done, so that there is an actual test screen to
-show. NeoST has not been looked into yet.
+It had to wait for phase 2, so that there is an actual test screen to show. That
+is there now. NeoST has not been looked into yet.
 
 Research first:
 

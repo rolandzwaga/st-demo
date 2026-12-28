@@ -11,6 +11,8 @@ import type { AssemblySpec } from '../asm/plan.ts';
 import { bootOffsets, firstDataSector, sectorBytes } from '../disk/format.ts';
 import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealPayload } from '../disk/payload.ts';
+import { toPaletteWords, toPlanar } from '../graphics/planar.ts';
+import { testPalette, testPattern } from '../graphics/test-pattern.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
 import { pins } from '../toolchain/pins.ts';
@@ -19,7 +21,13 @@ export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '
 
 export const bootSource = join(repoRoot, 'src', 'boot', 'bootsector.s');
 export const payloadSource = join(repoRoot, 'src', 'demo', 'main.s');
-const includeDirs = ['include', 'engine'].map((name) => join(repoRoot, 'src', name));
+const sourceDirs = ['include', 'engine'].map((name) => join(repoRoot, 'src', name));
+
+/** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
+const generatedFiles: Readonly<Record<string, () => Buffer>> = {
+  'test-pattern.pal': () => toPaletteWords(testPalette),
+  'test-pattern.scr': () => toPlanar(testPattern),
+};
 
 /**
  * Above everything the ROM uses when it calls the boot sector ($E4F8 with
@@ -69,6 +77,11 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
   await mkdir(spec.outDir, { recursive: true });
   // A failed build must not leave an older image to be taken for a new one.
   await Promise.all([image, manifest].map((path) => rm(path, { force: true })));
+
+  await Promise.all(
+    Object.entries(generatedFiles).map(([name, make]) => writeFile(out(name), make())),
+  );
+  const includeDirs = [...sourceDirs, spec.outDir];
 
   const [bootSector, code] = await Promise.all([
     assembled({
