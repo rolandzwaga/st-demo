@@ -81,6 +81,9 @@ If the doctor reports a missing tool, run `npm run toolchain:install`.
 - A run that exits cleanly proves little: a crashed ST program does not stop
   Hatari. Assert on what must be visible or readable.
 
+- Golden frames are in `tests/golden/`. Replace one only for an intended change,
+  and only after looking at the new capture.
+
 ## Working method
 
 - Small steps, each with a test and a stated acceptance result. Assembling

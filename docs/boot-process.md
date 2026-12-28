@@ -15,8 +15,10 @@ with EmuTOS 1.4 UK under the project's machine profile.
    and checks the payload's sum.
 3. It jumps to the payload's first instruction (`src/demo/main.s`). From here
    on nothing returns to the ROM.
-4. The demo takes a stack and the CPU's error exceptions for itself and turns
-   the screen green. That is all it does so far.
+4. The demo takes a stack and the CPU's error exceptions for itself, then sets
+   up the screen (`src/engine/screen.s`) and shows the diagnostic test screen.
+   That is all it does so far. The picture is there by frame 420 (measured),
+   about eight seconds after power-on.
 
 There is no second-stage loader. Loading, error handling and payload validation
 fit into the boot sector with more than half of it to spare.
@@ -28,11 +30,10 @@ documented layout.
 
 ## The colours
 
-Until there is a picture, every state fills the whole screen with one colour:
+Everything that can go wrong fills the whole screen with one colour:
 
 | Colour | Value | Meaning |
 |---|---|---|
-| Green | `$070` | The demo's entry point was reached. |
 | Yellow | `$770` | The disk could not be read. |
 | Magenta | `$707` | The payload arrived damaged: its sum is wrong. |
 | Cyan | `$077` | The load range is not free memory on this machine. |
@@ -92,6 +93,12 @@ over all of it come out at a fixed value (`tools/disk/payload.ts`). The sum
 depends on the order of the data, so it also notices sectors that were loaded
 to the wrong place.
 
+The picture is in the payload too, on a 256-byte boundary, and is displayed
+where it was loaded. The boot sector has checked that this memory is free, so
+no fixed screen address is assumed. Its data comes from
+`tools/graphics/test-pattern.ts`, which also says what each part of the
+pattern is there to reveal.
+
 ## State of the machine
 
 When the ROM calls the boot sector (measured):
@@ -111,7 +118,8 @@ then has:
 
 | | |
 |---|---|
-| Stack | 1 KiB at the end of the payload |
+| Stack | 1 KiB inside the payload |
+| Screen | Low resolution, 50 Hz, our bitmap and palette |
 | Vectors 2 to 11 | Ours |
 | Interrupts, traps | Still the ROM's, including its memory below `$E4F8` |
 
@@ -149,6 +157,7 @@ instead and the record stays empty.
 | `demo.st` | The floppy image. The same sources always give the same bytes. |
 | `demo.json` | Manifest: checksums, sizes, sector range, load and entry address, tool versions, source revision |
 | `bootsector.lst`, `payload.lst` | Listings with addresses, bytes and nominal cycle counts |
+| `test-pattern.scr`, `test-pattern.pal` | The test screen as bitplanes, and its palette |
 | `bootsector.bin`, `payload.bin` | As assembled, before the disk tool completes them |
 
 The build fails, and leaves no image, if a tool is missing, a source does not

@@ -13,13 +13,16 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build, defaultLoadAddress, payloadSource } from '../../tools/build/build.ts';
 import { bootChecksum, bootOffsets, sectorBytes, wordSum } from '../../tools/disk/format.ts';
+import { testPalette } from '../../tools/graphics/test-pattern.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
 
+/** What a payload written for a test shows when it gets past the point under test. */
+const survived = 0x070;
+
 /** src/include/atari.i */
 const colours = {
-  running: 0x070,
   crashed: 0x700,
   noRoom: 0x077,
   noRead: 0x770,
@@ -27,7 +30,7 @@ const colours = {
 } as const;
 
 /** Long after the boot has finished, in one way or another. */
-const settledFrame = 800;
+const settledFrame = 1200;
 
 let dir = '';
 
@@ -79,6 +82,10 @@ const valuesIn = (result: RunResult): readonly number[] =>
 const assertScreenIs = (result: RunResult, colour: number): void =>
   assert.deepEqual(valuesIn(result).slice(0, 16), Array(16).fill(colour), result.log);
 
+/** The demo's own palette is set, which it does last of all. */
+const assertDemoRuns = (result: RunResult): void =>
+  assert.deepEqual(valuesIn(result).slice(0, 16), testPalette, result.log);
+
 const capturesOf = (result: RunResult): Promise<readonly Buffer[]> =>
   Promise.all(result.screenshots.map((path) => readFile(path)));
 
@@ -127,7 +134,7 @@ test('a cold boot reaches the demo without any input, the same way every time', 
     [1, 2, 3].map((run) => boot(`cold${run}`, image, { captures, commands: ['e ($10004).w'] })),
   );
   runs.forEach((run) => {
-    assertScreenIs(run, colours.running);
+    assertDemoRuns(run);
     assert.equal(valuesIn(run)[16], 0, 'no crash is recorded');
   });
   const [first, ...others] = await Promise.all(runs.map(capturesOf));
@@ -146,8 +153,8 @@ test('a payload that spans both sides of several tracks is loaded completely', a
     `        include "${payloadSource}"\n        incbin  "${filler}"\n`,
   );
   const { image, report } = await build({ outDir: join(dir, 'large'), payload: source });
-  assert.match(report.join('\n'), / in 1\d\d sectors /);
-  assertScreenIs(await boot('large-run', image), colours.running);
+  assert.match(report.join('\n'), / in 2\d\d sectors /);
+  assertDemoRuns(await boot('large-run', image));
 });
 
 test('the loader stops with a colour of its own for each thing that can go wrong', async () => {
@@ -171,7 +178,7 @@ test('the loader stops with a colour of its own for each thing that can go wrong
     // Sector 1440 would be on track 80, which the disk does not have.
     variant('unreadable', withBootFields(good, bootOffsets.firstSector, [1440 >> 8, 1440 & 0xff])),
     loadingAt('low', 0x8000),
-    loadingAt('high', 0xf7e00),
+    loadingAt('high', 0xf0000),
   ]);
   assertScreenIs(badData, colours.badData);
   assertScreenIs(noRead, colours.noRead);
@@ -192,7 +199,7 @@ test('a CPU exception ends in a red screen and a record of what happened', async
         'main:   bsr.w   exceptions_install',
         '        move.l  #$12345678,d7',
         ...instructions.map((instruction) => `        ${instruction}`),
-        '        move.w  #COLOUR_RUNNING,d0',
+        `        move.w  #${survived},d0`,
         '        bsr.w   palette_fill',
         'stay:   bra.s   stay',
         '        include "exceptions.s"',

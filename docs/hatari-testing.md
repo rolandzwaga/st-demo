@@ -125,9 +125,30 @@ first, so an old file can never pass for a new one.
 - With the pinned ROM, the desktop is up by frame 1500, and a program given
   with `--program` is running by frame 800.
 
-Comparing captures against stored golden frames is not built yet; it comes
-with the first real picture (roadmap phase 2). For now tests compare captures
-with each other.
+- The 320 x 200 display starts at (48, 29) in a capture. A colour component of
+  the ST palette, 0 to 7, becomes that value times 34.
+
+## Golden frames
+
+A golden frame is a capture that somebody looked at, found right and committed
+to `tests/golden/`. Tests compare new captures with it, pixel for pixel, with
+`checkGolden` in `tools/frames/golden.ts`; a region can be given to compare
+only part of the frame. There is no tolerance, because captures are repeatable.
+
+When a capture differs, the test says how many pixels do and where, and leaves
+two files in `build/golden-failures/`:
+
+| File | Content |
+|---|---|
+| `<name>.actual.png` | The new capture |
+| `<name>.difference.png` | The golden frame in dark grey, with every differing pixel in red |
+
+If the change was intended, look at the new capture and copy it over the golden
+frame by hand. There is no command for it on purpose.
+
+| Golden frame | Shows |
+|---|---|
+| `test-screen.png` | The diagnostic test screen. A unit test also draws the pattern directly from its description and expects the same picture, so this one does not rest on inspection alone. |
 
 ## The debugger from a script
 

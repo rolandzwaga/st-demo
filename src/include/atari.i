@@ -6,15 +6,21 @@
 _membot         equ     $432            ; .l  bottom of free memory
 _memtop         equ     $436            ; .l  top of free memory
 _bootdev        equ     $446            ; .w  drive the ROM booted from
+_frclock        equ     $466            ; .l  vertical blanks since power-on
+
+video_base_high equ     $ffff8201       ; .b  screen address, bits 16 to 23
+video_base_low  equ     $ffff8203       ; .b  screen address, bits 8 to 15
+sync_mode       equ     $ffff820a       ; .b  bit 1: 50 Hz, bit 0: external sync
+SYNC_50HZ       equ     2
+shift_mode      equ     $ffff8260       ; .b  bits 0-1: resolution
+SHIFT_LOW       equ     0               ; 320 x 200, 4 planes
 
 palette         equ     $ffff8240       ; 16 words, colour 0 is also the border
 PALETTE_COLOURS equ     16
 
-; Every state the machine can end up in before there is a picture fills the
-; whole screen with one colour, so that a person and a test can both tell which
-; one it is. These four and the success colour are listed in
-; docs/boot-process.md.
-COLOUR_RUNNING  equ     $0070           ; green:   the demo's entry point ran
+; Everything that can go wrong fills the whole screen with one colour, so that
+; a person and a test can both tell what it was. docs/boot-process.md lists
+; them.
 COLOUR_CRASHED  equ     $0700           ; red:     a CPU exception
 COLOUR_NO_ROOM  equ     $0077           ; cyan:    load range is not free memory
 COLOUR_NO_READ  equ     $0770           ; yellow:  the disk could not be read
