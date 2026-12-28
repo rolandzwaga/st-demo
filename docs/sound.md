@@ -8,12 +8,15 @@ were measured in Hatari 2.6.1 with this project's machine profile.
 A tune is worked out completely on the host. What reaches the ST is a list: the
 values for the sound chip, 50 times a second. `music_tick` in
 `src/engine/music.s` writes the next record in every vertical blank and does
-nothing else.
+nothing else. Before that, `music_expand` has laid out the records so that writing
+them is quick.
 
 | | |
 |---|---|
-| Cost | 612 cycles per frame, 0.4%, whatever is played |
-| Memory and disk | 16 bytes per frame: 800 per second, 47 KB per minute |
+| Cost | 348 cycles per frame, 0.22%, whatever is played |
+| Disk | 16 bytes per frame: 800 per second, 47 KB per minute |
+| Memory | The same, and 32 bytes per frame for the tune as it is played: 141 KB per minute together |
+| Before the start | `music_expand` takes about 670 cycles per frame of the tune: a third of a second for the present one. The demo does it while it waits for the floppy drive to stop, so it costs no time. |
 | Interrupts | None of its own. Both vertical blank handlers call it. |
 
 It always takes the same time, also in the frame in which the tune starts again.
@@ -32,7 +35,8 @@ The limits:
 
 | Routine | |
 |---|---|
-| `music_play` | Starts the tune at `a0` with the next frame |
+| `music_expand` | Makes the tune at `a0` ready to be played, in the room at `a1` |
+| `music_play` | Starts the tune at `a0`, made ready, with the next frame |
 | `music_stop` | Silence from the next frame on |
 | `music_position` | `d0.l` = the frame of the tune that is played next |
 | `music_beat` | A byte, for effects: frames since the latest beat, at most 255 |
@@ -65,6 +69,40 @@ frame. Writing 12 again instead has no effect, and takes the same time.
 
 `encodeTune` in `tools/sound/tune.ts` makes this, and refuses values that a register
 cannot hold.
+
+`music_expand` makes 32 bytes of each record: 14 pairs of a register number and its
+value, then the address of the next record. The 68000 uses only 24 bits of an
+address, so the beat is in the other 8. The mixer value has the ports' two bits
+added, read from the chip once.
+
+## How the player got faster
+
+The question of roadmap phase 10. The first version read the 16-byte records
+directly and took 612 cycles. Of these, 472 went to the chip: 32 per register, and
+56 for the mixer, whose port bits were read back every time.
+
+`movep.l` writes four bytes to every other address: number, value, number, value, at
+`$8800`, `$8802`, `$8804` and `$8806`. The chip is wired so that only bit 1 of the
+address counts, so the last two are again its select and data register. The source is
+Hatari's `psg.c`, whose author tested it on an STF, and which names two loaders that
+use the instruction. It was not tested on a machine by this project.
+
+Measured, with loading the address and `rts`, for 14 registers:
+
+| | Bytes per record | Cycles |
+|---|---|---|
+| `movep.w`, a register at a time | 28 | 432 |
+| `move.l`, a register at a time | 56 | 376 |
+| `movem.l`, 11 and 3 registers | 56 | 336 |
+| `movep.l`, two registers at a time | 28 | 320 |
+
+The rest was moving on to the next record and looking for the end of the tune. With
+the address of the next record in every record there is no end to look for: 28 cycles.
+
+The price is memory: 128 KiB for the present tune, with 639 KiB still free. The wide
+records are made on the ST and not on the host, because on the disk they would add
+some 3 seconds to the loading time (estimated from the loading times of two builds). If memory gets short, the old player is in the
+repository's history, in the version of phase 7.
 
 ## Where music can come from
 
@@ -107,7 +145,7 @@ Research gap 6 asks which player has the best quality, cost and terms.
 
 | | Terms | Per frame | Timers |
 |---|---|---|---|
-| Records, as above | Ours | 612 cycles, always | None |
+| Records, as above | Ours | 348 cycles, always | None |
 | [Minymiser](https://github.com/tattlemuss/minymiser) | MIT | "a few scanlines" (its own description), varying | None |
 | [YMXR](https://github.com/odipar/YMXR) | See its licence | Not looked into | Needs them for some sounds |
 | A tracker's own player | Varies | More, as it works out the notes on the ST | Often |
@@ -115,7 +153,7 @@ Research gap 6 asks which player has the best quality, cost and terms.
 Minymiser plays the same kind of data, packed to roughly a tenth. It was not
 measured here. Two things decided against it for now: its time varies, so
 `borders_vbl` cannot take it in, and after the last line only about three scanlines
-are left. And memory is not short: 767 KiB are free. It is the first thing to look
+are left. And memory is not short: 639 KiB are free. It is the first thing to look
 at if a tune gets too long for the disk.
 
 ## Checking it

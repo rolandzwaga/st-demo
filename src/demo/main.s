@@ -25,11 +25,14 @@ STACK_SIZE      equ     1024
 main:
         lea     stack_top,sp
         bsr.w   exceptions_install
+        lea     tune,a0                 ; now, as the drives take two seconds to stop
+        lea     tune_room,a1
+        bsr.w   music_expand
         bsr.w   drives_wait_off
         bsr.w   interrupts_take
 ; The tune and the sequence start in the same frame and are equally long.
         bsr.w   frame_sleep
-        lea     tune,a0
+        lea     tune_room,a0
         bsr.w   music_play
         lea     sequence,a0
         bra.w   sequence_run
@@ -62,11 +65,17 @@ data_start:
         even
 tune:
         incbin  "dubstep.tun"
+tune_end:
         even
+memory_start:                           ; for the build's memory report
+        dc.l    effect_memory
 stack_end:
         ds.b    STACK_SIZE
 stack_top:
 
-; Everything from here to the end of RAM belongs to the effect that is running.
+; Behind what is loaded: the tune as it is played, and from the next 256-byte
+; boundary to the end of RAM the memory of the effect that is running.
         cnop    0,256
-effect_memory:
+tune_room:
+TUNE_ROOM_BYTES equ     (tune_end-tune-TUNE_RECORDS)/TUNE_BYTES*PLAY_BYTES
+effect_memory   equ     tune_room+(TUNE_ROOM_BYTES+255)/256*256

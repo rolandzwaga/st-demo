@@ -65,6 +65,7 @@ const kib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 
 const memoryReport = (memory: MemoryUse): readonly string[] => [
   `memory       code ${memory.codeBytes}, data ${memory.dataBytes}, stack ${memory.stackBytes} bytes`,
+  `             the tune takes ${memory.workBytes} bytes behind that`,
   ...memory.effects.map(({ name, bytes }) => `             ${name} works in ${bytes} bytes`),
   `             in use up to ${hex(memory.peakAddress)}, ${kib(memory.freeBytes)} left`,
 ];

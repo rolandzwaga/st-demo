@@ -14,6 +14,8 @@ const payload = Buffer.alloc(0x1000);
   payload.writeUInt32BE(value, 16 + index * 4),
 );
 payload.writeUInt32BE(64_020, boxAt - loadAddress + 16);
+const effectMemory = loadAddress + 0x3000;
+payload.writeUInt32BE(effectMemory, 0xbfc);
 
 const listing: readonly ListingLine[] = [
   { source: 'main:' },
@@ -26,9 +28,11 @@ const listing: readonly ListingLine[] = [
   { source: 'data_start:' },
   { source: 'colours:' },
   { address: loadAddress + 0x100, source: 'incbin "x"' },
+  { source: 'memory_start:' },
+  { address: loadAddress + 0xbfc, source: 'dc.l effect_memory' },
   { source: 'stack_end:' },
   { address: loadAddress + 0xc00, source: 'ds.b 1024' },
-  { source: 'effect_memory:' },
+  { source: 'tune_room:' },
 ];
 
 test('a label on a line of its own has the address of what follows', () => {
@@ -37,16 +41,17 @@ test('a label on a line of its own has the address of what follows', () => {
   assert.equal(labels.get('data_start'), loadAddress + 0x100);
   assert.equal(labels.get('colours'), loadAddress + 0x100);
   assert.equal(labels.get('effect_box'), boxAt);
-  assert.equal(labels.has('effect_memory'), false, 'nothing follows it');
+  assert.equal(labels.has('tune_room'), false, 'nothing follows it');
 });
 
-test('the memory in use is the payload and what the most demanding effect needs', () => {
-  const peakAddress = loadAddress + 0x1000 + 64_020 + 4;
+test('the memory in use is the payload, the tune and what the most demanding effect needs', () => {
+  const peakAddress = effectMemory + 64_020 + 4;
   assert.deepEqual(memoryUse(listing, payload, loadAddress), {
     codeBytes: 0x100,
     dataBytes: 0xb00,
     stackBytes: 0x400,
-    effectMemory: loadAddress + 0x1000,
+    workBytes: 0x2000,
+    effectMemory,
     effects: [
       { name: 'effect_picture', bytes: 0 },
       { name: 'effect_box', bytes: 64_020 },

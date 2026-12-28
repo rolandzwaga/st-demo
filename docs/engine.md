@@ -100,7 +100,8 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$10000`-`data_start` | 3 KiB | Code |
 | `data_start`-`stack_end` | 127 KiB | Data: at present the picture and the tune |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
-| `effect_memory` to the end of RAM | 829 KiB | The running effect's |
+| `tune_room`-`effect_memory` | 128 KiB | The tune as it is played (`sound.md`) |
+| `effect_memory` to the end of RAM | 701 KiB | The running effect's |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more
