@@ -1,0 +1,9 @@
+# Byte-identical checkouts on every host: reproducible builds depend on it.
+* text=auto eol=lf
+*.png binary
+*.st binary
+*.msa binary
+*.prg binary
+*.tos binary
+*.bin binary
+*.img binary
