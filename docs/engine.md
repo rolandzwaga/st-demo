@@ -1,0 +1,121 @@
+# The engine
+
+What runs the demo's effects, what an effect may do, and who owns which memory.
+Figures were measured in Hatari 2.6.1 with this project's machine profile.
+
+The demo is a table in `src/demo/main.s`: which effect, for how many frames, with
+which parameter. `sequence_run` (`src/engine/effects.s`) goes through it, over and
+over. It never returns to the ROM.
+
+```text
+sequence:
+        dc.l    effect_picture,1000,0
+        dc.l    effect_box,500,1
+        dc.l    0
+```
+
+The two effects there now are not meant to be pretty. `effect_picture` shows the
+diagnostic picture with all borders open and does nothing per frame. `effect_box`
+moves a box over an ordinary screen and uses everything the other does not: its
+own memory, two screen buffers and work in every frame.
+
+## What an effect is
+
+Five longs:
+
+| | |
+|---|---|
+| `init` | Prepares everything. Returns the screen in `a0` and the palette in `a1`. |
+| `frame` | Called once per frame, right after the vertical blank interrupt. |
+| `shutdown` | Undoes whatever the engine does not know about. |
+| Interrupt handler | Serves the vertical blank while the effect is shown: `vbl_handler`, or `borders_vbl` for open borders. |
+| Memory | Bytes it needs, a multiple of 4. |
+
+The engine runs it like this:
+
+1. The display goes black, with closed borders and the plain interrupt handler.
+2. The effect's memory is cleared and `init` is called.
+3. The effect's screen and handler come in, still in black. One frame later the
+   palette does. With `borders_vbl` the raster bar is already seen in that frame.
+4. `frame` is called until the time is up.
+5. The display goes black again, `shutdown` is called, and the engine checks that
+   the effect stayed within its memory.
+
+A black screen is the only transition there is. From picture to box it takes 7 frames, most of
+them for clearing 64 KB.
+
+## The contract
+
+**Registers.** All three routines may change every register except the stack
+pointer.
+
+| Routine | Gets |
+|---|---|
+| `init` | `a5` = its memory, `d0.l` = the parameter from the table |
+| `frame` | `a5` = its memory, `d0.l` = the frame of this effect, from 1 |
+| `shutdown` | `a5` = its memory |
+
+**Stack.** 1 KiB in all, on which `borders_vbl` needs 46 bytes. An effect that
+needs more than 512 bytes has to use its own memory.
+
+**Time.** `frame` has to be done before the next vertical blank. If it is not, frames are
+missed: the engine counts them in `frames_missed`, and `d0` jumps ahead. So an
+effect should work out its state from the frame number, not add to it frame by
+frame. It ends on time either way. With `borders_vbl` only some three scanlines
+are left for `frame`, and a late frame loses its borders (`borders.md`).
+
+**What belongs to whom.**
+
+| | Owner |
+|---|---|
+| Video base address | The engine while changing over. After that the effect, through `screen_address`. |
+| Palette | The same. The engine makes it black at the end. |
+| Resolution, 50/60 Hz, vector `$70` | The engine, and `borders_vbl` within a frame. It resets them at the end. |
+| Other vectors, the MFP, the sound chip | An effect that changes them must put them back in `shutdown`. |
+| Interrupt level | The engine, 3. An effect must not change it. |
+| `_frclock` | Every vertical blank handler must count it. |
+
+**Documentation.** Every effect says in its header what it needs: memory,
+screen, interrupt handler, sound chip, the cost of a frame, and whether it can
+be ended at any time.
+
+**What is checked.** A guard value follows the effect's memory. If it is gone
+at the end, the demo stops with an orange screen. If the machine has too little
+memory for an effect, it stops with a cyan one. Nothing else is checked while
+running. A test compares the vectors, masks and video mode over ten minutes.
+
+## Memory
+
+| Addresses | Now | |
+|---|---|---|
+| `$0`-`$7FF` | | Vectors and the ROM's variables |
+| `$800`-`$FFFF` | 62 KiB | The ROM's memory, and free memory below the load address |
+| `$10000`-`data_start` | 2 KiB | Code |
+| `data_start`-`stack_end` | 63 KiB | Data: at present the picture |
+| `stack_end`-`stack_top` | 1 KiB | Stack |
+| `effect_memory` to the end of RAM | 894 KiB | The running effect's |
+
+`npm run build` prints the real figures, what each effect in the sequence needs and
+how much is left. They are also in `build/demo.json`. A sequence that needs more
+than 1 MiB does not build.
+
+**Taking memory back from the ROM.** After `interrupts_take` nothing of the ROM runs
+any more, so its screen, the 32 KB at the top of RAM, is taken: the limit is
+`_phystop`, not `_memtop`. The rest of its memory, below the load address, is left
+alone. It is only 62 KiB, it is not needed yet, and as long as it is intact
+`interrupts_restore` can still give the machine back. This settles research gap 7
+for now. If memory gets short, that is where to look.
+
+There is no allocator. An effect has one block of a size known at build time and
+divides it up itself. Screens must be on a 256-byte boundary; the block starts on one.
+
+## Adding an effect
+
+1. Write `src/effects/<name>.s` with its header, five longs and routines.
+2. Include it in `src/demo/main.s`. Large data goes after `data_start`.
+3. Add it to the sequence.
+4. Measure `frame` with `npm run measure` (`timing.md`) and put the result in the header.
+
+What the engine does not have, because nothing needs it yet: transitions other than
+a cut to black, end conditions other than time, cues from music, and more than one
+set of open borders per program (`borders.s` is assembled for one).

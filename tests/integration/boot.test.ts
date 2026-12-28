@@ -11,7 +11,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { build, defaultLoadAddress, payloadSource } from '../../tools/build/build.ts';
+import { build, defaultLoadAddress, payloadSource, repoRoot } from '../../tools/build/build.ts';
 import { bootChecksum, bootOffsets, sectorBytes, wordSum } from '../../tools/disk/format.ts';
 import { testPalette } from '../../tools/graphics/test-pattern.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
@@ -159,8 +159,10 @@ test('the loader stops with a colour of its own for each thing that can go wrong
     await writeFile(path, content);
     return boot(name, path);
   };
+  // A small payload: the build refuses the demo where its effects would not fit.
+  const payload = join(repoRoot, 'src', 'experiments', 'raster_budget.s');
   const loadingAt = async (name: string, loadAddress: number): Promise<RunResult> =>
-    boot(`${name}-run`, (await build({ outDir: join(dir, name), loadAddress })).image);
+    boot(`${name}-run`, (await build({ outDir: join(dir, name), payload, loadAddress })).image);
 
   const damagedAt = 18 * sectorBytes + 700;
   const damaged = Buffer.concat([
@@ -174,7 +176,7 @@ test('the loader stops with a colour of its own for each thing that can go wrong
     variant('unreadable', withBootFields(good, bootOffsets.firstSector, [1440 >> 8, 1440 & 0xff])),
     loadingAt('low', 0x8000),
     // Ends below 1 MiB, but on top of the ROM's screen.
-    loadingAt('high', 0xef000),
+    loadingAt('high', 0xf7e00),
   ]);
   assertScreenIs(badData, colours.badData);
   assertScreenIs(noRead, colours.noRead);

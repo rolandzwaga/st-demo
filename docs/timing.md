@@ -13,7 +13,7 @@ on:
 | Interrupt | Level | |
 |---|---|---|
 | Horizontal blank | 2 | Below our interrupt level, 3, so it does not occur |
-| Vertical blank | 4 | Ours: counts the frame, 44 cycles plus entry. The demo then puts `borders_vbl` in its place, which also counts (`borders.md`). |
+| Vertical blank | 4 | Ours: counts the frame, 44 cycles plus entry. An effect can put `borders_vbl` in its place, which also counts (`engine.md`). |
 | MFP: 200 Hz clock, keyboard, everything else | 6 | Masked; stays pending |
 
 `interrupts_restore` gives everything back. Three things to know:

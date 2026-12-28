@@ -17,6 +17,8 @@ Read before working:
   first cycle budget.
 - `docs/borders.md`: how the borders are opened, what that needs, and the picture's
   layout in memory.
+- `docs/engine.md`: the contract between the engine and an effect, and the memory
+  map. Read it before writing an effect.
 - `docs/web-page.md`: the browser version, the releases, and how they are published.
 
 ## The target

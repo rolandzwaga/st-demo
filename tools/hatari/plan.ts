@@ -117,30 +117,34 @@ export const specProblems = (spec: RunSpec): readonly string[] => {
 /**
  * The scripts use bare file names on purpose: Hatari runs a debugger script
  * with its directory as the current one, so everything lands beside it.
+ *
+ * Each frame's script sets the breakpoint for the next. Hatari checks every
+ * breakpoint after every instruction, so setting them all at the start would slow
+ * a long run down several times.
  */
-const scriptsFor = (actions: readonly FrameAction[], outDir: string): readonly ScriptFile[] =>
-  actions.length === 0
+const scriptsFor = (actions: readonly FrameAction[], outDir: string): readonly ScriptFile[] => {
+  const inOrder = actions.toSorted((a, b) => a.frame - b.frame);
+  const breakpointFor = (action: FrameAction | undefined): readonly string[] =>
+    action === undefined
+      ? []
+      : [`breakpoint VBL = ${action.frame} :once :trace :quiet :file ${actionScript(action.frame)}`];
+  const script = (name: string, lines: readonly string[]): ScriptFile => ({
+    path: join(outDir, name),
+    content: lines.map((line) => `${line}\n`).join(''),
+  });
+  return actions.length === 0
     ? []
     : [
-        {
-          path: join(outDir, startupScript),
-          content: actions
-            .map(
-              ({ frame }) =>
-                `breakpoint VBL = ${frame} :once :trace :quiet :file ${actionScript(frame)}\n`,
-            )
-            .join(''),
-        },
-        ...actions.map((action) => ({
-          path: join(outDir, actionScript(action.frame)),
-          content: [
+        script(startupScript, breakpointFor(inOrder[0])),
+        ...inOrder.map((action, index) =>
+          script(actionScript(action.frame), [
+            ...breakpointFor(inOrder[index + 1]),
             ...(action.screenshot === undefined ? [] : [`screenshot ${action.screenshot}`]),
             ...(action.debuggerCommands ?? []),
-          ]
-            .map((line) => `${line}\n`)
-            .join(''),
-        })),
+          ]),
+        ),
       ];
+};
 
 const mediaArgs = (media: Media): readonly string[] => {
   switch (media.kind) {

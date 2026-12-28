@@ -16,10 +16,9 @@ with EmuTOS 1.4 UK under the project's machine profile.
 3. It jumps to the payload's first instruction (`src/demo/main.s`). From here
    on nothing returns to the ROM.
 4. The demo takes a stack and the CPU's error exceptions for itself, waits for
-   the drive to stop, takes the interrupts, opens the borders
-   (`src/engine/borders.s`) and shows the diagnostic picture. That is all it does
-   so far. The picture is there by frame 576 (measured), about twelve seconds
-   after power-on.
+   the drive to stop, takes the interrupts and starts its sequence of effects
+   (`engine.md`). The first picture is there by frame 580 (measured), about twelve
+   seconds after power-on.
 
 There is no second-stage loader. Loading, error handling and payload validation
 fit into the boot sector with more than half of it to spare.
@@ -37,7 +36,8 @@ Everything that can go wrong fills the whole screen with one colour:
 |---|---|---|
 | Yellow | `$770` | The disk could not be read. |
 | Magenta | `$707` | The payload arrived damaged: its sum is wrong. |
-| Cyan | `$077` | The load range is not free memory on this machine. |
+| Cyan | `$077` | Not enough memory: the load range is not free, or an effect needs more than there is. |
+| Orange | `$730` | An effect wrote beyond its memory (`engine.md`). |
 | Red | `$700` | A CPU exception. See "Crashes". |
 
 ## The disk
@@ -94,9 +94,9 @@ over all of it come out at a fixed value (`tools/disk/payload.ts`). The sum
 depends on the order of the data, so it also notices sectors that were loaded
 to the wrong place.
 
-The picture is in the payload too, on a 256-byte boundary, and is displayed
-where it was loaded. The boot sector has checked that this memory is free, so
-no fixed screen address is assumed. Its data comes from
+The diagnostic picture is in the payload too, on a 256-byte boundary, and is
+displayed where it was loaded. The boot sector has checked that this memory is
+free, so no fixed screen address is assumed. Its data comes from
 `tools/graphics/overscan.ts` and `tools/graphics/test-pattern.ts`, which also say
 what each part of the pattern is there to reveal.
 
@@ -120,9 +120,9 @@ then has:
 | | |
 |---|---|
 | Stack | 1 KiB inside the payload |
-| Screen | Low resolution, 50 Hz, our bitmap and palette, all borders open (`borders.md`) |
+| Screen | Low resolution, 50 Hz; bitmap, palette and borders are the running effect's (`engine.md`) |
 | Vectors 2 to 11 | Ours |
-| Vertical blank interrupt | Ours, once the drive is off, about two seconds after loading (`timing.md`). The picture appears then. |
+| Vertical blank interrupt | Ours, once the drive is off, about two seconds after loading (`timing.md`). The first effect starts then. |
 | Other interrupts | Masked from then on |
 | Traps | Still the ROM's, including its memory below `$E4F8` |
 

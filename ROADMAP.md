@@ -30,8 +30,8 @@ Last updated: 2026-12-28.
 | 2 | Standard low-resolution screen | M2 | R2 | Done |
 | 3 | Timing and interrupts | part of M2/M3 | R3 | Done |
 | 4 | Border removal (the first technical gate) | M3, section 8 | R4 | Done |
-| 5 | Engine foundation | M4 | R5 | Next |
-| 6 | Graphics and sound pipeline | M5 | R6 | Not started |
+| 5 | Engine foundation | M4 | R5 | Done |
+| 6 | Graphics and sound pipeline | M5 | R6 | Next |
 | 7 | Demo production | M6 | R7 | Not started |
 | 8 | Demo in the browser | - | - | Published; still to be seen working by a person |
 
@@ -210,7 +210,7 @@ Work, done on 2026-12-28:
 - [x] Resulting display size measured: 412 x 274 visible pixels in Hatari.
 - [x] The disk boots into it.
 - [x] CI keeps every built image, and makes a release after a merge to `main` if the
-      image has changed (added on 2026-12-28; the first run is the merge itself).
+      image has changed (added on 2026-12-28).
 
 Exit criteria (spec section 8.3), each covered by a test in Hatari:
 
@@ -233,19 +233,27 @@ Goal: the reusable base for effects. The research recommends freezing the video
 interface only now, after the border experiments have shown what it must
 support.
 
-Work:
+Work, done on 2026-12-28:
 
-- [ ] Memory map with build-time reports; screen buffers chosen explicitly at
-      run time rather than at fixed addresses (research section 10).
-- [ ] Safe memory reclaim after boot (research gap 7).
-- [ ] Startup and shutdown: stack, saved machine state, vectors.
-- [ ] Effect contract before any effect API: register clobbers, stack rules,
-      interrupt ownership, resource ownership (research section 10).
-- [ ] Frame scheduler, effect lifecycle, basic sequencing.
-- [ ] Screen and palette services, built on the phase 4 results.
+- [x] Memory map with build-time reports. An effect gets one block of memory of a
+      size known at build time, so no address is fixed and no allocator is needed.
+- [x] Safe memory reclaim after boot (research gap 7): the ROM's screen is taken,
+      its low memory is left alone until somebody needs it.
+- [x] Startup: stack, vectors, saved interrupt state. There is no shutdown: the
+      demo runs until the machine is switched off or reset. Giving the interrupts
+      back still works and is tested (phase 3).
+- [x] Effect contract: registers, stack, interrupts, who owns what.
+- [x] Frame scheduler that notices missed frames, effect lifecycle, and a sequence
+      in a table.
+- [x] Screen and palette services. Borders are open by choosing the interrupt
+      handler; one set of open borders per program so far.
 
-Exit criterion: at least two standalone effects run one after the other without
-corrupting machine state (spec M4).
+Exit criterion, met in Hatari and covered by a test: two standalone effects run one
+after the other for ten minutes without corrupting machine state (spec M4). In
+twenty rounds vectors, interrupt masks and video mode stay the same, no frame is
+missed, and every capture is exactly as computed.
+
+Details: `docs/engine.md`.
 
 ## Phase 6: graphics and sound pipeline
 
@@ -328,7 +336,7 @@ The seven gaps of research section 13, and where each is settled:
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
 | 5 | Usable cycle budget for the first raster routine | Phase 3 | Measured: 158 of 512 cycles per scanline for one colour change |
 | 6 | Which YM2149 player | Phase 6 | Open |
-| 7 | Safest way to reclaim memory after boot | Phase 5 | Open; the state at entry is measured |
+| 7 | Safest way to reclaim memory after boot | Phase 5 | Closed for now: the ROM's screen is taken, its 62 KiB of low memory is not (`docs/engine.md`) |
 
 Found while building the environment, and not in either document:
 

@@ -5,6 +5,7 @@
 
 _membot         equ     $432            ; .l  bottom of free memory
 _memtop         equ     $436            ; .l  top of free memory
+_phystop        equ     $42e            ; .l  end of RAM
 _bootdev        equ     $446            ; .w  drive the ROM booted from
 _frclock        equ     $466            ; .l  vertical blanks since power-on
 
@@ -33,6 +34,7 @@ PALETTE_COLOURS equ     16
 ; a person and a test can both tell what it was. docs/boot-process.md lists
 ; them.
 COLOUR_CRASHED  equ     $0700           ; red:     a CPU exception
-COLOUR_NO_ROOM  equ     $0077           ; cyan:    load range is not free memory
+COLOUR_NO_ROOM  equ     $0077           ; cyan:    not enough free memory
 COLOUR_NO_READ  equ     $0770           ; yellow:  the disk could not be read
 COLOUR_BAD_DATA equ     $0707           ; magenta: payload checksum is wrong
+COLOUR_BAD_EFFECT equ   $0730           ; orange:  an effect wrote beyond its memory
