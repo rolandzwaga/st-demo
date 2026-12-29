@@ -43,8 +43,8 @@ const shortestCopy = (distance: number): number => (isNear(distance) ? 1 : 2);
 const wordsOf = (data: Buffer): Uint16Array =>
   Uint16Array.from({ length: data.length / 2 }, (_, index) => data.readUInt16BE(index * 2));
 
-/** The pieces that take the fewest bits: the cheapest way to every place, from the front. */
-const cheapestPieces = (data: Uint16Array): readonly Piece[] => {
+/** The pieces that take the fewest bits: the cheapest way to every place, from `start`. */
+const cheapestPieces = (data: Uint16Array, start: number): readonly Piece[] => {
   const count = data.length;
   // For each place the latest one before it with the same word, or -1.
   const latest = new Int32Array(0x10000).fill(-1);
@@ -63,8 +63,8 @@ const cheapestPieces = (data: Uint16Array): readonly Piece[] => {
     lengths[from + length] = length;
     distances[from + length] = distance;
   };
-  cost[0] = 0;
-  for (let at = 0; at < count; at += 1) {
+  cost[start] = 0;
+  for (let at = start; at < count; at += 1) {
     offer(at, 1, 0, newWordBits);
     const most = Math.min(longestCopy, count - at);
     let longest = 0;
@@ -84,7 +84,7 @@ const cheapestPieces = (data: Uint16Array): readonly Piece[] => {
     }
   }
   const pieces: Piece[] = [];
-  for (let end = count; end > 0; end -= lengths[end] ?? 1) {
+  for (let end = count; end > start; end -= lengths[end] ?? 1) {
     const [length, distance] = [lengths[end] ?? 1, distances[end] ?? 0];
     pieces.push(distance === 0 ? { length } : { length, distance });
   }
@@ -102,9 +102,11 @@ const buffer16 = (words: readonly number[]): Buffer => {
   return buffer;
 };
 
-export const pack = (data: Buffer): Packed => {
-  if (data.length % 2 !== 0) throw new Error('Only whole words can be packed');
-  const source = wordsOf(data);
+/** `before`: what lies in front of the data when it is unpacked, and can be copied from. */
+export const pack = (data: Buffer, before: Buffer = Buffer.alloc(0)): Packed => {
+  if (data.length % 2 !== 0 || before.length % 2 !== 0) throw new Error('Only whole words can be packed');
+  const source = wordsOf(Buffer.concat([before, data]));
+  const start = before.length / 2;
   const words: number[] = [];
   const bytes: number[] = [];
   const control = { at: 0, left: 0 };
@@ -118,8 +120,8 @@ export const pack = (data: Buffer): Packed => {
       words[control.at] = (words[control.at] ?? 0) | (bit << control.left);
     });
 
-  let at = 0;
-  cheapestPieces(source).forEach(({ length, distance }) => {
+  let at = start;
+  cheapestPieces(source, start).forEach(({ length, distance }) => {
     if (distance === undefined) {
       putBits([0]);
       words.push(source[at] ?? 0);
@@ -140,7 +142,7 @@ export const pack = (data: Buffer): Packed => {
 };
 
 /** What src/engine/unpack.s makes of it: the description of the format the tests hold both to. */
-export const unpack = ({ words, bytes }: Packed): Buffer => {
+export const unpack = ({ words, bytes }: Packed, before: Buffer = Buffer.alloc(0)): Buffer => {
   const next = { word: 0, byte: 0, control: 0, left: 0 };
   const word = (): number => words.readUInt16BE(2 * next.word++);
   const bit = (): number => {
@@ -153,7 +155,7 @@ export const unpack = ({ words, bytes }: Packed): Buffer => {
     while (bit() === 1) value = value * 2 + bit();
     return value;
   };
-  const out: number[] = [];
+  const out: number[] = Array.from(wordsOf(before));
   const copy = (distance: number, length: number): void => {
     for (let index = 0; index < length; index += 1) out.push(out[out.length - distance] ?? 0);
   };
@@ -165,7 +167,7 @@ export const unpack = ({ words, bytes }: Packed): Buffer => {
       copy(distance, number());
     } else {
       const far = word();
-      if (far === 0) return buffer16(out);
+      if (far === 0) return buffer16(out.slice(before.length / 2));
       copy(0x10000 - far, number() + 1);
     }
   }

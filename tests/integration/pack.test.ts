@@ -12,8 +12,6 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build, defaultLoadAddress } from '../../tools/build/build.ts';
 import { labelAddresses } from '../../tools/build/memory.ts';
-import { sectorBytes } from '../../tools/disk/format.ts';
-import { sealPayload } from '../../tools/disk/payload.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import { parseListing } from '../../tools/measure/listing.ts';
@@ -146,20 +144,9 @@ test('the demo is in memory as it was assembled, and needs less than half of it 
 });
 
 test('without the room to unpack it stops with the colour for that', async () => {
-  const { image, manifest } = await build({ outDir: join(dir, 'room') });
-  const good = await readFile(image);
-  const { payload } = JSON.parse(await readFile(manifest, 'utf8')) as {
-    readonly payload: { readonly firstSector: number; readonly sectorCount: number };
-  };
-  const [from, end] = [payload.firstSector * sectorBytes, (payload.firstSector + payload.sectorCount) * sectorBytes];
-  // cmpi.l #end of what it needs,_memtop.w: ask for more than there is.
-  const at = good.indexOf(Buffer.from([0x0c, 0xb8]), from + 0x7e00);
-  assert.equal(good.readUInt16BE(at + 6), 0x0436, 'that is the instruction');
-  const body = Buffer.from(good.subarray(from, end - 4));
-  body.writeUInt32BE(0x100000, at - from + 2);
-  const path = join(dir, 'no-room.st');
-  await writeFile(path, Buffer.concat([good.subarray(0, from), sealPayload(body), good.subarray(end)]));
-  const { values } = await memoryAt('room-run', path, 900, { from: defaultLoadAddress, bytes: 2 }, [
+  // Below what the ROM leaves free. The packed payload itself is loaded higher up, where it may.
+  const { image } = await build({ outDir: join(dir, 'low'), loadAddress: 0x8000 });
+  const { values } = await memoryAt('low-run', image, 900, { from: 0x8000, bytes: 2 }, [
     'e ($ff8240).w',
     'e ($ff825e).w',
   ]);

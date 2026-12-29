@@ -28,7 +28,7 @@ that accessibility guidelines name as the limit. Keep it so.
 
 ## The loading screen
 
-The logo, shown by the boot sector while the rest is still loading: `boot-process.md`.
+The logo, shown while the rest is still loading: `boot-process.md`.
 It fades out when everything is loaded. Then the title fades in, with the borders open: the
 loading screen is the middle of its picture. Only the rays differ: on the loading screen they
 end in points before the edge, so that nothing is cut off and the border does not show. The

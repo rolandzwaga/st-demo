@@ -37,8 +37,8 @@ sectcnt: dc.w   0                       ; $24  number of sectors  disk builder
 ldaddr: dc.l    0                       ; $26  load address       disk builder
         dc.l    0                       ; $2A  fatbuf: not used
 ; The next 11 bytes are fname, not used with ldmode 1. We use the first two.
-picture: dc.w   0                       ; $2E  sectors after which the loading screen
-                                        ;      is there, 0: none     disk builder
+first_part: dc.w 0                      ; $2E  sectors after which the payload is
+                                        ;      called a first time, 0: never  disk builder
         ds.b    9
         ds.b    1                       ; $39  reserved
 
@@ -61,6 +61,9 @@ boot:                                   ; $3A
 
 ; Read it, one side of one track at a time. XBIOS keeps d3-d7 and a3-a6.
         move.w  ssect(pc),d4            ; d4.w  next logical sector
+        move.w  first_part(pc),d3       ; d3.w  the sector behind the first part, or 0
+        beq.s   chunk
+        add.w   d4,d3
 chunk:
         moveq   #ATTEMPTS-1,d7
 attempt:
@@ -93,7 +96,7 @@ attempt:
         beq.s   .read
         dbra    d7,attempt
         move.w  #COLOUR_NO_READ,d0
-        bra.s   stop
+        bra.w   stop
 .read:
         add.w   d6,d4
         move.w  d6,d0
@@ -101,47 +104,50 @@ attempt:
         lsl.w   d1,d0                   ; at most 9 * 512
         adda.w  d0,a3
 
-; The loading screen, as soon as all of it is there, and again after every chunk that
-; follows, which changes nothing. The ROM leaves both alone.
-        move.w  picture(pc),d0
+; As soon as the first part is there, call it: it shows the loading screen. It keeps d3-d7
+; and a3-a6, as XBIOS does. Not before it is known to be undamaged.
+        tst.w   d3
         beq.s   .loaded
-        add.w   ssect(pc),d0
-        cmp.w   d0,d4
+        cmp.w   d3,d4
         bcs.s   .loaded
+        moveq   #0,d0
+        move.w  first_part(pc),d0
+        lsl.l   #8,d0
+        add.l   d0,d0                   ; sectors * 512
+        movea.l ldaddr(pc),a1
+        adda.l  d0,a1
+        bsr.s   check
+        bne.s   damaged
         movea.l ldaddr(pc),a0
-        lea     LOADING_PICTURE(a0),a0
-        move.l  a0,d0
-        lsr.l   #8,d0
-        move.b  d0,video_base_low.w
-        lsr.w   #8,d0
-        move.b  d0,video_base_high.w
-        lea     palette.w,a1
-        lea     LOADING_COLOURS-LOADING_PICTURE(a0),a0
-        moveq   #PALETTE_COLOURS-1,d0
-.colour: move.w (a0)+,(a1)+
-        dbra    d0,.colour
+        jsr     FIRST_CALL(a0)
+        moveq   #0,d3                   ; once
 .loaded:
         sub.w   d6,d5
         bne.w   chunk
 
-; Did all of it arrive, in the right order? (tools/disk/payload.ts)
+        movea.l a3,a1
+        bsr.s   check
+        bne.s   damaged
         movea.l ldaddr(pc),a0
+        jmp     (a0)
+
+; Did all of it arrive, in the right order? (tools/disk/payload.ts) From the load address
+; to a1. Z is set if so. Changes d0, d1 and a0.
+check:  movea.l ldaddr(pc),a0
         moveq   #0,d0
-sum:    move.l  d0,d1                   ; sum = sum * 3 + next long word
+.sum:   move.l  d0,d1                   ; sum = sum * 3 + next long word
         add.l   d0,d0
         add.l   d1,d0
         add.l   (a0)+,d0
-        cmpa.l  a3,a0
-        bne.s   sum
+        cmpa.l  a1,a0
+        bne.s   .sum
         cmpi.l  #PAYLOAD_SUM,d0
-        beq.s   start
-        move.w  #COLOUR_BAD_DATA,d0
+        rts
+
+damaged: move.w #COLOUR_BAD_DATA,d0
 
 ; d0.w: the colour that says what went wrong.
 stop:   bsr.s   palette_fill
 .stay:  bra.s   .stay
-
-start:  movea.l ldaddr(pc),a0
-        jmp     (a0)
 
         include "palette.s"

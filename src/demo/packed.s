@@ -1,67 +1,89 @@
-; What is on the disk: the demo, main.s, with everything behind the loading screen packed.
+; What is on the disk: the demo, main.s, packed.
 ;
-; Loaded at LOAD_ADDRESS, like the demo itself. This moves the packed data out of the way,
-; to behind where the unpacked demo ends, unpacks it to where it belongs and starts it.
+; Loaded behind the place where the demo ends, so that it can be unpacked to where it
+; belongs. In two parts: as soon as the first one is there, the boot sector calls it, and it
+; shows the loading screen. When all is loaded, it starts at the first instruction.
+;
 ; tools/build/build.ts makes the included files and passes in the addresses:
 ;
-; UNPACKED_START  the end of the loading screen, where the rest begins
-; UNPACKED_END    the end of the demo
+; UNPACKED_TO     where the demo belongs
+; UNPACKED_COLOURS, UNPACKED_PICTURE  its loading screen
 ; UNPACKED_ENTRY  main, where it starts
 ;
 ; Entered in supervisor mode with the ROM in charge of the interrupts, which goes on
 ; looking after the drive meanwhile. Two seconds after the last sector that has stopped.
-; The demo waits for it anyway, so most of the unpacking takes no time at all.
+; The demo waits for it anyway, so unpacking the rest takes no time.
 
         include "atari.i"
 
         org     LOAD_ADDRESS
         bra.w   start
-        incbin  "packed.top"            ; the crash record and the loading screen
 
-        ifne    *-UNPACKED_START
-        fail    "the packed part does not begin where the loading screen ends"
+        ifne    *-LOAD_ADDRESS-FIRST_CALL
+        fail    "the boot sector calls another place"
+        endc
+        ifne    UNPACKED_PICTURE&255
+        fail    "a picture has to begin at a multiple of 256"
         endc
 
-MOVED_TO        equ     (UNPACKED_END+255)/256*256
-MOVED_BYTES     equ     moved_end-moved
-
-start:
+; show: unpack the loading screen and what is in front of it, and show it.
+;
+; Changes:  d0-d2, a0-a2
+; Stack:    8 bytes beyond the return address
+; Memory:   from UNPACKED_TO to the end of the picture; the video base and the palette
+; Interrupts: safe
+; Takes:    about 6 frames
+; Needs supervisor mode. Stops with a colour if the memory is not free.
+show:
         move.w  #COLOUR_NO_ROOM,d0
-        cmpi.l  #MOVED_TO+MOVED_BYTES,_memtop.w
-        bcs.s   stop
-        lea     moved(pc),a0
-        lea     MOVED_TO,a1
-        move.w  #(MOVED_BYTES+31)/32-1,d0
-.move:
-        rept    8
-        move.l  (a0)+,(a1)+
-        endr
-        dbra    d0,.move
-        jmp     MOVED_TO
+        cmpi.l  #UNPACKED_TO,_membot.w
+        bhi.s   stop
+        move.l  a3,-(sp)
+        lea     top_words,a0
+        lea     UNPACKED_TO,a1
+        lea     top_bytes,a2
+        bsr.w   unpack
+        movea.l (sp)+,a3
+        move.b  #UNPACKED_PICTURE>>16,video_base_high.w
+        move.b  #(UNPACKED_PICTURE>>8)&255,video_base_low.w
+        lea     UNPACKED_COLOURS,a0
+        lea     palette.w,a1
+        moveq   #PALETTE_COLOURS-1,d0
+.colour: move.w (a0)+,(a1)+
+        dbra    d0,.colour
+        rts
 
 stop:   bsr.s   palette_fill
 .stay:  bra.s   .stay
-        include "palette.s"
 
-; From here on it runs at MOVED_TO.
+        include "palette.s"
+        include "unpack.s"
+
         even
-moved:
-        lea     packed_words(pc),a0
-        lea     UNPACKED_START,a1
-        movea.l a0,a2
-        adda.l  #packed_bytes-packed_words,a2
+top_words:
+        incbin  "top.wrd"
+top_bytes:
+        incbin  "top.byt"
+; Up to the end of a sector. Its last long word is for the sum of this part.
+        ds.b    (LOAD_ADDRESS-*-4)&511
+        ds.b    4
+first_part_end:
+
+; The rest. It has copies from the loading screen, which is in front of it.
+start:
+        lea     rest_words,a0
+        lea     UNPACKED_REST,a1
+        lea     rest_bytes,a2
         bsr.w   unpack
-        lea     packed_sums(pc),a0
+        lea     rest_sums,a0
         bsr.w   unpack_sums
         jmp     UNPACKED_ENTRY
 
-        include "unpack.s"
         even
-packed_sums:
-        incbin  "packed.sum"
-packed_words:
-        incbin  "packed.wrd"
-packed_bytes:
-        incbin  "packed.byt"
+rest_sums:
+        incbin  "rest.sum"
+rest_words:
+        incbin  "rest.wrd"
+rest_bytes:
+        incbin  "rest.byt"
         even
-moved_end:

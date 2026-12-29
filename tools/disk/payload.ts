@@ -31,3 +31,15 @@ export const sealPayload = (code: Buffer): Buffer => {
   correction.writeUInt32BE((payloadSumTarget - addLong(payloadSum(body), 0)) >>> 0);
   return Buffer.concat([body, correction]);
 };
+
+/**
+ * For a payload the boot sector calls before all of it is there: the first part, whole sectors
+ * that end in a free long word, is sealed as well.
+ */
+export const sealParts = (code: Buffer, firstBytes: number): Buffer => {
+  if (firstBytes % sectorBytes !== 0 || code.readUInt32BE(firstBytes - longBytes) !== 0) {
+    throw new Error('The first part does not end in a free long word at the end of a sector');
+  }
+  const first = sealPayload(code.subarray(0, firstBytes - longBytes));
+  return sealPayload(Buffer.concat([first, code.subarray(firstBytes)]));
+};

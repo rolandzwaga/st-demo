@@ -8,9 +8,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assemble } from '../asm/assemble.ts';
 import type { AssemblySpec } from '../asm/plan.ts';
-import { bootOffsets, firstDataSector, loadingScreen, sectorBytes } from '../disk/format.ts';
+import { bootOffsets, firstDataSector, sectorBytes } from '../disk/format.ts';
 import { buildImage, imageProblems } from '../disk/image.ts';
-import { payloadSumTarget, sealPayload } from '../disk/payload.ts';
+import { payloadSumTarget, sealParts, sealPayload } from '../disk/payload.ts';
 import { fadeTable } from '../graphics/fade.ts';
 import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
 import { toColourWords, toPaletteWords, toPlanar } from '../graphics/planar.ts';
@@ -94,6 +94,7 @@ export type BuildSpec = {
   readonly outDir: string;
   /** What the disk boots into. Default: the demo. */
   readonly payload?: string;
+  /** Where that is in memory when it runs. */
   readonly loadAddress?: number;
 };
 
@@ -136,6 +137,9 @@ const encodeSums = (sums: readonly Sum[]): Buffer => {
   return list;
 };
 
+/** The packed payload is loaded at the next multiple of this behind the unpacked one. */
+const alignment = 256;
+
 /** The files src/demo/packed.s includes, for a payload with a loading screen. */
 const packedFiles = (
   code: Buffer,
@@ -153,20 +157,22 @@ const packedFiles = (
     (all, { at, data }) => Buffer.concat([all.subarray(0, at), data, all.subarray(at + data.length)]),
     code,
   );
-  const rest = changed.subarray(loadingScreen.end);
-  const packed = pack(rest);
-  if (!unpack(packed).equals(rest)) throw new Error('What was packed does not unpack to the same');
+  const topBytes = addressOf('loading_end') - loadAddress;
+  const [top, rest] = [changed.subarray(0, topBytes), changed.subarray(topBytes)];
+  const [packedTop, packedRest] = [pack(top), pack(rest, top)];
+  if (!unpack(packedTop).equals(top) || !unpack(packedRest, top).equals(rest)) throw new Error('What was packed does not unpack to the same');
   return {
-    'packed.top': code.subarray(4, loadingScreen.end),
-    'packed.sum': encodeSums(
+    'top.wrd': packedTop.words,
+    'top.byt': packedTop.bytes,
+    'rest.sum': encodeSums(
       tables.map(({ at, apart, from, count }) => ({
         address: loadAddress + at + (from - apart) * 2,
         count,
         apart,
       })),
     ),
-    'packed.wrd': packed.words,
-    'packed.byt': packed.bytes,
+    'rest.wrd': packedRest.words,
+    'rest.byt': packedRest.bytes,
   };
 };
 
@@ -221,36 +227,46 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
     if (address === undefined) throw new Error(`The payload has no label ${label}`);
     return address;
   };
-  const picture = labels.get('loading_picture');
-  if (picture !== undefined && picture !== loadAddress + loadingScreen.picture) {
-    throw new Error(`loading_picture is at ${hex(picture)}, not where the boot sector looks for it`);
-  }
 
-  /** The payload as it is on the disk. One without a loading screen is not worth packing. */
-  const packPayload = async (): Promise<Buffer> => {
+  type Stored = { readonly payload: Buffer; readonly storedBytes: number; readonly loadedAt: number; readonly firstPart?: number };
+
+  /** What is on the disk instead: src/demo/packed.s, loaded behind where the payload will be. */
+  const packPayload = async (): Promise<Stored> => {
+    const loadedAt = Math.ceil((loadAddress + code.length) / alignment) * alignment;
     const files = packedFiles(code, loadAddress, addressOf);
     await Promise.all(Object.entries(files).map(([name, content]) => writeFile(out(name), content)));
-    return assembled({
+    const stored = await assembled({
       source: packedSource,
       output: out('packed.bin'),
       listing: out('packed.lst'),
       kind: 'raw',
       includeDirs,
       defines: [
-        `LOAD_ADDRESS=${hex(loadAddress)}`,
-        `UNPACKED_START=${hex(loadAddress + loadingScreen.end)}`,
-        `UNPACKED_END=${hex(loadAddress + code.length)}`,
+        `LOAD_ADDRESS=${hex(loadedAt)}`,
+        `UNPACKED_TO=${hex(loadAddress)}`,
+        `UNPACKED_COLOURS=${hex(addressOf('loading_colours'))}`,
+        `UNPACKED_PICTURE=${hex(addressOf('loading_picture'))}`,
+        `UNPACKED_REST=${hex(addressOf('loading_end'))}`,
         `UNPACKED_ENTRY=${hex(addressOf('main'))}`,
       ],
     });
+    const packedLabels = labelAddresses(parseListing(await readFile(out('packed.lst'), 'utf8')));
+    const firstBytes = (packedLabels.get('first_part_end') ?? 0) - loadedAt;
+    return {
+      payload: sealParts(stored, firstBytes),
+      storedBytes: stored.length,
+      loadedAt,
+      firstPart: firstBytes / sectorBytes,
+    };
   };
-  const stored = picture === undefined ? code : await packPayload();
-  const payload = sealPayload(stored);
+  const { payload, storedBytes, loadedAt, firstPart }: Stored = labels.has('loading_picture')
+    ? await packPayload()
+    : { payload: sealPayload(code), storedBytes: code.length, loadedAt: loadAddress };
   const disk = buildImage({
     bootSector,
     payload,
-    loadAddress,
-    hasLoadingScreen: picture !== undefined,
+    loadAddress: loadedAt,
+    ...(firstPart === undefined ? {} : { firstPart }),
   });
   const problems = imageProblems(disk);
   if (problems.length > 0) throw new Error(`The image is not valid:\n  ${problems.join('\n  ')}`);
@@ -263,7 +279,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
 
   const bootFree = bootOffsets.checksum - bootSector.length;
   const sectorCount = payload.length / sectorBytes;
-  const endAddress = loadAddress + payload.length;
+  const endAddress = loadedAt + payload.length;
   await writeFile(
     manifest,
     `${JSON.stringify(
@@ -273,13 +289,14 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
         payload: {
           source: relative(repoRoot, resolve(source)),
           assembledBytes: code.length,
-          storedBytes: stored.length,
+          storedBytes,
           ...digestOf(payload),
           firstSector: firstDataSector,
           sectorCount,
-          loadAddress: hex(loadAddress),
+          loadAddress: hex(loadedAt),
           endAddress: hex(endAddress),
-          entryAddress: hex(loadAddress),
+          entryAddress: hex(loadedAt),
+          runsAt: hex(loadAddress),
           sum: hex(payloadSumTarget),
         },
         ...(memory === undefined ? {} : { memory }),
@@ -296,7 +313,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
     manifest,
     report: [
       `boot sector  ${bootSector.length} bytes, ${bootFree} free`,
-      `payload      ${code.length} bytes${stored === code ? '' : `, packed to ${stored.length},`} in ${sectorCount} sectors from ${firstDataSector}, loaded at ${hex(loadAddress)}-${hex(endAddress)}`,
+      `payload      ${code.length} bytes${firstPart === undefined ? '' : `, packed to ${storedBytes},`} in ${sectorCount} sectors from ${firstDataSector}, loaded at ${hex(loadedAt)}-${hex(endAddress)}`,
       ...(memory === undefined ? [] : memoryReport(memory)),
       `image        ${image}`,
       `manifest     ${manifest}`,
