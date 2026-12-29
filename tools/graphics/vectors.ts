@@ -9,7 +9,7 @@ import { encodeTable, sineTable } from './tables.ts';
 const [half, side, end, over, under, away, nearest] = [17, 58, 92, -21, -55, 384, 256].map((pixels) => pixels * 16) as
   [number, number, number, number, number, number, number];
 const middle = { x: 160 * 16 + 8, y: 100 * 16 + 8 } as const;
-/** Steps per picture, of 1024. Tilt and roll swing: also by how many bits their sine is shifted down. */
+/** Steps per two pictures, of 1024. Tilt and roll swing: also by how many bits their sine is shifted down. */
 const turns = { spin: 11, tilt: 9, roll: 6 } as const;
 const far = { tilt: 7, roll: 8 } as const;
 const light = [-1800, 2300, 2870] as const;
@@ -37,8 +37,9 @@ const times = (a: number, b: number): number => Math.floor((a * b) / one);
 const axesAt = (picture: number): readonly [Vector, Vector, Vector] => {
   const sine = (index: number): number => Math.round(one * Math.sin((2 * Math.PI * (index % steps)) / steps));
   const both = (angle: number): readonly [number, number] => [sine(angle + steps), sine(angle + steps + steps / 4)];
-  const sway = (part: 'tilt' | 'roll'): number => Math.floor(sine(picture * turns[part]) / 2 ** far[part]);
-  const [[sr, cr], [ss, cs], [st, ct]] = [both(sway('roll')), both(picture * turns.spin), both(sway('tilt'))];
+  const angleOf = (part: keyof typeof turns): number => Math.floor((picture * turns[part]) / 2);
+  const sway = (part: 'tilt' | 'roll'): number => Math.floor(sine(angleOf(part)) / 2 ** far[part]);
+  const [[sr, cr], [ss, cs], [st, ct]] = [both(sway('roll')), both(angleOf('spin')), both(sway('tilt'))];
   const [a, b] = [times(st, ss), times(st, cs)];
   return [
     [times(cs, cr) - times(a, sr), times(cs, sr) + times(a, cr), -times(ct, ss)],
@@ -74,8 +75,8 @@ const sideOf = (corners: readonly Point[], lines: number): readonly number[] =>
     .map((to, index): Edge => ({ from: corners[index] ?? to, to }))
     .filter(({ from, to }) => to.y > from.y)
     .flatMap(({ from, to }) => {
-      const step = (to.x - from.x) * shareOf(to.y - from.y) * 2;
-      return Array.from({ length: to.y - from.y }, (_, line) => Math.floor((from.x * 65536 + line * step) / 65536 / 16));
+      const step = Math.floor(((to.x - from.x) * shareOf(to.y - from.y)) / 8);
+      return Array.from({ length: to.y - from.y }, (_, line) => Math.floor((from.x * 4096 + line * step) / 65536));
     })
     .slice(0, lines);
 
@@ -97,6 +98,9 @@ type Face = { readonly colour: 1 | 2 | 3; readonly corners: readonly string[] };
 const facesFor = ([x, y, z]: Vector): readonly Face[] => {
   const face = (isSeen: boolean, colour: Face['colour'], corners: string): readonly Face[] =>
     isSeen ? [{ colour, corners: corners.split(' ') }] : [];
+  // Where a near arm grows out of the beam its upper or lower side hides the wall, to the pixel. If
+  // neither can be seen, rounding may leave a gap.
+  const isArmOpen = y > over || y < under;
   const rightArm = [
     ...face(y > over, 2, '220 221 321 320'),
     ...face(y < under, 2, '211 210 310 311'),
@@ -110,15 +114,21 @@ const facesFor = ([x, y, z]: Vector): readonly Face[] => {
   return [
     ...(x > half ? [] : rightArm),
     ...(x < -half ? [] : leftArm),
-    ...face(x > half, 1, '231 221 211 201 200 210 220 230'),
-    ...face(x < -half, 1, '130 120 110 100 101 111 121 131'),
+    ...face(x > half, 1, '231 221 220 230'),
+    ...face(x > half, 1, '211 201 200 210'),
+    ...face(x < -half, 1, '130 120 121 131'),
+    ...face(x < -half, 1, '110 100 101 111'),
+    ...face(x > half && !isArmOpen, 1, '221 211 210 220'),
+    ...face(x < -half && !isArmOpen, 1, '120 110 111 121'),
     ...face(y > end, 2, '130 131 231 230'),
     ...face(y < -end, 2, '101 100 200 201'),
     ...(x > half ? rightArm : []),
     ...(x < -half ? leftArm : []),
-    ...face(z > half, 3, '131 121 111 101 201 211 221 231'),
+    ...face(z > half, 3, '131 121 221 231'),
+    ...face(z > half, 3, '111 101 201 211'),
     ...face(z > half, 3, '021 011 111 211 311 321 221 121'),
-    ...face(z < -half, 3, '230 220 210 200 100 110 120 130'),
+    ...face(z < -half, 3, '230 220 120 130'),
+    ...face(z < -half, 3, '210 200 100 110'),
     ...face(z < -half, 3, '320 310 210 110 010 020 120 220'),
   ];
 };
