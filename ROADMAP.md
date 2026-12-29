@@ -317,7 +317,7 @@ Work:
 - [x] Graphics, fonts, music, transitions, final sequencing. The sequence follows the
       tune of phase 7. The parts fade out and in.
 - [x] A loading screen, shown while the rest loads.
-- [x] Everything packed, which makes loading almost 9 seconds shorter (`docs/packing.md`).
+- [x] Everything packed, which makes loading more than 8 seconds shorter (`docs/packing.md`).
 - [x] A logo and a font for Spirits of Doom, in a style learnt from Tanis of The
       Carebears, drawn by code.
 - [x] Soak test longer than ten minutes, covering transitions and music: eight

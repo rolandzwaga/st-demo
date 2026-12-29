@@ -24,10 +24,10 @@ with EmuTOS 1.4 UK under the project's machine profile.
 | Measured, in frames since power-on | |
 |---|---|
 | The ROM's own screen, white | until about 340, 7 seconds |
-| Black, then the loading screen | 398, 8 seconds |
-| Everything is loaded | about 638, 13 seconds |
-| It is unpacked, and the drive has stopped | about 730 |
-| The first effect | 776, or 8 frames earlier; it differs from boot to boot |
+| Black, then the loading screen | 392 or 400, 8 seconds |
+| Everything is loaded | about 645, 13 seconds |
+| It is unpacked, and the drive has stopped | about 738 |
+| The first effect | 776 or 784, 16 seconds; it differs from boot to boot |
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.

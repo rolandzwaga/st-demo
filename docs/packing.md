@@ -1,15 +1,15 @@
 # Packing
 
 The demo is packed on the disk. The loading screen is 32,000 bytes, and 19,234 when packed.
-Everything else is 305,152 bytes, and 114,529 when packed. The demo starts 440 frames
-earlier than it did unpacked, almost 9 seconds. All times are from Hatari.
+Everything else is 305,152 bytes, and 114,529 when packed. The demo starts 432 frames
+earlier than it did unpacked, more than 8 seconds. All times are from Hatari.
 
 | | Unpacked | Packed |
 |---|---|---|
 | Sectors to load | 660 | 263 |
-| The loading screen appears, in frames since power-on | 404 | 398 |
-| Last sector in memory | about 1,070 | about 638 |
-| The title begins | 1,216 | 776 |
+| The loading screen appears, in frames since power-on | 405 or 413 | 392 or 400 |
+| Last sector in memory | about 1,070 | about 645 |
+| The title begins | 1,216 | 776 or 784 |
 
 ## What is worth how much
 

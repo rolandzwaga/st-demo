@@ -41,7 +41,7 @@ const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
 /** When the title begins, in frames since power-on, or 8 frames earlier: boots differ. */
-const begin = 776;
+const begin = 784;
 
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
