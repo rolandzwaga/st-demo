@@ -17,12 +17,13 @@ RASTER          equ     0
 STACK_SIZE      equ     1024
 
         org     LOAD_ADDRESS
-        bra.w   main
+        bra.w   start
         include "crash_record.s"
+start:  jmp     main                    ; behind the picture, out of reach of a branch
 
-; The loading screen. It is unpacked and shown as soon as it is there: packed.s. A picture
-; has to begin at a multiple of 256.
-        ds.b    LOAD_ADDRESS+$100-2*PALETTE_COLOURS-*
+; The loading screen. It is unpacked and shown as soon as it is there: packed.s.
+        include "loading.s"
+        ds.b    LOAD_ADDRESS+$600-2*PALETTE_COLOURS-*
 loading_start:
 loading_colours:
         incbin  "logo.pal"
@@ -37,6 +38,7 @@ main:
         lea     tune_room,a1
         bsr.w   music_expand
         bsr.w   drives_wait_off
+        jsr     loading_end_wait
         bsr.w   interrupts_take
 ; The loading screen goes the way of every part: darker, level by level.
         moveq   #FADE_FULL-1,d7

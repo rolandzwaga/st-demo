@@ -1,22 +1,22 @@
 # Packing
 
-The demo is packed on the disk. The loading screen is 32,000 bytes, and 19,234 when packed.
-Everything else is 348,416 bytes, and 115,594 when packed. The demo starts more than 8 seconds
-earlier for it. All times are from Hatari. The unpacked ones are from before the tunnels filled
-the whole monitor; the demo would have 744 sectors now.
+The demo is packed on the disk. The loading screen is 33,280 bytes with what makes
+it move, and 20,102 when packed. Everything else is 349,696 bytes, and 115,579 when packed. The demo
+starts more than 8 seconds earlier for it. All times are from Hatari. The unpacked ones are from before the tunnels filled
+the whole monitor; the demo would have 746 sectors now.
 
 | | Unpacked | Packed |
 |---|---|---|
-| Sectors to load | 660 | 265 |
+| Sectors to load | 660 | 267 |
 | The loading screen appears, in frames since power-on | 405 or 413 | 392 or 400 |
 | Last sector in memory | about 1,070 | about 650 |
-| The title begins | 1,216 | 776 to 784 |
+| The title begins | 1,216 | 782 to 784 |
 
 ## What is worth how much
 
 When the last sector is there, the demo has to wait about 90 frames for the drive to stop
-(`boot-process.md`). The checksum and the tune take 28 of them. Unpacking takes 57, and is
-done about 7 frames before the drive is. So it costs no time at all.
+(`boot-process.md`). The checksum and the tune take 28 of them. Unpacking takes 63 while the
+loading screen moves, and is done when the drive is. So it costs no time at all.
 
 That decides what a good format is. A packer that makes the data 1 KB smaller saves 2
 frames of loading. One that needs longer than the wait gives them back: 10 cycles more for
@@ -74,7 +74,7 @@ adds them up again in 6 frames:
 | The ways of the stars | 16,384 | 13,346 | 3,176 |
 | The two tunnels | 28,288 | 24,639 | 8,658 |
 
-Without them all of it would be 149,671 bytes instead of 115,594, without the loading screen.
+Without them all of it would be 150,111 bytes instead of 115,579, without the loading screen.
 
 The tunnel's drawing order is 8,137 bytes, and only 467 when packed, as it repeats itself.
 
@@ -86,9 +86,9 @@ the fewest bits for the whole. That takes a PC a second.
 `src/demo/packed.s` is what the boot sector loads, to behind the place where the demo ends.
 From there it unpacks the demo to where it belongs. It comes in two parts:
 
-1. **The unpacker and the loading screen**, 40 sectors. When they are there, the boot sector
+1. **The unpacker and the loading screen**, 41 sectors. When they are there, the boot sector
    checks their sum and calls them. They look whether there is room, and show the cyan
-   screen if not. Then they unpack the picture and show it, which takes 6 frames.
+   screen if not. Then they unpack the picture and show it, which takes 9 frames.
 2. **The rest.** When all is loaded and its sum is right, it is unpacked, the differences
    are added up, and the demo starts at `main`.
 

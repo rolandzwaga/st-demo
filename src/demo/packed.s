@@ -7,7 +7,7 @@
 ; tools/build/build.ts makes the included files and passes in the addresses:
 ;
 ; UNPACKED_TO     where the demo belongs
-; UNPACKED_COLOURS, UNPACKED_PICTURE  its loading screen
+; UNPACKED_COLOURS, UNPACKED_LOADING  its loading screen: loading.s
 ; UNPACKED_ENTRY  main, where it starts
 ;
 ; Entered in supervisor mode with the ROM in charge of the interrupts, which goes on
@@ -22,17 +22,14 @@
         ifne    *-LOAD_ADDRESS-FIRST_CALL
         fail    "the boot sector calls another place"
         endc
-        ifne    UNPACKED_PICTURE&255
-        fail    "a picture has to begin at a multiple of 256"
-        endc
 
 ; show: unpack the loading screen and what is in front of it, and show it.
 ;
 ; Changes:  d0-d2, a0-a2
 ; Stack:    8 bytes beyond the return address
-; Memory:   from UNPACKED_TO to the end of the picture; the video base and the palette
+; Memory:   from UNPACKED_TO to the end of the picture; what loading_begin changes; the palette
 ; Interrupts: safe
-; Takes:    about 6 frames
+; Takes:    about 9 frames
 ; Needs supervisor mode. Stops with a colour if the memory is not free.
 show:
         move.w  #COLOUR_NO_ROOM,d0
@@ -44,8 +41,9 @@ show:
         lea     top_bytes,a2
         bsr.w   unpack
         movea.l (sp)+,a3
-        move.b  #UNPACKED_PICTURE>>16,video_base_high.w
-        move.b  #(UNPACKED_PICTURE>>8)&255,video_base_low.w
+        lea     first_part_end,a0
+        move.l  #last_part_end-first_part_end,d0
+        jsr     UNPACKED_LOADING
         lea     UNPACKED_COLOURS,a0
         lea     palette.w,a1
         moveq   #PALETTE_COLOURS-1,d0
@@ -86,4 +84,6 @@ rest_words:
         incbin  "rest.wrd"
 rest_bytes:
         incbin  "rest.byt"
-        even
+; Up to the end of a sector here as well, with a long word for the sum of all.
+        ds.b    (LOAD_ADDRESS-*-4)&511
+last_part_end   equ     *+4             ; tools/disk/payload.ts adds it

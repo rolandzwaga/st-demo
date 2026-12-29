@@ -7,12 +7,17 @@ _membot         equ     $432            ; .l  bottom of free memory
 _memtop         equ     $436            ; .l  top of free memory
 _phystop        equ     $42e            ; .l  end of RAM
 _bootdev        equ     $446            ; .w  drive the ROM booted from
+_nvbls          equ     $454            ; .w  places in the queue of vertical blank routines
+_vblqueue       equ     $456            ; .l  where that is; the ROM calls what is in it
 _frclock        equ     $466            ; .l  vertical blanks since power-on
 
 video_base_high equ     $ffff8201       ; .b  screen address, bits 16 to 23
 video_base_low  equ     $ffff8203       ; .b  screen address, bits 8 to 15
 video_count_mid equ     $ffff8207       ; .b  read only: address being displayed, bits 8 to 15
 video_count_low equ     $ffff8209       ; .b  read only: address being displayed, bits 0 to 7
+dma_count_high  equ     $ffff8609       ; .b  where the DMA chip writes to now, bits 16 to 23
+dma_count_mid   equ     $ffff860b       ; .b  bits 8 to 15
+dma_count_low   equ     $ffff860d       ; .b  bits 0 to 7
 sync_mode       equ     $ffff820a       ; .b  bit 1: 50 Hz, bit 0: external sync
 SYNC_50HZ       equ     2
 shift_mode      equ     $ffff8260       ; .b  bits 0-1: resolution

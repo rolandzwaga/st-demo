@@ -19,6 +19,7 @@ import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
 import { crossProgram, crossTimes, starsWithCross } from '../../tools/graphics/cross.ts';
 import { faded, fullLevel, levelAt } from '../../tools/graphics/fade.ts';
+import { bloodHeights, levelOfLine, withBlood } from '../../tools/graphics/loading.ts';
 import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
 import { starColours, starsAt } from '../../tools/graphics/stars.ts';
@@ -62,7 +63,6 @@ const names = Object.keys(parts) as readonly Part[];
 const span = 17;
 const spanOf = (name: Part): readonly number[] =>
   Array.from({ length: span }, (_, index) => parts[name].from + index);
-const loadingFrame = 600;
 
 let dir = '';
 let image = '';
@@ -107,6 +107,7 @@ const run = async (name: string, actions: readonly FrameAction[], wakeUpState?: 
   const values = debuggerValues(result.log);
   const size = stateCommands().length;
   return {
+    values,
     captures: await Promise.all(result.screenshots.map((path) => readFile(path))),
     paths: result.screenshots,
     states: Array.from({ length: values.length / size }, (_, index) =>
@@ -119,18 +120,40 @@ const rgbOf = (colour: number): readonly number[] =>
   [colour >> 8, (colour >> 4) & 7, colour & 7].map((component) => component * 0x22);
 
 /** The loading screen as the ordinary screen shows it. */
-const loadingFrameOf = (): Frame => ({
+const loadingFrameOf = (heights: readonly number[]): Frame => ({
   width: normal.width,
   height: normal.height,
-  rgb: Buffer.from(loadingPicture().pixels.flatMap((index) => rgbOf(logoPalette[index] ?? 0))),
+  rgb: Buffer.from(withBlood(loadingPicture(), heights).pixels.flatMap((index) => rgbOf(logoPalette[index] ?? 0))),
 });
 
 const screenOf = (capture: Buffer): Frame => crop(decodePng(capture), ordinary);
 
-test('the logo is on the screen while the rest is still loading', async () => {
-  const { captures } = await run('loading', [{ frame: loadingFrame, screenshot: 'loading.png' }]);
-  const [capture = Buffer.alloc(0)] = captures;
-  assert.deepEqual(compareFrames(loadingFrameOf(), screenOf(capture)), { kind: 'same' });
+test('blood rises through the letters of the logo as the disk is read, and is at the top in the end', async () => {
+  const debuggerCommands = [
+    ...['loading_there', 'loading_bytes', 'loading_level', 'loading_frame'].map(
+      (label, index) => `e ($${addressOf(label).toString(16)}).${index < 2 ? 'l' : 'w'}`,
+    ),
+    ...Array.from({ length: 40 }, (_, column) => `e ($${(addressOf('loading_surface') + column * 2).toString(16)}).w`),
+  ];
+  const { captures, values } = await run(
+    'loading',
+    [420, 500, 580, 640, 700, 728].map((frame) => ({ frame, screenshot: `loading${frame}.png`, debuggerCommands })),
+  );
+  const seen = captures.map((capture, index) => {
+    const [there = NaN, all = NaN, level = NaN, frame = NaN, ...surface] = values.slice(index * 44, index * 44 + 44);
+    const heights = surface.map((place) => normal.height - place / 160);
+    // Half of the columns follow in each frame.
+    const isNew = (_: number, column: number): boolean => column % 2 === frame % 2;
+    assert.deepEqual(heights.filter(isNew), bloodHeights(level, frame).filter(isNew));
+    const expected = loadingFrameOf(heights);
+    assert.deepEqual(compareFrames(expected, screenOf(capture)), { kind: 'same' }, `level ${level}, frame ${frame}`);
+    return { part: there / all, lines: level / levelOfLine };
+  });
+  // 150 lines for the disk, and it is never far behind.
+  seen.slice(0, 4).forEach(({ part, lines }) =>
+    assert.ok(lines <= part * 150 && lines > part * 150 - 8, `${lines} lines at ${part}`));
+  assert.ok((seen[0]?.part ?? 1) < 0.2 && (seen[3]?.part ?? 0) > 0.9);
+  assert.deepEqual(seen.at(-1), { part: 1, lines: 204 });
 });
 
 const picture = titlePicture();

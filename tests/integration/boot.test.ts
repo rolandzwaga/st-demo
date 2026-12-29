@@ -129,9 +129,9 @@ test('two builds from the same sources give the same image, and the manifest des
 
 test('a cold boot reaches the demo without any input, the same way every time', async () => {
   const { image } = await build({ outDir: join(dir, 'demo') });
-  // Where the picture stands still. A boot can take 8 frames more than the one before it, so the
-  // loading screen comes at 392 or 400, and the title moves at another time.
-  const captures = [100, 200, 300, 380, 410, 500, 650];
+  // Up to the loading screen. A boot can take 8 frames more than the one before it, so
+  // that comes at 392 or 400, and what moves does it at another time.
+  const captures = [100, 200, 300, 380];
   const runs = await Promise.all(
     [1, 2, 3].map((run) => boot(`cold${run}`, image, { captures, commands: ['e ($10004).w'] })),
   );
