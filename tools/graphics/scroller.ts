@@ -10,14 +10,14 @@ export const stripHeight = 32;
 const columnPixels = 8;
 /** Of the 52 on the screen, as many are empty before the text begins: it is there when the title is. */
 const emptyColumns = 41;
-/** And behind it as many as the title's time needs: when it ends, the text is still there. */
-const endColumns = 24;
+/** And behind it as many as the title's time needs: the text's last words are there when it ends. */
+const endColumns = 76;
 const scale = 0.4;
 const margin = 6;
 
 export const scrollText =
   'BACK FROM THE GRAVE AFTER ALMOST FORTY YEARS... THE SPIRITS OF DOOM HAUNT YOUR ATARI ST ONCE MORE! ' +
-  ' * *   TURN THE VOLUME UP: THIS IS DUBSTEP, PLAYED BY THREE SQUARE WAVES.   ABANDON ALL HOPE...';
+  ' * *   TURN THE VOLUME UP: ENJOY THE LOVELY NOISES.   ABANDON ALL HOPE...';
 
 type Glyph = { readonly width: number; readonly pixels: Int8Array | undefined };
 
