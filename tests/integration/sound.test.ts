@@ -11,10 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build, engineTestSource, repoRoot } from '../../tools/build/build.ts';
-import { labelAddresses } from '../../tools/build/memory.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
-import { parseListing } from '../../tools/measure/listing.ts';
 import { dubstep } from '../../tools/sound/dubstep.ts';
 import {
   between,
@@ -24,6 +22,7 @@ import {
 } from '../../tools/sound/recording.ts';
 import { registerTest, stepFrames, testTones } from '../../tools/sound/register-test.ts';
 import { framesPerSecond } from '../../tools/sound/tune.ts';
+import { labelsOf, reaching } from './moments.ts';
 
 let dir = '';
 
@@ -34,9 +33,6 @@ before(async () => {
 after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
-
-const labelsOf = async (outDir: string): Promise<ReadonlyMap<string, number>> =>
-  labelAddresses(parseListing(await readFile(join(outDir, 'payload.lst'), 'utf8')));
 
 const near = (value: number, expected: number, tolerance: number, what: string): void =>
   assert.ok(Math.abs(value - expected) <= tolerance, `${what}: ${value}, not ${expected}`);
@@ -93,12 +89,13 @@ test('the chip holds what the tune says for the frame, under both effects', asyn
   const { image } = await build({ outDir, payload: engineTestSource });
   const labels = await labelsOf(outDir);
   const long = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).l`;
-  const frames = [800, 801, 850, 900, 1300, 1500, 1777, 2000, 2170, 2600];
+  const frames = [80, 81, 130, 180, 580, 780, 1057, 1280, 1450, 1880];
   const { ok, log } = await runHatari(
     {
       media: { kind: 'floppy', image },
       display: 'headless',
-      frames: 2700,
+      frames: 1900,
+      after: reaching(labels, 'interrupts_take'),
       actions: frames.map((frame) => ({
         frame,
         debuggerCommands: ['info ym', long('music_next'), long('music_start')],

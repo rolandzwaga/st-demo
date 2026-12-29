@@ -93,10 +93,15 @@ ST_TOS_ROM=~/roms/tos.img npm run test:integration
 `npm run hatari` and `npm run measure` follow the variable too. The web page does not: it
 always has EmuTOS. A run's record names the digest of the image that was used.
 
-Use an image of 192 KB for PAL, TOS 1.02 or 1.04. TOS is copyrighted, so the project does not
-download it, and `.gitignore` keeps `*.img` out of the repository. This has not been tried with an
-original TOS yet. Expect tests to fail that go by EmuTOS's own timing and addresses: those are to be
-looked at, not taken for errors of the demo.
+Use an image of 192 KB for PAL. TOS is copyrighted, so the project does not download it, and
+`.gitignore` keeps `*.img` out of the repository.
+
+Tried with TOS 1.00 UK (1985; SHA-256 `5771f9fd1391...`), in Hatari as everything here. The
+integration tests pass, but for three that are skipped: they have the ROM start a program, and
+Hatari can do that with EmuTOS or from TOS 1.04 on only. No other TOS has been tried.
+
+The two ROMs differ in how long they take to reach the demo (`boot-process.md`). From the frame in
+which the demo takes the interrupts, there is no difference. So tests count from there.
 
 ### Headless and window runs are the same machine
 
@@ -115,6 +120,23 @@ cost time, because Hatari checks each of them after every instruction. So the
 script for one frame sets the breakpoint for the next, and there is never more
 than one. With 40 at once the same run took four times as long.
 
+### Counting from a moment
+
+When something happens in frames since power-on depends on the ROM, and a little on the boot. So
+let a run count from a moment instead, with `after`: a condition of the debugger's `breakpoint`
+command. `frames` and the frames of all actions are then counted from when it first holds, and an
+action may be at frame 0.
+
+```ts
+{ media, display: 'headless', frames: 110, after: 'pc = $18ebe', actions: [{ frame: 100, screenshot: 'title.png' }] }
+```
+
+`tests/integration/moments.ts` makes such conditions from labels. `takeover` is the usual one: the
+demo takes the interrupts, and from then on every boot is the same, frame by frame. A condition
+can also look at memory, such as `($10450).l > 11674`.
+
+If the moment has not come after 3,000 frames, the run ends and counts as failed.
+
 ## What a run leaves behind
 
 In the output directory:
@@ -125,20 +147,21 @@ In the output directory:
 | `hatari.log` | Everything Hatari and its debugger printed. The first line names the Hatari version. |
 | `run.json` | What was asked for, the checksums of the floppy image or program and of the TOS image, the exact command line, the toolchain pins, and the outcome. |
 | `frame-001500.png` | A capture, here of frame 1500. |
-| `debugger.ini`, `frame-1500.ini` | The generated debugger scripts: one that sets a breakpoint per frame, and one per frame with its commands. |
+| `debugger.ini`, `frame-1500.ini` | The generated debugger scripts: one that sets the first breakpoint, and one per frame with its commands. |
+| `moment.ini`, `end.ini` | With `after` only: what is done when the moment comes, and at the end. |
 | `home/` | The empty home directory of a headless run. |
 
 Together these record the emulator version, its configuration and what was
 run with every capture, as the spec's capture conventions (section 7.3) and
 research decision 7 require.
 
-A run counts as failed if Hatari exits with an error, runs out of time, or a
-requested capture is missing. Captures left by an earlier run are deleted
+A run counts as failed if Hatari exits with an error, runs out of time, never comes
+to the moment it should count from, or a requested capture is missing. Captures left by an earlier run are deleted
 first, so an old file can never pass for a new one.
 
 ## Captures
 
-- A frame number is Hatari's VBL count since power-on.
+- A frame number is Hatari's VBL count since power-on, or since the moment the run counts from.
 - A capture is the emulated display only: 416 x 276 pixels, one pixel per ST
   low-resolution pixel, covering the whole overscan area Hatari shows for PAL,
   with no status bar or overlay. It is never rescaled. The window may be

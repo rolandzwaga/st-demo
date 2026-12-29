@@ -12,7 +12,6 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build, engineTestSource } from '../../tools/build/build.ts';
-import { labelAddresses } from '../../tools/build/memory.ts';
 import { compareFrames } from '../../tools/frames/frame.ts';
 import type { Frame } from '../../tools/frames/frame.ts';
 import { decodePng } from '../../tools/frames/png.ts';
@@ -20,8 +19,8 @@ import { debuggerValues } from '../../tools/hatari/log.ts';
 import type { FrameAction } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
-import { parseListing } from '../../tools/measure/listing.ts';
 import { dubstep } from '../../tools/sound/dubstep.ts';
+import { labelsOf, reaching } from './moments.ts';
 
 const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 
@@ -42,6 +41,7 @@ const run = async (
   name: string,
   image: string,
   actions: readonly FrameAction[],
+  after?: string,
 ): Promise<RunResult> => {
   const result = await runHatari(
     {
@@ -49,6 +49,7 @@ const run = async (
       display: 'headless',
       frames: Math.max(...actions.map(({ frame }) => frame)) + 5,
       actions,
+      ...(after === undefined ? {} : { after }),
     },
     { outDir: join(dir, name) },
   );
@@ -61,18 +62,20 @@ type Built = {
   /** Debugger commands that print a long and a byte at a label. */
   readonly long: (label: string) => string;
   readonly byte: (label: string) => string;
+  /** The moment at which it takes the interrupts. */
+  readonly takesOver: string;
 };
 
 const buildWithLabels = async (name: string, payload?: string): Promise<Built> => {
   const outDir = join(dir, name);
   const { image } = await build({ outDir, ...(payload === undefined ? {} : { payload }) });
-  const labels = labelAddresses(parseListing(await readFile(join(outDir, 'payload.lst'), 'utf8')));
+  const labels = await labelsOf(outDir);
   const read = (size: string) => (label: string) => {
     const address = labels.get(label);
     if (address === undefined) throw new Error(`no label ${label}`);
     return `e ($${address.toString(16)}).${size}`;
   };
-  return { image, long: read('l'), byte: read('b') };
+  return { image, long: read('l'), byte: read('b'), takesOver: reaching(labels, 'interrupts_take') };
 };
 
 const inGroupsOf = <T>(size: number, values: readonly T[]): readonly (readonly T[])[] =>
@@ -120,11 +123,11 @@ const machineState = [
 ];
 
 test('for ten minutes the effects follow each other without a trace and without a lost frame', async () => {
-  const { image, long, byte } = await buildWithLabels('engine', engineTestSource);
+  const { image, long, byte, takesOver } = await buildWithLabels('engine', engineTestSource);
   const round = dubstep.frames.length;
   const rounds = 7;
-  const inPicture = 800;
-  const inBox = 1777;
+  const inPicture = 80;
+  const inBox = 1057;
   const at = Array.from({ length: rounds }, (_, index) => index * round);
   const commands = [
     ...['effect_frame', 'frames_missed', 'sequence_now', 'music_next'].map(long),
@@ -143,6 +146,7 @@ test('for ten minutes the effects follow each other without a trace and without 
         debuggerCommands: commands,
       })),
     ),
+    takesOver,
   );
   const values = inGroupsOf(commands.length, debuggerValues(log));
   assert.equal(values.length, 2 * rounds);

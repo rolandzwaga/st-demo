@@ -83,7 +83,8 @@ Open:
 - [ ] **Reference ROM** (research gap 3). EmuTOS is the only ROM that can be
       downloaded freely, so it is the working reference. Whether an original
       Atari TOS is added as a second reference is undecided; such an image
-      would have to be supplied by its owner.
+      would have to be supplied by its owner. The integration tests can be run
+      with one, and pass with TOS 1.00 UK (`docs/hatari-testing.md`).
 
 Dropped: the side-by-side comparison of rg-asm and vasm (research decision 3
 and gap 4). The assembler was chosen directly; vasm is not installed.

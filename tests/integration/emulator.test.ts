@@ -12,7 +12,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { assemble } from '../../tools/asm/assemble.ts';
-import { machineProfile, runHatari } from '../../tools/hatari/run.ts';
+import { machineProfile, romStartsPrograms, runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
 import { toolchainPaths, toolchainRoot } from '../../tools/toolchain/paths.ts';
@@ -22,6 +22,11 @@ import { notYetRejected } from './later-cpu.ts';
 /** By this frame the ROM has reached its desktop, or started the program it was given. */
 const settledFrame = 1500;
 const frames = 1600;
+
+/** Why a test is left out that has the ROM start a program, or false. */
+const noPrograms = (await romStartsPrograms())
+  ? false
+  : 'Hatari can have a TOS start a program from version 1.04 on only';
 
 let dir = '';
 
@@ -146,7 +151,7 @@ test('a run records the machine, the invocation, the pins and the checksum of it
   assert.equal(record.result.ok, true);
 });
 
-test('an assembled program runs on the emulated 68000', async () => {
+test('an assembled program runs on the emulated 68000', { skip: noPrograms }, async () => {
   const source = join(dir, 'border.s');
   const program = join(dir, 'prg', 'BORDER.PRG');
   await writeFile(
@@ -194,7 +199,7 @@ test('an assembled program runs on the emulated 68000', async () => {
   assert.notDeepEqual(await onlyScreenshot(result), await onlyScreenshot(desktop));
 });
 
-test('the ROM relocates an assembled program: absolute references reach its data and BSS', async () => {
+test('the ROM relocates an assembled program: absolute references reach its data and BSS', { skip: noPrograms }, async () => {
   const source = join(dir, 'reloc.s');
   const program = join(dir, 'reloc', 'RELOC.PRG');
   await writeFile(
@@ -306,7 +311,7 @@ const outcomeOf = async (name: string, instruction: string): Promise<Outcome> =>
   return colour === '7' ? 'trapped by the CPU' : colour === '700' ? 'executed' : 'unclear';
 };
 
-test('the emulated 68000 traps the later-CPU instructions the assembler lets through', async () => {
+test('the emulated 68000 traps the later-CPU instructions the assembler lets through', { skip: noPrograms }, async () => {
   const [ordinary, illegal, ...outcomes] = await Promise.all(
     ['nop', 'illegal', ...notYetRejected].map((instruction, index) =>
       outcomeOf(`trap${index}`, instruction),
@@ -336,4 +341,14 @@ test('a missing screenshot fails the run', async () => {
   );
   assert.equal(result.ok, false);
   assert.equal(result.missingScreenshots.length, 1);
+});
+
+test('a run that waits for a moment that never comes has failed', async () => {
+  // Nothing executes an odd address.
+  const result = await runHatari(
+    { media: { kind: 'none' }, display: 'headless', frames: 1, after: 'pc = $1' },
+    { outDir: join(dir, 'never') },
+  );
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.ok, false);
 });

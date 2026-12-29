@@ -26,15 +26,16 @@ import type { Borders } from '../../tools/graphics/overscan.ts';
 import { toPaletteWords } from '../../tools/graphics/planar.ts';
 import { testPalette } from '../../tools/graphics/test-pattern.ts';
 import { wakeUpStates } from '../../tools/hatari/plan.ts';
-import type { FrameAction, WakeUpState } from '../../tools/hatari/plan.ts';
+import type { FrameAction, RunSpec, WakeUpState } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
+import { takeover } from './moments.ts';
 
 const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 const failureDir = join(repoRoot, 'build', 'golden-failures');
 const experiment = join(repoRoot, 'src', 'experiments', 'open_borders.s');
 
-/** The demo's picture appears around frame 719, that of the experiments earlier. */
+/** The picture of the experiments is there by then. */
 const settledFrame = 800;
 
 const closed: Borders = { top: false, bottom: false, left: false, right: false };
@@ -80,7 +81,7 @@ const run = async (
   name: string,
   image: string,
   actions: readonly FrameAction[],
-  wakeUpState?: WakeUpState,
+  options: Pick<RunSpec, 'after' | 'wakeUpState'> = {},
 ): Promise<RunResult> => {
   const result = await runHatari(
     {
@@ -88,7 +89,7 @@ const run = async (
       display: 'headless',
       frames: Math.max(...actions.map(({ frame }) => frame)) + 5,
       actions,
-      ...(wakeUpState === undefined ? {} : { wakeUpState }),
+      ...options,
     },
     { outDir: join(dir, name) },
   );
@@ -125,7 +126,7 @@ variants.forEach(([which, borders], index) =>
               debuggerCommands: ['trace video_border_h,video_border_v'],
             },
           ],
-          state,
+          { wakeUpState: state },
         );
         const frames = await Promise.all(screenshots.map((path) => readFile(path)));
         frames.map(decodePng).forEach((frame) =>
@@ -140,15 +141,17 @@ variants.forEach(([which, borders], index) =>
 );
 
 test('twenty cold boots, each in another second, all show the golden frame', async () => {
-  const { image } = await build({ outDir: join(dir, 'engine'), payload: engineTestSource });
+  const outDir = join(dir, 'engine');
+  const { image } = await build({ outDir, payload: engineTestSource });
+  const after = await takeover(outDir);
   const boots = Array.from({ length: 20 }, (_, index) => index);
   await Promise.all(
     boots.map(async (index) => {
       // Hatari varies the boot with the time of day in seconds (docs/timing.md).
       await pause(index * 1050);
       const { screenshots } = await run(`boot${index}`, image, [
-        { frame: settledFrame, screenshot: 'settled.png' },
-      ]);
+        { frame: 80, screenshot: 'settled.png' },
+      ], { after });
       const { ok, message } = await checkGolden({
         golden,
         capture: screenshots[0] ?? '',
@@ -167,11 +170,13 @@ test('after a frame that comes too late, the picture is right again within a few
     'DISTURB_FOR equ 12500',
   ]);
   const expected = expectedCapture(overscanPattern, testPalette, allOpen);
-  const at = Array.from({ length: 20 }, (_, index) => settledFrame + index);
+  const at = Array.from({ length: 20 }, (_, index) => index + 1);
   const { screenshots } = await run(
     'late-run',
     image,
     at.map((frame) => ({ frame, screenshot: `at-${frame}.png` })),
+    // The ROM's count of frames, which the experiment goes by, is not that of Hatari.
+    { after: `($466).l = ${settledFrame}` },
   );
   const kinds = (await Promise.all(screenshots.map((path) => readFile(path))))
     .map(decodePng)

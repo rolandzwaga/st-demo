@@ -30,6 +30,11 @@ with EmuTOS 1.4 UK under the project's machine profile.
 | It is unpacked, and the drive has stopped | about 735 |
 | The first effect | 790 to 800, 16 seconds; it differs from boot to boot |
 
+With an original TOS 1.00 UK, also in Hatari, the loading screen is there earlier, at about 285,
+but everything is loaded only at about 790, and the first effect comes at 927 to 934. While the
+loading screen shows, 228 sectors are read, 25 sides of a track. That takes 10 seconds instead of
+5: about two turns of the disk for each side instead of one. Why has not been looked into.
+
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.
 

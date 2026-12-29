@@ -19,6 +19,7 @@ import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { measure } from '../../tools/measure/measure.ts';
 import { parseProfile } from '../../tools/measure/profile.ts';
+import { takeover } from './moments.ts';
 
 const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 const engine = (name: string): string => join(repoRoot, 'src', 'engine', name);
@@ -37,18 +38,17 @@ const run = async (
   name: string,
   payload: string,
   actions: readonly FrameAction[],
-  frames = Math.max(...actions.map(({ frame }) => frame)) + 10,
+  { frames = Math.max(...actions.map(({ frame }) => frame)) + 10, fromTakeover = false } = {},
 ): Promise<RunResult> => {
-  const { image } = await build({
-    outDir: join(dir, name),
-    payload,
-  });
+  const outDir = join(dir, name);
+  const { image } = await build({ outDir, payload });
   const result = await runHatari(
     {
       media: { kind: 'floppy', image },
       display: 'headless',
       frames,
       actions,
+      ...(fromTakeover ? { after: await takeover(outDir) } : {}),
     },
     { outDir: join(dir, `${name}-run`) },
   );
@@ -139,16 +139,17 @@ test('the demo starts again after a reset while it has the interrupts', async ()
   await Promise.all(
     ['soft', 'hard'].map(async (kind) => {
       const state = ['e ($10000).w', 'e ($70).l'];
-      // Hatari counts its frames from zero again after a reset, but not those
-      // after which it stops.
+      // Hatari counts its frames from zero again after a reset, but not those after which it
+      // stops. So the second look is 10 frames later in the second boot than the first one was in
+      // the first.
       const result = await run(
         `reset-${kind}`,
         engineTestSource,
         [
-          { frame: 800, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
-          { frame: 810, screenshot: 'again.png', debuggerCommands: state },
+          { frame: 80, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
+          { frame: 90, screenshot: 'again.png', debuggerCommands: state },
         ],
-        1900,
+        { frames: 100, fromTakeover: true },
       );
       const [code, vector, wiped, codeAgain, vectorAgain] = debuggerValues(result.log);
       assert.ok(vector !== undefined && vector > 0x10000 && vector < 0x20000, 'we have the interrupt');

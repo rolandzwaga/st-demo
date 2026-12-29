@@ -19,7 +19,7 @@ export type Media =
 
 /** Something to do when the emulated machine reaches a given frame. */
 export type FrameAction = {
-  /** VBL count since power-on. */
+  /** VBL count since power-on, or since the moment the run counts from. */
   readonly frame: number;
   /** Save the emulated display as this PNG file in the run's output directory. */
   readonly screenshot?: string;
@@ -40,6 +40,12 @@ export type RunSpec = {
   readonly display: 'headless' | 'window';
   /** Power off after this many VBLs. Required for a headless run. */
   readonly frames?: number;
+  /**
+   * Count `frames` and those of the actions from when this first holds, not from power-on:
+   * a condition of Hatari's `breakpoint` command, such as `pc = $10000`. How long the machine
+   * takes to get anywhere depends on the ROM. The actions may then include one at frame 0.
+   */
+  readonly after?: string;
   readonly actions?: readonly FrameAction[];
   /** Default: the one in the machine profile. */
   readonly wakeUpState?: WakeUpState;
@@ -78,7 +84,24 @@ export const tosRomFor = (env: Readonly<Record<string, string | undefined>>, pin
   return own === undefined || own === '' ? pinned : resolve(own);
 };
 
+/** A run whose moment to count from has not come by this frame since power-on gives up. */
+export const longestWait = 3000;
+
+/** Hatari says this when that moment comes. The breakpoints of the actions are quiet. */
+export const cameToMoment = (log: string): boolean => /^1\. CPU breakpoint condition\(s\) matched/m.test(log);
+
+const firstTosWithAutostart = 0x0104;
+
+/**
+ * Whether Hatari can have this ROM start a program: any EmuTOS, and TOS from 1.04 on.
+ * The version is the word at 2. EmuTOS has its name at $2c (Hatari 2.6.1, src/tos.c).
+ */
+export const startsPrograms = (rom: Buffer): boolean =>
+  rom.toString('latin1', 0x2c, 0x30) === 'ETOS' || rom.readUInt16BE(2) >= firstTosWithAutostart;
+
 const startupScript = 'debugger.ini';
+const momentScript = 'moment.ini';
+const endScript = 'end.ini';
 const actionScript = (frame: number): string => `frame-${frame}.ini`;
 
 const isPositiveInteger = (value: number): boolean => Number.isInteger(value) && value > 0;
@@ -87,9 +110,9 @@ const isPlainPngName = (name: string): boolean => /^[A-Za-z0-9._-]+\.png$/.test(
 const isPlainAviName = (name: string): boolean => /^[A-Za-z0-9._-]+\.avi$/.test(name);
 
 const actionProblems =
-  (frames: number | undefined) =>
+  ({ frames, after }: RunSpec) =>
   (action: FrameAction): readonly string[] => [
-    ...(isPositiveInteger(action.frame)
+    ...(isPositiveInteger(action.frame) || (after !== undefined && action.frame === 0)
       ? []
       : [`action frame ${action.frame} is not a positive whole number`]),
     ...(frames !== undefined && action.frame >= frames
@@ -120,7 +143,10 @@ export const specProblems = (spec: RunSpec): readonly string[] => {
     ...(spec.movie !== undefined && !isPlainAviName(spec.movie)
       ? [`movie name "${spec.movie}" must be a plain file name ending in .avi`]
       : []),
-    ...actions.flatMap(actionProblems(spec.frames)),
+    ...(spec.after !== undefined && !/^[^\n:]+$/.test(spec.after)
+      ? [`the moment to count from must be a plain condition: ${JSON.stringify(spec.after)}`]
+      : []),
+    ...actions.flatMap(actionProblems(spec)),
     ...duplicates(actions.map((action) => action.frame)).map(
       (frame) => `more than one action at frame ${frame}`,
     ),
@@ -135,29 +161,56 @@ export const specProblems = (spec: RunSpec): readonly string[] => {
  * breakpoint after every instruction, so setting them all at the start would slow
  * a long run down several times.
  */
-const scriptsFor = (actions: readonly FrameAction[], outDir: string): readonly ScriptFile[] => {
-  const inOrder = actions.toSorted((a, b) => a.frame - b.frame);
-  const breakpointFor = (action: FrameAction | undefined): readonly string[] =>
-    action === undefined
-      ? []
-      : [`breakpoint VBL = ${action.frame} :once :trace :quiet :file ${actionScript(action.frame)}`];
+const scriptsFor = (spec: RunSpec, outDir: string): readonly ScriptFile[] => {
+  const inOrder = (spec.actions ?? []).toSorted((a, b) => a.frame - b.frame);
   const script = (name: string, lines: readonly string[]): ScriptFile => ({
     path: join(outDir, name),
     content: lines.map((line) => `${line}\n`).join(''),
   });
-  return actions.length === 0
-    ? []
-    : [
-        script(startupScript, breakpointFor(inOrder[0])),
-        ...inOrder.map((action, index) =>
-          script(actionScript(action.frame), [
-            ...breakpointFor(inOrder[index + 1]),
-            ...(action.screenshot === undefined ? [] : [`screenshot ${action.screenshot}`]),
-            ...(action.debuggerCommands ?? []),
-          ]),
-        ),
-      ];
+  const breakpoint = (frame: string, file: string): string =>
+    `breakpoint VBL = ${frame} :once :trace :quiet :file ${file}`;
+  const commandsOf = (action: FrameAction | undefined): readonly string[] => [
+    ...(action?.screenshot === undefined ? [] : [`screenshot ${action.screenshot}`]),
+    ...(action?.debuggerCommands ?? []),
+  ];
+
+  if (spec.after === undefined) {
+    const breakpointFor = (action: FrameAction | undefined): readonly string[] =>
+      action === undefined ? [] : [breakpoint(String(action.frame), actionScript(action.frame))];
+    return inOrder.length === 0
+      ? []
+      : [
+          script(startupScript, breakpointFor(inOrder[0])),
+          ...inOrder.map((action, index) =>
+            script(actionScript(action.frame), [...breakpointFor(inOrder[index + 1]), ...commandsOf(action)]),
+          ),
+        ];
+  }
+
+  // Which frame the moment is in only Hatari knows. It works out what is in quotes.
+  const later = inOrder.filter(({ frame }) => frame > 0);
+  const breakpointFrom = (frame: number, next: FrameAction | undefined): readonly string[] =>
+    next !== undefined
+      ? [breakpoint(`"VBL + ${next.frame - frame}"`, actionScript(next.frame))]
+      : spec.frames !== undefined
+        ? [breakpoint(`"VBL + ${spec.frames - frame}"`, endScript)]
+        : [];
+  return [
+    script(startupScript, [`breakpoint ${spec.after} :once :trace :file ${momentScript}`]),
+    script(momentScript, [
+      ...breakpointFrom(0, later[0]),
+      ...commandsOf(inOrder.find(({ frame }) => frame === 0)),
+    ]),
+    ...later.map((action, index) =>
+      script(actionScript(action.frame), [...breakpointFrom(action.frame, later[index + 1]), ...commandsOf(action)]),
+    ),
+    ...(spec.frames === undefined ? [] : [script(endScript, ['quit'])]),
+  ];
 };
+
+/** Frames since power-on after which the machine stops in any case. */
+export const lastFrame = ({ frames, after }: RunSpec): number | undefined =>
+  frames === undefined || after === undefined ? frames : longestWait + frames;
 
 const mediaArgs = (media: Media): readonly string[] => {
   switch (media.kind) {
@@ -191,7 +244,8 @@ const displayEnv = (display: RunSpec['display'], outDir: string): Readonly<Recor
 /** The Hatari invocation for a run. Call `specProblems` first. */
 export const planRun = (spec: RunSpec, files: RunFiles): RunPlan => {
   const actions = spec.actions ?? [];
-  const scripts = scriptsFor(actions, files.outDir);
+  const scripts = scriptsFor(spec, files.outDir);
+  const last = lastFrame(spec);
   const movie = spec.movie === undefined ? undefined : join(files.outDir, spec.movie);
   return {
     command: files.hatari,
@@ -203,7 +257,7 @@ export const planRun = (spec: RunSpec, files: RunFiles): RunPlan => {
       files.tosRom,
       ...displayArgs(spec),
       ...(spec.wakeUpState === undefined ? [] : ['--video-timing', `ws${spec.wakeUpState}`]),
-      ...(spec.frames === undefined ? [] : ['--run-vbls', String(spec.frames)]),
+      ...(last === undefined ? [] : ['--run-vbls', String(last)]),
       ...(movie === undefined
         ? []
         : ['--avi-vcodec', 'png', '--png-level', '1', '--avi-file', movie, '--avirecord']),
