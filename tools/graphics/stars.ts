@@ -64,8 +64,8 @@ const lineStep = 24;
 
 /** Six lines of up to 20 characters each. */
 export const credits: readonly (readonly string[])[] = [
-  ['* SPIRITS OF DOOM *', 'CODE, MUSIC & PIXELS', 'BY MAN AND MACHINE', '', 'OUR SCROLL TEXT BOWS', 'TO * TANIS * OF TCB'],
-  ['HELLISH GREETINGS TO', 'TCB * TEX * ULM', 'DELTA FORCE', 'ST CONNEXION', 'LEVEL 16', 'AND ALL THE UNDEAD'],
+  ['* SPIRITS OF DOOM *', 'CODE, MUSIC & PIXELS', 'BY MAN AND MACHINE', '', '* TANIS * OF TCB', 'IS A SMELLY GIT'],
+  ['HELLISH GREETINGS TO', 'ALL OF THE SMELLY', 'OLD ST FREAKS', 'OF THE OLD DAYS', 'AND ALL THE UNDEAD'],
   ['2048 STARS', '50 TIMES A SECOND', 'ON 8 MHZ', '', 'NOW HOLD ON', 'TO YOUR SOUL!'],
 ];
 
