@@ -30,11 +30,10 @@ with EmuTOS 1.4 UK under the project's machine profile.
 | It is unpacked, and the drive has stopped | about 775 |
 | The first effect | 826 to 834, 16.5 seconds; it differs from boot to boot |
 
-With an original TOS 1.00 or 1.04 UK, also in Hatari, the loading screen is there earlier, at 285
-to 295. Everything was loaded only at about 790 there, and the first effect came at 927 to 942: each
-side of the disk took two turns instead of one. That was before the first sector of each side was
-left empty, which is against just that ("One turn for each side", below). It has not been
-measured with these ROMs since.
+With an original TOS 1.00 or 1.04 UK, also in Hatari, all of this is earlier (eight boots with each):
+the loading screen is there at 248 to 262, everything is loaded at 526 to 542, and the first effect
+comes at 673 to 687. Before the first sector of each side was left empty ("One turn for each side",
+below), each side took these ROMs two turns, and the first effect came at 927 to 942.
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.
@@ -91,6 +90,9 @@ original's way to read, made after the listing:
 |---|---|---|
 | Nine sectors of each side | 263 frames | 513 frames |
 | Eight sectors, without the first | 291 frames | 291 frames |
+
+With TOS 1.00 and 1.04 themselves it is the same: from the loading screen on, they take as long as
+EmuTOS, within the 2 frames that this was measured to.
 
 The ROM may begin with a side 32,000 cycles late, 4 ms, and still be in time. With 48,000 it is not.
 On a real drive this also depends on how the disk was formatted. To miss the sector costs time and
