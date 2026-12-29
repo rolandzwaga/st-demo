@@ -1,0 +1,103 @@
+# Packing
+
+Everything behind the loading screen is packed on the disk. That is 305,152 bytes, and
+114,705 when packed. The demo starts 416 frames earlier than it did unpacked, more than 8
+seconds. All times are from Hatari.
+
+| | Unpacked | Packed |
+|---|---|---|
+| Sectors to load | 660 | 289 |
+| Last sector in memory, in frames since power-on | about 1,070 | about 660 |
+| The title begins | 1,216 | 800 |
+
+## What is worth how much
+
+When the last sector is there, the demo has to wait about 90 frames for the drive to stop
+(`boot-process.md`). The checksum and the tune take 30 of them. Unpacking takes 58, and is
+done about 4 frames before the drive is. So it costs no time at all.
+
+That decides what a good format is. A packer that makes the data 1 KB smaller saves 2
+frames of loading. One that needs longer than the wait gives them back: 10 cycles more for
+each byte are 19 frames.
+
+## The packers of the time
+
+On the ST of around 1990 nearly everything was packed with one method, LZ77: data is either
+new, or a copy of something that came before, so many bytes back and so long. The packers
+differ in how they write that down.
+
+- **Bytekiller**, on the ST also as **JEK**, takes everything apart into bits, the new bytes
+  as well.
+- **Pack-Ice** by Axe leaves the new bytes whole and puts only the information about them in
+  bits, with few for what is frequent. Axe wrote that this is 40% faster. **Automation** and
+  **Atomik** are of the same kind.
+- Huffman codes make data smaller still. Axe wrote that they were seldom used, as unpacking
+  is slow. Here they would save about 5 KB, by an estimate, and take longer than that is worth.
+
+The Reservoir Gods have measured them all on 7 MB of their games' data, on a 68000 at 8 MHz:
+
+| | Size, of 7,169,955 | Cycles per byte |
+|---|---|---|
+| Atomik | 2,378,096 | 128 |
+| Pack-Ice | 2,576,109 | 124 |
+| Automation | 2,644,220 | 124 |
+| Bytekiller | 2,847,556 | 198 |
+| JEK | 2,875,556 | 199 |
+| LZ4, from 2011 | 3,307,743 | 43 |
+
+At 124 cycles per byte our data would take 236 frames, almost 5 seconds. Ours takes 24.8. The
+data is not the same, so the two figures only show the order of magnitude.
+
+## Ours
+
+`tools/pack/pack.ts` packs, and describes the format bit by bit. `src/engine/unpack.s`
+unpacks. Three things make the difference:
+
+**Words instead of bytes.** Pictures, tables and code consist of words, and the 68000 moves
+a word as fast as a byte. Counting everything in words made the
+data 5% larger in a trial, and unpacking has half as much to do.
+
+**Nothing is shifted.** New words and far distances are words in one stream, near distances
+are bytes in another. Only what is left, between one and a few bits for each piece, has to
+be taken apart. A new word takes about 40 cycles with its bit, the shortest copy about 100.
+
+**Differences.** The path of a star is a table of numbers that change a little from one to
+the next. Nothing repeats in it, so nothing can be packed. The differences between them are
+nearly always the same few. The build stores five tables like that, and `unpack_sums`
+adds them up again in 6 frames:
+
+| | Bytes | Packed | As differences |
+|---|---|---|---|
+| The tune, each frame from the one before it | 65,544 | 13,821 | 6,060 |
+| The ways of the stars | 16,384 | 13,346 | 3,176 |
+| The two tunnels | 16,000 | 12,829 | 5,122 |
+
+Without them all of it would be 139,918 bytes instead of 114,661.
+
+The packer does not take the longest copy at each place. It looks for the pieces that need
+the fewest bits for the whole. That takes a PC a second.
+
+## How the disk is unpacked
+
+The loading screen is not packed: the boot sector shows it while the rest loads, and knows
+nothing of packing. Behind it is `src/demo/packed.s`, which
+
+1. checks that there is room, and shows the cyan screen if not,
+2. moves itself and the packed data behind the place where the demo ends,
+3. unpacks to where the demo belongs, adds up the differences and jumps to `main`.
+
+The effects have that memory later, so packing does not take any from them. The ROM's
+interrupts go on all the time, as they look after the drive.
+
+The build unpacks what it has packed and compares. `tests/integration/pack.test.ts` runs
+the unpacker in Hatari with copies of every kind, and compares the demo's memory with what was
+assembled.
+
+## Sources
+
+- Axe of Superior, "Packing Algorithms", ST NEWS volume 6 issue 2:
+  <https://st-news.com/issues/st-news-volume-6-issue-2/education/packing-algorithms>
+- "Pack Ice", ST NEWS volume 5 issue 2:
+  <https://st-news.com/issues/st-news-volume-5-issue-2/education/pack-ice>
+- Reservoir Gods, benchmarks of rg-pack 0.6.6:
+  <https://rg.atari.org/tools/rg-pack/benchmarks.html>

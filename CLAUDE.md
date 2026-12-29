@@ -20,6 +20,7 @@ Read before working:
 - `docs/engine.md`: the contract between the engine and an effect, and the memory
   map. Read it before writing an effect.
 - `docs/effects.md`: what the demo shows, how each effect works, and what it costs.
+- `docs/packing.md`: how the demo is packed on the disk, and what the format is.
 - `docs/graphics.md`: converting images, fonts, textures and tables.
 - `docs/sound.md`: how music is played, its format and its limits.
 - `docs/web-page.md`: the browser version, the releases, and how they are published.

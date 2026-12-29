@@ -14,9 +14,10 @@ with EmuTOS 1.4 UK under the project's machine profile.
    the ROM's `Floprd` call, one side of one track at a time and with up to three
    attempts each, and checks the payload's sum. As soon as the loading screen is in
    memory, it shows that.
-3. It jumps to the payload's first instruction (`src/demo/main.s`). From here
+3. It jumps to the payload's first instruction (`src/demo/packed.s`). From here
    on nothing returns to the ROM.
-4. The demo takes a stack and the CPU's error exceptions for itself, waits for
+4. That unpacks the demo and starts it (`packing.md`).
+5. The demo (`src/demo/main.s`) takes a stack and the CPU's error exceptions for itself, waits for
    the drive to stop, takes the interrupts and starts its sequence of effects
    (`engine.md`).
 
@@ -24,14 +25,16 @@ with EmuTOS 1.4 UK under the project's machine profile.
 |---|---|
 | The ROM's own screen, white | until about 340, 7 seconds |
 | Black, then the loading screen | about 60 frames later |
-| The loading screen fades out | about 1,160, 23 seconds |
-| The first effect | 1,216, or 8 frames earlier; it differs from boot to boot |
+| Everything is loaded | about 660, 13 seconds |
+| It is unpacked, and the drive has stopped | about 755 |
+| The first effect | 800, or 8 frames earlier; it differs from boot to boot |
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.
 
-There is no second-stage loader. Loading, the loading screen, error handling and
-payload validation fit into the boot sector, with 210 bytes to spare.
+There is no second-stage loader: what unpacks the demo does not load anything. Loading, the
+loading screen, error handling and payload validation fit into the boot sector, with 210
+bytes to spare.
 
 The ROM does not load anything beyond the boot sector, and it does not look at
 the conventional "Loader" fields in it. Those fields only have the meaning that
@@ -46,7 +49,7 @@ Everything that can go wrong fills the whole screen with one colour:
 |---|---|---|
 | Yellow | `$770` | The disk could not be read. |
 | Magenta | `$707` | The payload arrived damaged: its sum is wrong. |
-| Cyan | `$077` | Not enough memory: the load range is not free, or an effect needs more than there is. |
+| Cyan | `$077` | Not enough memory: the load range is not free, there is no room to unpack, or an effect needs more than there is. |
 | Orange | `$730` | An effect wrote beyond its memory (`engine.md`). |
 | Red | `$700` | A CPU exception. See "Crashes". |
 
@@ -112,12 +115,12 @@ to the wrong place.
 | `$0` | Branch to the code, and the crash record |
 | `$E0` | The picture's 16 colours |
 | `$100` | The picture, 32,000 bytes |
-| `$7E00` | The code, and then all other data |
+| `$7E00` | On the disk the unpacker and the packed rest; once it is unpacked the code, and then all other data |
 
 It is displayed where it was loaded; the boot sector only sets the video address and
 the palette. The title effect shows the same picture with longer rays and more around it. A payload that has the label
-`loading_picture` gets a loading screen. The build fails if the picture is not at this
-place. Experiments have none, and load behind a black screen.
+`loading_picture` gets a loading screen, and the rest is packed. The build fails if the picture is not at this
+place. Experiments have none, are not packed, and load behind a black screen.
 
 ## State of the machine
 
@@ -178,9 +181,10 @@ instead and the record stays empty.
 |---|---|
 | `demo.st` | The floppy image. The same sources always give the same bytes. |
 | `demo.json` | Manifest: checksums, sizes, sector range, load and entry address, tool versions, source revision |
-| `bootsector.lst`, `payload.lst` | Listings with addresses, bytes and nominal cycle counts |
+| `bootsector.lst`, `payload.lst`, `packed.lst` | Listings with addresses, bytes and nominal cycle counts |
 | `*.scr`, `*.pal`, `*.tab` and others | The pictures, palettes and tables made from code, listed in `generatedFiles` in `tools/build/build.ts` |
-| `bootsector.bin`, `payload.bin` | As assembled, before the disk tool completes them |
+| `bootsector.bin`, `payload.bin` | As assembled. `payload.bin` is not packed: this is what is in memory in the end |
+| `packed.bin` and other `packed.*` | What is on the disk instead, and its parts |
 
 The build fails, and leaves no image, if a tool is missing, a source does not
 assemble, a part does not fit, or the finished image does not pass
