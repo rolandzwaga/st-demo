@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>st-demo: an Atari ST demo in the browser</title>
+<title>Spirits of Doom: an Atari ST demo in the browser</title>
 <style>
   :root { color-scheme: dark; }
   body {
@@ -22,14 +22,13 @@
 </style>
 </head>
 <body>
-<h1>st-demo</h1>
+<h1>Spirits of Doom</h1>
 <canvas id="canvas" width="832" height="552" aria-label="The screen of the emulated Atari ST"></canvas>
 <p id="status" role="status">Loading the emulator…</p>
 <p>
   A demo for the Atari 1040 STFM, written in 68000 assembly. This page starts an
-  emulated ST with the floppy image built from the latest sources. Work in
-  progress: for now it shows a test picture with all four borders open, and then
-  a moving box, over and over. The demo has music too, but this page is silent.
+  emulated ST with the floppy image built from the latest sources. The demo has
+  music too, but this page is silent. Its colours pulse a little over twice a second.
 </p>
 <p>
   <a href="https://github.com/rolandzwaga/st-demo">Sources and documentation</a> ·
@@ -97,7 +96,7 @@
         // Show the borders too, instead of zooming in on the picture.
         Module.ccall('neost_set_auto_zoom', null, ['number'], [0]);
         Module.callMain(['/st/etos192uk.img', '/st/demo.st']);
-        say('Running: a 1040 ST with 1 MB. It boots from the floppy in about fourteen seconds.');
+        say('Running: a 1040 ST with 1 MB. The white screen is the ROM starting; the demo has loaded after about twenty seconds.');
       }).catch(fail);
     },
   };

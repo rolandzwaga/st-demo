@@ -59,6 +59,7 @@ Give the label, the file it is in and any files it needs. `times` is per call,
 - What the routine calls is counted too, also in the ROM.
 - Interrupts are off, so a routine that waits for one never returns. That, and a
   crash, is reported as an error.
+- They start at frame 1,120, when even a large source has been loaded.
 - The calls have 1000 frames in all. Ask for fewer calls if that is too short.
 - The program, listing and Hatari log stay in `build/measure`.
 
@@ -100,5 +101,7 @@ time.
 - Never rely on where in the frame the program starts. Synchronise.
 - Runs started within the same second are identical. To test a cold boot more
   than once, start the runs in different seconds.
+- The demo starts in one of two frames, 8 apart (24 boots). To compare a moving
+  picture, go by the effect's own count of frames, not by those since power-on.
 - A test should not expect the exact number of times a loop ran. Cycles per
   call are not affected.

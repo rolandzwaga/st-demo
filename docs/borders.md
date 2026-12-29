@@ -4,9 +4,17 @@ How the demo fills the screen, what the code relies on, and what was measured.
 All figures are from Hatari 2.6.1 with this project's machine profile. They are
 not proof of what a physical ST does.
 
-The code is `src/engine/borders.s`. The demo's first effect uses it with all four
-borders open, a diagnostic picture (`tools/graphics/overscan.ts`) and a raster bar.
+The code is `src/engine/borders.s`. `effect_picture` uses it with all four borders open, a
+diagnostic picture (`tools/graphics/overscan.ts`) and a raster bar.
 `src/experiments/open_borders.s` opens any combination, for the tests.
+
+The demo itself uses it in two ways (`effects.md`):
+
+- **The plasma** has a handler of its own, made from the macros in `borders.s`, with the
+  same switches at the same cycles and 16 colours per line in between.
+- **The title** opens only the lower border, and not in an interrupt handler. At the end
+  of its frame it waits for the last line, synchronises on the video address in the same
+  way, and switches to 60 Hz for some 80 cycles.
 
 ## The result
 

@@ -19,7 +19,7 @@ depends only on phase 2, and no other phase waits for it. This follows the spec'
 the first meaningful result is a stable, bootable, borderless test pattern and
 not a collection of effects (spec section 21).
 
-Last updated: 2026-12-28.
+Last updated: 2026-12-29.
 
 ## Overview
 
@@ -33,8 +33,8 @@ Last updated: 2026-12-28.
 | 5 | Engine foundation | M4 | R5 | Done |
 | 6 | Graphics and sound pipeline | M5 | R6 | Done |
 | 7 | A dubstep track on the YM2149 (experiment) | - | - | Done |
-| 8 | Demo production | M6 | R7 | Next |
-| 9 | Demo in the browser | - | - | Published; still to be seen working by a person |
+| 8 | Demo production | M6 | R7 | Done |
+| 9 | Demo in the browser | - | - | Published |
 | 10 | A faster music player | - | - | Done |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
@@ -310,20 +310,29 @@ Goal: the demo itself.
 
 Work:
 
-- [ ] Choose effects from the candidate lists (spec section 17). An effect is
-      promised only after a standalone prototype has shown acceptable quality
-      and measured speed.
-- [ ] Graphics, fonts, music, transitions, final sequencing.
-- [ ] Soak tests longer than ten minutes, covering transitions and music.
-- [ ] Release package (spec section 20): sources, build scripts, asset tools,
-      pinned toolchain information, Hatari configuration, the floppy image,
-      checksums, hardware assumptions, test results, known limitations.
+- [x] Choose effects from the candidate lists (spec section 17): a sine scroller in the
+      lower border, two tunnels, a starfield, and a plasma with all borders open and a
+      new palette in every line. Each was measured before it went in.
+- [x] Graphics, fonts, music, transitions, final sequencing. The sequence follows the
+      tune of phase 7. Transitions are cuts to black.
+- [x] A loading screen, shown by the boot sector while the rest loads.
+- [x] A logo and a font for Spirits of Doom, in a style learnt from Tanis of The
+      Carebears, drawn by code.
+- [x] Soak test longer than ten minutes, covering transitions and music: eight
+      rounds of the demo, without a lost frame.
+- [x] Release package (spec section 20). The sources, build scripts, asset tools, pins
+      and Hatari configuration are the repository at the release's commit. The floppy
+      image and its checksums are attached to the release. Hardware assumptions and
+      known limitations are in `docs/borders.md` and `docs/effects.md`. The test results
+      are the CI run of that commit.
 
-Exit criteria: the complete demo boots from the floppy in Hatari and runs from
-beginning to end without intervention (spec M6), and the release states:
+Exit criteria, met on 2026-12-29: the complete demo boots from the floppy in Hatari and
+runs from beginning to end without intervention (spec M6), and the release states:
 
 > Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
 > Physical Atari STFM hardware testing was not performed.
+
+Details: `docs/effects.md`.
 
 ## Phase 9: demo in the browser
 

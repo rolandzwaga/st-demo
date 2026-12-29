@@ -6,12 +6,18 @@ bootable floppy disk, the way it would have been in the late 1980s.
 **[Run it in the browser](https://rolandzwaga.github.io/st-demo/)** or
 **[download the floppy image](https://github.com/rolandzwaga/st-demo/releases)**
 
-![The diagnostic picture, with all four borders open](tests/golden/overscan.png)
+![The title: the logo of Spirits of Doom, and a text waving past in the lower border](tests/golden/title.png)
 
-It is at an early stage. The floppy boots straight into our own code, which runs
-two test effects in turn: a diagnostic picture with all four screen borders open,
-and a moving box, to a dubstep track for the ST's sound chip. The real effects and
-graphics are still to come.
+By Spirits of Doom, back from the grave after almost forty years. A loading screen, a logo
+in the manner of the great pixel artists with a text in the opened border, two flights
+through a textured tunnel, 1,536 stars, and a plasma over the whole monitor with 15 new
+colours in every line. All of it to a dubstep track for the ST's sound chip.
+[docs/effects.md](docs/effects.md) tells how it works.
+
+> Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
+> Physical Atari STFM hardware testing was not performed.
+
+The colours pulse on the beat, a little over twice a second.
 
 ## The idea
 
@@ -40,7 +46,7 @@ graphics are still to come.
 | 5 | Engine foundation | Done |
 | 6 | Graphics and sound pipeline | Done |
 | 7 | A dubstep track on the YM2149 (experiment) | Done |
-| 8 | Demo production | Next |
+| 8 | Demo production | Done |
 | 9 | Demo in the browser | Published |
 | 10 | A faster music player | Done |
 
@@ -83,6 +89,7 @@ npm run hatari -- --floppy build/demo.st
 | [docs/hatari-testing.md](docs/hatari-testing.md) | Running, testing and measuring in Hatari |
 | [docs/timing.md](docs/timing.md) | Interrupts, measuring routines, and the first cycle budget |
 | [docs/borders.md](docs/borders.md) | How the borders are opened, and what that relies on |
+| [docs/effects.md](docs/effects.md) | What the demo shows, and how each effect works |
 | [docs/engine.md](docs/engine.md) | How effects are run, what they may do, and the memory map |
 | [docs/graphics.md](docs/graphics.md) | Converting images, fonts, textures and tables |
 | [docs/sound.md](docs/sound.md) | How music is played, and what it costs |

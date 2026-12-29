@@ -1,6 +1,6 @@
 /**
- * The demo's screen, booted from the floppy image and compared with its golden
- * frame. The ten-minute run is in effects.test.ts.
+ * The engine's test picture, booted from a floppy image and compared with its golden
+ * frame: the reference for opening the borders.
  *
  * Needs the installed toolchain: npm run toolchain:install
  */
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build, repoRoot } from '../../tools/build/build.ts';
+import { build, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
@@ -27,7 +27,7 @@ let image = '';
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'st-demo-screen-'));
-  image = (await build({ outDir: join(dir, 'build') })).image;
+  image = (await build({ outDir: join(dir, 'build'), payload: engineTestSource })).image;
 });
 
 after(async () => {

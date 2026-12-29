@@ -61,6 +61,17 @@ test('the memory in use is the payload, the tune and what the most demanding eff
   });
 });
 
+test('a loading screen in front of the code counts as data', () => {
+  const [code, data] = [memoryUse(listing, payload, loadAddress)].flatMap((use) => [use?.codeBytes, use?.dataBytes]);
+  const withScreen: readonly ListingLine[] = [
+    { address: loadAddress + 0x10, source: 'loading_start: ds.b 32' },
+    { address: loadAddress + 0x30, source: 'loading_end: nop' },
+    ...listing,
+  ];
+  const use = memoryUse(withScreen, payload, loadAddress);
+  assert.deepEqual([use?.codeBytes, use?.dataBytes], [(code ?? 0) - 32, (data ?? 0) + 32]);
+});
+
 test('a payload without a sequence has no memory report', () => {
   assert.equal(memoryUse(listing.slice(0, 2), payload, loadAddress), undefined);
 });

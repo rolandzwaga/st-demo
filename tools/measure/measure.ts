@@ -18,9 +18,12 @@ const engine = (name: string): string => join(repoRoot, 'src', 'engine', name);
 /** The harness needs these itself, for its crash screen. */
 const supportSources = [engine('exceptions.s'), engine('palette.s')];
 
-/** The boot takes about 420 frames at most; the calls start well after the profiler. */
-const profileFrame = 500;
-const startFrame = 520;
+/**
+ * The boot takes about 340 frames, and loading as much as the demo another 600. The calls
+ * start well after the profiler.
+ */
+const profileFrame = 1100;
+const startFrame = 1120;
 /** Time for the calls: 1000 frames, 20 seconds on the machine. */
 const endFrame = startFrame + 1000;
 

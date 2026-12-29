@@ -17,7 +17,7 @@ const spec: HarnessSpec = {
   setup: ['moveq #0,d0'],
   calls: 10,
   handler: false,
-  startFrame: 520,
+  startFrame: 1120,
 };
 
 const listed = (address: string, cycles: string, source: string): string =>

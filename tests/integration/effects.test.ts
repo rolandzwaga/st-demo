@@ -1,5 +1,5 @@
 /**
- * The engine that runs effects one after the other: the demo's own sequence for
+ * The engine that runs effects one after the other: a picture and a box in turns for
  * ten minutes, and effects that break the contract (docs/engine.md).
  *
  * Needs the installed toolchain: npm run toolchain:install
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from '../../tools/build/build.ts';
+import { build, engineTestSource } from '../../tools/build/build.ts';
 import { labelAddresses } from '../../tools/build/memory.ts';
 import { compareFrames } from '../../tools/frames/frame.ts';
 import type { Frame } from '../../tools/frames/frame.ts';
@@ -120,7 +120,7 @@ const machineState = [
 ];
 
 test('for ten minutes the effects follow each other without a trace and without a lost frame', async () => {
-  const { image, long, byte } = await buildWithLabels('demo');
+  const { image, long, byte } = await buildWithLabels('engine', engineTestSource);
   const round = dubstep.frames.length;
   const rounds = 7;
   const inPicture = 800;
@@ -134,7 +134,7 @@ test('for ten minutes the effects follow each other without a trace and without 
     ...machineState,
   ];
   const { log, screenshots } = await run(
-    'demo-run',
+    'engine-run',
     image,
     at.flatMap((start) =>
       [inPicture, inBox].map((frame) => ({

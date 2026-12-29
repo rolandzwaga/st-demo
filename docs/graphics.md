@@ -70,5 +70,13 @@ precision, memory.
 
 ## In the build
 
-`generatedFiles` in `tools/build/build.ts` lists the data made from code. No image
-files are in the demo yet; the first ones come with the effects that need them.
+`generatedFiles` in `tools/build/build.ts` lists the data made from code. The demo has no
+image files: its logo, letters, textures and tables are all drawn by code (`effects.md`).
+
+| Module | What it makes |
+|---|---|
+| `ribbon.ts` | Letters as ribbons of polished metal |
+| `uncial.ts` | The alphabet, words, the small font, and the palette of logo and letters |
+| `blades.ts` | Tapered strokes with relief, for engravings and the plasma's pentagram |
+| `logo.ts` | The logo, which is also the loading screen |
+| `scroller.ts`, `stars.ts`, `tunnel.ts`, `plasma.ts` | The data of the effect of that name; `scroller.ts` is the title's |

@@ -150,6 +150,7 @@ borders_vbl:
         lea     palette.w,a3
         moveq   #2,d0
         moveq   #0,d1
+; d2 and d3 are not read any more. They stay for the time they take: TOP_DELAY counts it.
         moveq   #SYNC_50HZ,d2
         moveq   #0,d3
 

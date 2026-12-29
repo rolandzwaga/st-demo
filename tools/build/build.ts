@@ -35,6 +35,8 @@ export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '
 
 export const bootSource = join(repoRoot, 'src', 'boot', 'bootsector.s');
 export const payloadSource = join(repoRoot, 'src', 'demo', 'main.s');
+/** The picture and the box, with the demo's engine and music: src/experiments/engine_test.s. */
+export const engineTestSource = join(repoRoot, 'src', 'experiments', 'engine_test.s');
 const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot, 'src', name));
 
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */

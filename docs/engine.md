@@ -9,10 +9,11 @@ over. It never returns to the ROM.
 
 ```text
 sequence:
-        dc.l    effect_picture,1024,0
-        dc.l    effect_box,1366,1
-        dc.l    effect_picture,682,0
-        dc.l    effect_box,1024,1
+        dc.l    effect_title,1024,0
+        dc.l    effect_tunnel,683,tunnel_view
+        dc.l    effect_tunnel,683,tunnel_star
+        dc.l    effect_stars,682,0
+        dc.l    effect_plasma,1024,0
         dc.l    0
 ```
 
@@ -20,10 +21,12 @@ An entry's frames count from the end of the one before it, so they include the
 change. However long a change takes, the sequence stays level with the music
 (`sound.md`).
 
-The two effects there now are not meant to be pretty. `effect_picture` shows the
-diagnostic picture with all borders open and does nothing per frame. `effect_box`
-moves a box over an ordinary screen and uses everything the other does not: its
-own memory, two screen buffers, work in every frame, and the beat of the music.
+`effects.md` describes them. The engine itself is tested with another program,
+`src/experiments/engine_test.s`, and two effects that are not meant to be pretty.
+`effect_picture` shows the diagnostic picture with all borders open and does nothing per
+frame. `effect_box` moves a box over an ordinary screen and uses everything the other
+does not: its own memory, two screen buffers, work in every frame, and the beat of the
+music.
 
 ## What an effect is
 
@@ -34,7 +37,7 @@ Five longs:
 | `init` | Prepares everything. Returns the screen in `a0` and the palette in `a1`. |
 | `frame` | Called once per frame, right after the vertical blank interrupt. |
 | `shutdown` | Undoes whatever the engine does not know about. |
-| Interrupt handler | Serves the vertical blank while the effect is shown: `vbl_handler`, or `borders_vbl` for open borders. |
+| Interrupt handler | Serves the vertical blank while the effect is shown: `vbl_handler`, `borders_vbl` for open borders, or one of its own, such as `plasma_vbl`. |
 | Memory | Bytes it needs, a multiple of 4. |
 
 The engine runs it like this:
@@ -47,8 +50,9 @@ The engine runs it like this:
 5. The display goes black again, `shutdown` is called, and the engine checks that
    the effect stayed within its memory.
 
-A black screen is the only transition there is. From picture to box it takes 6 frames, most of
-them for clearing 64 KB.
+A black screen is the only transition there is. It lasts as long as clearing the memory
+and `init` take: about 14 frames for the title, 32 for the stars, and 24 and the clearing
+of half a megabyte for the tunnel.
 
 ## The contract
 
@@ -97,11 +101,12 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 |---|---|---|
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
 | `$800`-`$FFFF` | 62 KiB | The ROM's memory, and free memory below the load address |
-| `$10000`-`data_start` | 3 KiB | Code |
-| `data_start`-`stack_end` | 127 KiB | Data: at present the picture and the tune |
+| `$10000`-`loading_end` | 32 KiB | The loading screen (`boot-process.md`) |
+| `main`-`data_start` | 6 KiB | Code |
+| `data_start`-`stack_end` | 243 KiB | Data: pictures, tables, the tune |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune_room`-`effect_memory` | 128 KiB | The tune as it is played (`sound.md`) |
-| `effect_memory` to the end of RAM | 701 KiB | The running effect's |
+| `effect_memory` to the end of RAM | 551 KiB | The running effect's. The tunnel needs the most and leaves 57 KiB. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

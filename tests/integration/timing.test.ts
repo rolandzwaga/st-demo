@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build, repoRoot } from '../../tools/build/build.ts';
+import { build, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import type { FrameAction } from '../../tools/hatari/plan.ts';
@@ -35,13 +35,13 @@ after(async () => {
 
 const run = async (
   name: string,
-  payload: string | undefined,
+  payload: string,
   actions: readonly FrameAction[],
   frames = Math.max(...actions.map(({ frame }) => frame)) + 10,
 ): Promise<RunResult> => {
   const { image } = await build({
     outDir: join(dir, name),
-    ...(payload === undefined ? {} : { payload }),
+    payload,
   });
   const result = await runHatari(
     {
@@ -143,7 +143,7 @@ test('the demo starts again after a reset while it has the interrupts', async ()
       // after which it stops.
       const result = await run(
         `reset-${kind}`,
-        undefined,
+        engineTestSource,
         [
           { frame: 800, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
           { frame: 810, screenshot: 'again.png', debuggerCommands: state },

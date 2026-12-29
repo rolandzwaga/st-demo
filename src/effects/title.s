@@ -11,7 +11,7 @@
 ; Interrupt: vbl_handler
 ; PSG:      not used; follows music_beat
 ; Per frame: see title_frame
-; Can be ended at any frame. The text is over after 40 seconds or so, and stays away.
+; Can be ended at any frame. The text is over after 1,042 frames, and stays away.
 TITLE_SCREEN    equ     248*SCREEN_LINE ; a multiple of 256
 TITLE_TEXT      equ     2*TITLE_SCREEN
 TITLE_COLUMN    equ     32*4            ; bytes
@@ -20,7 +20,7 @@ TITLE_LAST      equ     TITLE_COLUMNS-42 ; first column on the screen, at most
 TITLE_MEMORY    equ     TITLE_TEXT+TITLE_COLUMNS*TITLE_COLUMN
 TITLE_GLOW      equ     8
 ; Nops until 60 Hz and until 50 Hz again. Found by measuring in Hatari.
-TITLE_DELAY     equ     63              ; 51 to 76 work
+TITLE_DELAY     equ     63              ; 50 to 76 work
 TITLE_60HZ      equ     21              ; 14 to 29 work after that
 
 effect_title:
@@ -36,6 +36,7 @@ effect_title:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d5, a2-a3
 ; Stack:    none beyond the return address
+; Takes:    14 frames, measured in Hatari
 title_init:
         lea     loading_picture,a0
         movea.l a5,a1
@@ -80,8 +81,8 @@ title_nothing:
 ;           when it returns
 ; Interrupts: must be off or late enough: the vertical blank has just been
 ; PAL:      relies on line 262 being the last one displayed at 50 Hz
-; Takes:    until line 263, as it waits for that. The work before is done in
-;           <measured> cycles.
+; Takes:    until line 263, as it waits for that. The work before takes 53,400 cycles, 33%
+;           of a PAL frame, measured in Hatari.
 title_frame:
         moveq   #0,d1
         move.b  music_beat,d1

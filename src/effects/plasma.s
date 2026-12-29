@@ -4,8 +4,8 @@
 ; The picture stands still. A pixel of it is a step in a cycle of colours, and every
 ; line gets the 15 colours of its own place in that cycle: the sum of two waves that
 ; move against each other, and of the time. So nothing has to be drawn. What it takes
-; is to write all of the palette, with a black 0 for the border, in the horizontal blank, where two of the three border
-; switches are as well:
+; is to write all of the palette, with a black 0 for the border, in the horizontal
+; blank, where two of the three border switches are as well:
 ;
 ;       cycle   508  open the left border
 ;                16  256 cycles, free for other work but for the 36 of the loop

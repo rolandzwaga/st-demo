@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { build, repoRoot } from '../../tools/build/build.ts';
+import { build, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { compareFrames } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
@@ -140,7 +140,7 @@ variants.forEach(([which, borders], index) =>
 );
 
 test('twenty cold boots, each in another second, all show the golden frame', async () => {
-  const { image } = await build({ outDir: join(dir, 'demo') });
+  const { image } = await build({ outDir: join(dir, 'engine'), payload: engineTestSource });
   const boots = Array.from({ length: 20 }, (_, index) => index);
   await Promise.all(
     boots.map(async (index) => {

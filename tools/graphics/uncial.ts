@@ -123,16 +123,16 @@ export const gilding = (scale: number) => ({
   bands: 47 * scale ** 0.95,
 });
 
-/** The characters of the fonts, in the order of the sheet. */
+/** The characters of a font, in the order of the sheet. */
 export const fontOrder = ` ${Object.keys(uncials).join('')}`;
 
 export type FontSize = {
-  readonly cell: 16 | 32;
+  /** The size of the square each character gets. */
+  readonly cell: number;
   readonly scale: number;
   /** Half the thickness of the front edge. */
   readonly edge: number;
 };
-export const largeFont: FontSize = { cell: 32, scale: 0.42, edge: 1.35 };
 export const smallFont: FontSize = { cell: 16, scale: 0.19, edge: 0.95 };
 
 /** All characters of a size in a row, each in the middle of its cell. */
