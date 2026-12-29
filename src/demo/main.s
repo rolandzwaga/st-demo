@@ -59,7 +59,7 @@ main:
 
 ; What the demo consists of: effect, frames, parameter. It follows the tune, at 85 1/3
 ; frames per bar: the first drop is bars 12 to 28, the second one bars 36 to 48. An effect
-; starts 20 to 47 frames before its bar, the time it needs to prepare itself, and is there
+; starts 35 to 47 frames before its bar, the time it needs to prepare itself, and is there
 ; when the bar begins.
 sequence:
         dc.l    effect_title,977,0

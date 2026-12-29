@@ -33,6 +33,7 @@ import {
   tunnelTurn,
   tunnelView,
 } from '../graphics/tunnel.ts';
+import { lightDegrees, lightShades } from '../graphics/lights.ts';
 import { loadingTable } from '../graphics/loading.ts';
 import { logoPalette } from '../graphics/uncial.ts';
 import { digestOf } from '../lib/digest.ts';
@@ -80,6 +81,8 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'title.brd': titleBorder,
   'title.chg': titleChanges,
   'title.col': () => stripColumns(encodeStrip(scrollText)).columns,
+  'title.deg': lightDegrees,
+  'title.lit': lightShades,
   'title.tab': scrollWave,
   'title.txt': () => stripColumns(encodeStrip(scrollText)).order,
   'tunnel.lgt': tunnelLights,

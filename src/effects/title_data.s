@@ -7,6 +7,10 @@ title_changes:                          ; distance, value: words unlike the load
 title_changes_end:
 title_wave:                             ; 256 words, 0 to 12 lines
         incbin  "title.tab"
+title_shades:                           ; both lights: 8 colours for each of 32 degrees
+        incbin  "title.lit"
+title_degrees:                          ; and the degree of each of 256 lines
+        incbin  "title.deg"
 title_order:                            ; the text: for every 8 pixels the number of a column
         incbin  "title.txt"
 title_order_end:

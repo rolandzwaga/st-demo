@@ -40,6 +40,7 @@ import {
   tunnelTexture,
   tunnelView,
 } from '../../tools/graphics/tunnel.ts';
+import { lightCycle, lightDegrees, lightShades, litPalette } from '../../tools/graphics/lights.ts';
 import { bloodHeights, levelOfLine, loadingTable, withBlood } from '../../tools/graphics/loading.ts';
 import { fontOrder, fontSheet, logoPalette, smallFont, uncials } from '../../tools/graphics/uncial.ts';
 
@@ -276,6 +277,24 @@ test('the blood on the loading screen starts below the picture and ends above it
   const picture = loadingPicture();
   assert.deepEqual(withBlood(picture, Array<number>(40).fill(200)), picture);
   assert.ok(withBlood(picture, Array<number>(40).fill(0)).pixels.every((colour, index) => colour === ((picture.pixels[index] ?? NaN) & 7)));
+});
+
+test('the lights of the title are black at the border, never golden, and the same after a cycle', () => {
+  const palettes = Array.from({ length: lightCycle }, (_, line) => litPalette(line, 0));
+  assert.ok(palettes.every((palette) => palette.length === 16 && palette[0] === 0 && palette.every(isStColour)));
+  // On the letters green never gets ahead of blue as in gold: at most by one step.
+  assert.ok(palettes.flatMap((palette) => palette.slice(8)).every((colour) => ((colour >> 4) & 7) - (colour & 7) <= 1));
+  assert.ok(new Set(palettes.map((palette) => palette.join())).size > 50);
+  assert.deepEqual(litPalette(300, 0), litPalette(300 - lightCycle, 0));
+  assert.deepEqual(litPalette(5, lightCycle), litPalette(5, 0));
+  // TITLE_DEGREES and TITLE_CYCLE in src/effects/title.s
+  assert.deepEqual([lightShades().length, lightDegrees().length], [1024, 512]);
+  assert.ok(lightDegrees().every((degree) => degree < 32));
+  // TITLE_EYES_AT and TITLE_EYES_LINES: colour 15 is nowhere else.
+  const eyes = titlePicture().pixels.flatMap((colour, index) => (colour === 15 ? [Math.floor(index / 416)] : []));
+  assert.deepEqual([Math.min(...eyes), Math.max(...eyes)], [124, 128]);
+  assert.ok(encodeStrip(scrollText).every((_, at, strip) =>
+    at % 4 !== 0 || ((strip[at] ?? 0) & (strip[at + 1] ?? 0) & (strip[at + 2] ?? 0) & (strip[at + 3] ?? 0)) === 0));
 });
 
 test('the shadow is there before the line it falls on, and gone before the plasma is', () => {

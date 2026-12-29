@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build, defaultLoadAddress, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { bootChecksum, bootOffsets, sectorBytes, wordSum } from '../../tools/disk/format.ts';
-import { logoPalette } from '../../tools/graphics/uncial.ts';
+import { lightCycle, litPalette } from '../../tools/graphics/lights.ts';
+import { allOpen, displayedLines } from '../../tools/graphics/overscan.ts';
 import { testPalette } from '../../tools/graphics/test-pattern.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
@@ -82,8 +83,14 @@ const assertScreenIs = (result: RunResult, colour: number): void =>
 const assertRuns = (result: RunResult, palette: readonly number[]): void =>
   assert.deepEqual(debuggerValues(result.log).slice(0, palette.length), palette, result.log);
 
-/** That of the title; the last colour goes with the beat. */
-const titlePalette = logoPalette.slice(0, 15);
+/** The title is there: the palette is that of its last line, in one of the frames until its lights repeat. */
+const assertTitleRuns = (result: RunResult): void => {
+  // The last colour is that of the eyes, which are not in that line.
+  const inLine = (palette: readonly number[]): string => palette.slice(0, 15).join();
+  const possible = Array.from({ length: lightCycle }, (_, frame) =>
+    inLine(litPalette(displayedLines(allOpen).end - 1, frame)));
+  assert.ok(possible.includes(inLine(debuggerValues(result.log))), result.log);
+};
 
 /** Checksums, not the pictures: Node runs out of memory when it describes how two of those differ. */
 const captureSumsOf = (result: RunResult, count: number): Promise<readonly string[]> =>
@@ -136,7 +143,7 @@ test('a cold boot reaches the demo without any input, the same way every time', 
     [1, 2, 3].map((run) => boot(`cold${run}`, image, { captures, commands: ['e ($10004).w'] })),
   );
   runs.forEach((run) => {
-    assertRuns(run, titlePalette);
+    assertTitleRuns(run);
     assert.equal(debuggerValues(run.log)[16], 0, 'no crash is recorded');
   });
   const [first, ...others] = await Promise.all(runs.map((run) => captureSumsOf(run, captures.length)));

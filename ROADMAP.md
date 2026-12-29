@@ -310,7 +310,7 @@ Goal: the demo itself.
 
 Work:
 
-- [x] Choose effects from the candidate lists (spec section 17): a title with a
+- [x] Choose effects from the candidate lists (spec section 17): a title with two moving lights and a
       sine scroller, two tunnels, a starfield with a cross in it, and a plasma with a new
       palette in every line and a text as its shadow. All have all borders open. Each was measured
       before it went in.
