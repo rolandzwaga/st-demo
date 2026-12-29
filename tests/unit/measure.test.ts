@@ -47,6 +47,20 @@ const profile = parseProfile(
   ].join('\n'),
 );
 
+test('the source is in the column that the heading of the listing says', () => {
+  const narrow = [
+    '  addr      cyc  pair  opcodes  source',
+    '  ────────────────────────────────────',
+    '  00010000    4     —  4E 71    nop',
+    '  00010002   16     —  4E 75    leave: rts',
+  ].join('\n');
+  assert.deepEqual(parseListing(narrow), [
+    { address: 0x10000, cycles: 4, source: 'nop' },
+    { address: 0x10002, cycles: 16, source: 'leave: rts' },
+  ]);
+  assert.throws(() => parseListing('nothing'), /no heading/);
+});
+
 test('the profile is set against the listing, without the harness', () => {
   assert.deepEqual(harnessAddresses(listing), { done: 0x10004, end: 0x10010 });
   const measurement = measurementFrom(profile, listing, { start: 0x10000, end: 0x10010 }, 10);

@@ -12,7 +12,6 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build, repoRoot } from '../../tools/build/build.ts';
-import { labelAddresses } from '../../tools/build/memory.ts';
 import { compareFrames, crop } from '../../tools/frames/frame.ts';
 import type { Frame, Region } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
@@ -32,11 +31,11 @@ import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/gr
 import { logoPalette } from '../../tools/graphics/uncial.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { wakeUpStates } from '../../tools/hatari/plan.ts';
-import type { FrameAction, WakeUpState } from '../../tools/hatari/plan.ts';
+import type { FrameAction, RunSpec } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
-import { parseListing } from '../../tools/measure/listing.ts';
 import { dubstep } from '../../tools/sound/dubstep.ts';
+import { labelsOf, reaching } from './moments.ts';
 
 /** The ordinary screen in a capture. */
 const ordinary: Region = { x: normal.left, y: normal.top, width: normal.width, height: normal.height };
@@ -45,8 +44,8 @@ const failureDir = join(repoRoot, 'build', 'golden-failures');
 const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
-/** When the title begins, in frames since power-on, give or take 5: boots differ. */
-const begin = 795;
+/** When the title begins, in frames since the demo took the interrupts. */
+const begin = 55;
 
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
@@ -68,12 +67,22 @@ const spanOf = (name: Part): readonly number[] =>
 let dir = '';
 let image = '';
 let labels: ReadonlyMap<string, number> = new Map();
+/** The moment at which the loading screen begins to be unpacked: it comes 9 frames later. */
+let unpacking = '';
+/** How many bytes are read from the disk while the blood rises. */
+let loadedMeanwhile = 0;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'st-demo-demo-'));
   const outDir = join(dir, 'build');
   image = (await build({ outDir })).image;
-  labels = labelAddresses(parseListing(await readFile(join(outDir, 'payload.lst'), 'utf8')));
+  labels = await labelsOf(outDir);
+  const packed = await labelsOf(outDir, 'packed.lst');
+  unpacking = reaching(packed, 'show');
+  // The routine is 4 bytes behind the start.
+  const firstPart = (packed.get('first_part_end') ?? NaN) - (packed.get('show') ?? NaN) + 4;
+  // The build puts a sum of 4 bytes behind what was assembled (tools/disk/payload.ts).
+  loadedMeanwhile = (await readFile(join(outDir, 'packed.bin'))).length + 4 - firstPart;
 });
 
 after(async () => {
@@ -93,14 +102,19 @@ const stateCommands = (): readonly string[] => [
   'e ($10004).w',
 ];
 
-const run = async (name: string, actions: readonly FrameAction[], wakeUpState?: WakeUpState) => {
+const run = async (
+  name: string,
+  actions: readonly FrameAction[],
+  options: Pick<RunSpec, 'after' | 'wakeUpState'> = {},
+) => {
   const result = await runHatari(
     {
       media: { kind: 'floppy', image },
       display: 'headless',
       frames: Math.max(...actions.map(({ frame }) => frame)) + 5,
       actions,
-      ...(wakeUpState === undefined ? {} : { wakeUpState }),
+      after: reaching(labels, 'interrupts_take'),
+      ...options,
     },
     { outDir: join(dir, name) },
   );
@@ -127,6 +141,11 @@ const loadingFrameOf = (heights: readonly number[]): Frame => ({
   rgb: Buffer.from(withBlood(loadingPicture(), heights).pixels.flatMap((index) => rgbOf(logoPalette[index] ?? 0))),
 });
 
+const contentOf = (label: string, size: 'w' | 'l'): string => `($${addressOf(label).toString(16)}).${size}`;
+
+/** The moment at which the loading screen has nothing left to do. It fades out a frame or two later. */
+const bloodAtTheTop = (): string => `${contentOf('loading_level', 'w')} = ${204 * levelOfLine}`;
+
 /** Where the blood is, in each of the columns. */
 const surfaceCommands = (): readonly string[] =>
   Array.from({ length: 40 }, (_, column) => `e ($${(addressOf('loading_surface') + column * 2).toString(16)}).w`);
@@ -135,15 +154,15 @@ const screenOf = (capture: Buffer): Frame => crop(decodePng(capture), ordinary);
 
 test('the loading screen sets low resolution, whatever the one before it was', async () => {
   // Nothing resets the resolution before a boot sector runs. So have the ROM set medium: by a routine
-  // in the last place of its queue, before the loading screen comes. It runs once.
+  // in the last place of its queue, before the loading screen is unpacked. It runs once.
   // move.b #1,$ffff8260.l; clr.l $4ea.w; rts
   const routine = ['w w $e0000 $13fc $0001 $ffff $8260 $42b8 $04ea $4e75', 'w l $4ea $e0000'];
   const resolution = 'e ($ff8260).b';
   const { captures, values } = await run('medium', [
-    { frame: 360, debuggerCommands: routine },
-    { frame: 370, debuggerCommands: ['e ($456).l', resolution] },
-    { frame: 500, screenshot: 'medium500.png', debuggerCommands: [resolution, ...surfaceCommands()] },
-  ]);
+    { frame: 0, debuggerCommands: routine },
+    { frame: 3, debuggerCommands: ['e ($456).l', resolution] },
+    { frame: 110, screenshot: 'medium.png', debuggerCommands: [resolution, ...surfaceCommands()] },
+  ], { after: unpacking });
   const [queue, before = NaN, after = NaN, ...surface] = values;
   assert.deepEqual([queue, before & 3], [0x4ce, 1], 'the ROM did not set medium resolution');
   assert.equal(after & 3, 0);
@@ -158,12 +177,18 @@ test('blood rises through the letters of the logo as the disk is read, and is at
     ),
     ...surfaceCommands(),
   ];
-  const { captures, values } = await run(
-    'loading',
-    [420, 500, 580, 640, 700, 730].map((frame) => ({ frame, screenshot: `loading${frame}.png`, debuggerCommands })),
-  );
-  const seen = captures.map((capture, index) => {
-    const [there = NaN, all = NaN, level = NaN, frame = NaN, ...surface] = values.slice(index * 44, index * 44 + 44);
+  // How fast the disk is read depends on the ROM. So wait until that much of it is there, and
+  // then until the blood is that high.
+  const moments = [
+    ...[0.1, 0.4, 0.7, 0.95].map((part) => `${contentOf('loading_there', 'l')} > ${Math.round(part * loadedMeanwhile)}`),
+    `${contentOf('loading_level', 'w')} > ${175 * levelOfLine}`,
+    bloodAtTheTop(),
+  ];
+  const looks = await Promise.all(moments.map((after, index) =>
+    run(`loading${index}`, [{ frame: 1, screenshot: 'loading.png', debuggerCommands }], { after })));
+  const seen = looks.map(({ captures: [capture = Buffer.alloc(0)], values }) => {
+    const [there = NaN, all = NaN, level = NaN, frame = NaN, ...surface] = values;
+    assert.equal(all, loadedMeanwhile);
     const heights = surface.map((place) => normal.height - place / 160);
     // Half of the columns follow in each frame.
     const isNew = (_: number, column: number): boolean => column % 2 === frame % 2;
@@ -392,13 +417,15 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [-77, 915, 1598, 2285, 2971, 4027].map((after) => begin + after);
+  const changes = [915, 1598, 2285, 2971, 4027].map((after) => begin + after);
   const window = 105;
-  const all = await Promise.all(
-    changes.map((from) =>
-      run(`fade-${from}`, Array.from({ length: window }, (_, index) => actionAt('fade', from + index))),
-    ),
-  );
+  const actionsFrom = (from: number): readonly FrameAction[] =>
+    Array.from({ length: window }, (_, index) => actionAt('fade', from + index));
+  const all = await Promise.all([
+    // The loading screen fades out as soon as the interrupts are taken.
+    run('fade-loading', actionsFrom(1), { after: bloodAtTheTop() }),
+    ...changes.map((from) => run(`fade-${from}`, actionsFrom(from))),
+  ]);
   const steps = Array.from({ length: 2 * fullLevel + 1 }, (_, index) => Math.abs(fullLevel - index));
   all.forEach(({ captures, states }, index) => {
     const levels = captures.map(brightest);
@@ -441,7 +468,7 @@ test('it looks the same in every wake-up state', async () => {
       const { captures, states } = await run(
         `state${wakeUpState}`,
         names.flatMap((name) => spanOf(name).map((frame) => actionAt(name, frame))),
-        wakeUpState,
+        { wakeUpState },
       );
       return names.map((name) => captures[chosen(name, states)]);
     }),

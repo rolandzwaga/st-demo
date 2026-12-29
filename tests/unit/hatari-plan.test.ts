@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planRun, specProblems, tosRomFor } from '../../tools/hatari/plan.ts';
+import { longestWait, planRun, specProblems, startsPrograms, tosRomFor } from '../../tools/hatari/plan.ts';
 import type { RunFiles, RunSpec } from '../../tools/hatari/plan.ts';
 
 const files: RunFiles = {
@@ -120,4 +120,50 @@ test('a run without actions writes no debugger script', () => {
   const plan = planRun(headless, files);
   assert.deepEqual(plan.scripts, []);
   assert.ok(!plan.args.includes('--parse'));
+});
+
+const counted: RunSpec = { ...headless, after: 'pc = $10000' };
+
+test('a run can count from a moment: each action sets the breakpoint for the next, as far from itself as it is', () => {
+  const plan = planRun(
+    { ...counted, actions: [{ frame: 30, screenshot: 'b.png' }, { frame: 10, debuggerCommands: ['r'] }] },
+    files,
+  );
+  const next = (frames: number, file: string): string =>
+    `breakpoint VBL = "VBL + ${frames}" :once :trace :quiet :file ${file}\n`;
+  assert.deepEqual(plan.scripts, [
+    { path: '/out/debugger.ini', content: 'breakpoint pc = $10000 :once :trace :file moment.ini\n' },
+    { path: '/out/moment.ini', content: next(10, 'frame-10.ini') },
+    { path: '/out/frame-10.ini', content: `${next(20, 'frame-30.ini')}r\n` },
+    { path: '/out/frame-30.ini', content: `${next(70, 'end.ini')}screenshot b.png\n` },
+    { path: '/out/end.ini', content: 'quit\n' },
+  ]);
+});
+
+test('an action at the moment itself is only for a run that counts from one', () => {
+  const actions = [{ frame: 0, debuggerCommands: ['r'] }];
+  assert.equal(specProblems({ ...headless, actions }).length, 1);
+  assert.deepEqual(specProblems({ ...counted, actions }), []);
+  const moment = planRun({ ...counted, actions }, files).scripts[1];
+  assert.equal(moment?.content, 'breakpoint VBL = "VBL + 100" :once :trace :quiet :file end.ini\nr\n');
+});
+
+test('a run that waits for a moment ends even if it never comes', () => {
+  assert.deepEqual(planRun(counted, files).args.slice(-4, -2), ['--run-vbls', String(longestWait + 100)]);
+});
+
+test('a moment that would smuggle in options or a second line is refused', () => {
+  assert.equal(specProblems({ ...headless, after: 'pc = $10000 :file x.ini' }).length, 1);
+  assert.equal(specProblems({ ...headless, after: 'pc = $10000\nquit' }).length, 1);
+});
+
+test('EmuTOS and TOS from 1.04 on can be given a program to start', () => {
+  const rom = (version: number, name = ''): Buffer => {
+    const image = Buffer.alloc(0x100);
+    image.writeUInt16BE(version, 2);
+    image.write(name, 0x2c, 'latin1');
+    return image;
+  };
+  assert.deepEqual([0x0100, 0x0102, 0x0104, 0x0206].map((version) => startsPrograms(rom(version))), [false, false, true, true]);
+  assert.ok(startsPrograms(rom(0x0102, 'ETOS')));
 });

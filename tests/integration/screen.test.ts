@@ -15,12 +15,13 @@ import { build, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
+import { takeover } from './moments.ts';
 
 const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 const failureDir = join(repoRoot, 'build', 'golden-failures');
 
-/** Well after the boot; the picture appears around frame 719. */
-const settledFrame = 800;
+/** In frames since the demo took the interrupts. The picture is there soon after. */
+const settledFrame = 80;
 
 let dir = '';
 let image = '';
@@ -40,6 +41,7 @@ test('the floppy boots into the borderless screen, exactly as in its golden fram
     {
       media: { kind: 'floppy', image },
       display: 'headless',
+      after: await takeover(join(dir, 'build')),
       frames: settledFrame + 110,
       actions: at.map((frame) => ({
         frame,

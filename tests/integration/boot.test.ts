@@ -20,6 +20,7 @@ import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
+import { labelsOf, reaching, takeover } from './moments.ts';
 
 /** What a payload written for a test shows when it gets past the point under test. */
 const survived = 0x070;
@@ -53,21 +54,29 @@ const paletteCommands = Array.from(
 const boot = async (
   name: string,
   image: string,
-  options: { readonly captures?: readonly number[]; readonly commands?: readonly string[] } = {},
+  options: {
+    readonly captures?: readonly number[];
+    readonly commands?: readonly string[];
+    readonly after?: string;
+    /** The frame to look at the palette in. */
+    readonly settled?: number;
+  } = {},
 ): Promise<RunResult> => {
+  const settled = options.settled ?? settledFrame;
   const result = await runHatari(
     {
       media: { kind: 'floppy', image },
       display: 'headless',
-      frames: settledFrame + 100,
+      frames: settled + 100,
       actions: [
         ...(options.captures ?? []).map((frame) => ({ frame, screenshot: `at-${frame}.png` })),
         {
-          frame: settledFrame,
+          frame: settled,
           screenshot: 'settled.png',
           debuggerCommands: [...paletteCommands, ...(options.commands ?? [])],
         },
       ],
+      ...(options.after === undefined ? {} : { after: options.after }),
     },
     { outDir: join(dir, name) },
   );
@@ -135,19 +144,29 @@ test('two builds from the same sources give the same image, and the manifest des
 });
 
 test('a cold boot reaches the demo without any input, the same way every time', async () => {
-  const { image } = await build({ outDir: join(dir, 'demo') });
-  // Up to the loading screen. A boot can take 8 frames more than the one before it, so
-  // that comes at 392 or 400, and what moves does it at another time.
-  const captures = [100, 200, 300, 380];
-  const runs = await Promise.all(
-    [1, 2, 3].map((run) => boot(`cold${run}`, image, { captures, commands: ['e ($10004).w'] })),
-  );
-  runs.forEach((run) => {
-    assertTitleRuns(run);
-    assert.equal(debuggerValues(run.log)[16], 0, 'no crash is recorded');
-  });
-  const [first, ...others] = await Promise.all(runs.map((run) => captureSumsOf(run, captures.length)));
-  others.forEach((other) => assert.deepEqual(other, first));
+  const outDir = join(dir, 'demo');
+  const { image } = await build({ outDir });
+  const bootsAlike = async (
+    name: string,
+    captures: readonly number[],
+    from: { readonly after?: string; readonly settled?: number } = {},
+  ): Promise<void> => {
+    const options = { captures, commands: ['e ($10004).w'], ...from };
+    const runs = await Promise.all([1, 2, 3].map((run) => boot(`${name}${run}`, image, options)));
+    runs.forEach((run) => {
+      assertTitleRuns(run);
+      assert.equal(debuggerValues(run.log)[16], 0, 'no crash is recorded');
+    });
+    const [first, ...others] = await Promise.all(runs.map((run) => captureSumsOf(run, captures.length)));
+    others.forEach((other) => assert.deepEqual(other, first));
+  };
+  // The ROM's own screen, and the black one while the loading screen is unpacked. That takes 9
+  // frames. When it begins depends on the ROM, and boots differ by up to 8 frames.
+  await Promise.all([
+    bootsAlike('cold', [100, 200]),
+    // The title is there from 400 to 650 frames after that, for 900.
+    bootsAlike('black', [1, 5], { after: reaching(await labelsOf(outDir, 'packed.lst'), 'show'), settled: 900 }),
+  ]);
 });
 
 test('a payload that spans both sides of several tracks is loaded completely', async () => {
@@ -161,9 +180,11 @@ test('a payload that spans both sides of several tracks is loaded completely', a
     source,
     `        include "${engineTestSource}"\n        incbin  "${filler}"\n`,
   );
-  const { image, report } = await build({ outDir: join(dir, 'large'), payload: source });
+  const outDir = join(dir, 'large');
+  const { image, report } = await build({ outDir, payload: source });
   assert.match(report.join('\n'), / in [3-9]\d\d sectors /);
-  assertRuns(await boot('large-run', image), testPalette);
+  // While the first effect, the picture, is there.
+  assertRuns(await boot('large-run', image, { after: await takeover(outDir), settled: 80 }), testPalette);
 });
 
 test('the loader stops with a colour of its own for each thing that can go wrong', async () => {

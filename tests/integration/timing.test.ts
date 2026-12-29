@@ -19,6 +19,7 @@ import { runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { measure } from '../../tools/measure/measure.ts';
 import { parseProfile } from '../../tools/measure/profile.ts';
+import { labelsOf, reaching } from './moments.ts';
 
 const golden = fileURLToPath(new URL('../golden/overscan.png', import.meta.url));
 const engine = (name: string): string => join(repoRoot, 'src', 'engine', name);
@@ -37,18 +38,20 @@ const run = async (
   name: string,
   payload: string,
   actions: readonly FrameAction[],
-  frames = Math.max(...actions.map(({ frame }) => frame)) + 10,
+  {
+    frames = Math.max(...actions.map(({ frame }) => frame)) + 10,
+    from,
+  }: { readonly frames?: number; /** Count from when it reaches this label. */ readonly from?: string } = {},
 ): Promise<RunResult> => {
-  const { image } = await build({
-    outDir: join(dir, name),
-    payload,
-  });
+  const outDir = join(dir, name);
+  const { image } = await build({ outDir, payload });
   const result = await runHatari(
     {
       media: { kind: 'floppy', image },
       display: 'headless',
       frames,
       actions,
+      ...(from === undefined ? {} : { after: reaching(await labelsOf(outDir), from) }),
     },
     { outDir: join(dir, `${name}-run`) },
   );
@@ -92,38 +95,32 @@ test('a program that gives the interrupts back can return to the ROM', async () 
     askKeyboard,
     ...wait(10),
     '        move.b  $fffffc00.w,empty',
-    '        rts',
+    'leave:  rts',
     'wait:   bsr.w   frame_wait',
     '        dbra    d3,wait',
     '        rts',
     ...['drives.s', 'interrupts.s', 'music.s', 'palette.s', 'screen.s'].map((name) => `        include "${name}"`),
   ]);
+  // In frames since the return to the ROM.
+  const desktopThere = 1300;
   const [left, never] = await Promise.all([
     run('leaving', leaving, [
-      { frame: 1500, debuggerCommands: ['e ($4ba).l'] },
-      {
-        frame: 1600,
-        screenshot: 'desktop.png',
-        debuggerCommands: [
-          'e ($4ba).l',
-          'e ($70).l',
-          'e ($10002).l',
-          'e ($10006).l',
-          'e ($1000a).b',
-          'e ($1000b).b',
-        ],
-      },
-    ]),
-    run('never', await payloadFrom('never', ['        rts']), [
-      { frame: 1600, screenshot: 'desktop.png', debuggerCommands: ['e ($70).l'] },
-    ]),
+      // Before it leaves: TOS 1.04 clears the memory soon after.
+      { frame: 0, debuggerCommands: ['e ($10002).l', 'e ($10006).l', 'e ($1000a).b', 'e ($1000b).b'] },
+      { frame: desktopThere - 100, debuggerCommands: ['e ($4ba).l'] },
+      { frame: desktopThere, screenshot: 'desktop.png', debuggerCommands: ['e ($4ba).l', 'e ($70).l'] },
+    ], { from: 'leave' }),
+    run('never', await payloadFrom('never', ['leave:  rts']), [
+      { frame: desktopThere, screenshot: 'desktop.png', debuggerCommands: ['e ($70).l'] },
+    ], { from: 'leave' }),
   ]);
 
-  const [clock1500 = 0, clock1600 = 0, vector, taken = 0, late, full = 0, empty = 0] =
+  const [taken = 0, late, full = 0, empty = 0, clock = 0, clockLater = 0, vector] =
     debuggerValues(left.log);
   assert.ok(taken > 0);
   assert.equal(late, taken, 'the 200 Hz clock stood still while we had the interrupts');
-  assert.equal(clock1600 - clock1500, 400, 'and runs again: four ticks per frame');
+  // 100 frames are 1.998 seconds, 399.6 ticks. A machine whose interrupts nobody took has the same.
+  assert.ok([399, 400].includes(clockLater - clock), `and runs again, at 200 Hz: ${clockLater - clock}`);
   assert.equal(vector, debuggerValues(never.log)[0]);
   // Bit 0: a byte is waiting to be read.
   assert.equal(full & 1, 1, 'the keyboard answered while nobody was listening');
@@ -139,16 +136,17 @@ test('the demo starts again after a reset while it has the interrupts', async ()
   await Promise.all(
     ['soft', 'hard'].map(async (kind) => {
       const state = ['e ($10000).w', 'e ($70).l'];
-      // Hatari counts its frames from zero again after a reset, but not those
-      // after which it stops.
+      // Hatari counts its frames from zero again after a reset, but not those after which it
+      // stops. So the second look is 10 frames later in the second boot than the first one was in
+      // the first.
       const result = await run(
         `reset-${kind}`,
         engineTestSource,
         [
-          { frame: 800, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
-          { frame: 810, screenshot: 'again.png', debuggerCommands: state },
+          { frame: 80, debuggerCommands: [...state, 'w $10000 0 0', state[0] ?? '', `reset ${kind}`] },
+          { frame: 90, screenshot: 'again.png', debuggerCommands: state },
         ],
-        1900,
+        { frames: 100, from: 'interrupts_take' },
       );
       const [code, vector, wiped, codeAgain, vectorAgain] = debuggerValues(result.log);
       assert.ok(vector !== undefined && vector > 0x10000 && vector < 0x20000, 'we have the interrupt');

@@ -3,7 +3,7 @@
  * what it produced: the log, the captures and a record of the exact invocation.
  */
 
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ import { exec } from '../lib/exec.ts';
 import { exists } from '../lib/files.ts';
 import { isInstalled, toolchainPaths, toolchainRoot } from '../toolchain/paths.ts';
 import { pins } from '../toolchain/pins.ts';
-import { planRun, specProblems, tosRomFor } from './plan.ts';
+import { cameToMoment, lastFrame, planRun, specProblems, startsPrograms, tosRomFor } from './plan.ts';
 import type { Media, RunSpec } from './plan.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -28,7 +28,7 @@ export type RunOptions = {
 };
 
 export type RunResult = {
-  /** Hatari exited cleanly, in time, and left every requested screenshot. */
+  /** Hatari exited cleanly, in time, came to the moment to count from, and left every requested screenshot. */
   readonly ok: boolean;
   readonly exitCode: number | null;
   readonly signal: NodeJS.Signals | null;
@@ -67,10 +67,17 @@ const withAbsoluteMedia = (media: Media): Media => {
 
 const msPerPalFrame = 20;
 
-const defaultTimeoutMs = (spec: RunSpec): number | undefined =>
-  spec.display === 'headless' && spec.frames !== undefined
-    ? 60_000 + spec.frames * msPerPalFrame * 2
-    : undefined;
+const defaultTimeoutMs = (spec: RunSpec): number | undefined => {
+  const frames = lastFrame(spec);
+  return spec.display === 'headless' && frames !== undefined ? 60_000 + frames * msPerPalFrame * 2 : undefined;
+};
+
+/** The ROM that runs use: the pinned one, unless ST_TOS_ROM names another. */
+const romInUse = (): string =>
+  tosRomFor(process.env, toolchainPaths(toolchainRoot(process.env, homedir()), pins).tosRom);
+
+/** Whether that ROM can start the program of a run with `media.kind` `program`. */
+export const romStartsPrograms = async (): Promise<boolean> => startsPrograms(await readFile(romInUse()));
 
 export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<RunResult> => {
   const problems = specProblems(spec);
@@ -84,7 +91,7 @@ export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<Run
     throw new Error('The pinned toolchain is not installed. Run: npm run toolchain:install');
   }
 
-  const tosRom = tosRomFor(process.env, toolchain.tosRom);
+  const tosRom = romInUse();
   if (!(await exists(tosRom))) throw new Error(`No such TOS image: ${tosRom}`);
   const tosRomDigest = await digestOfFile(tosRom);
 
@@ -123,7 +130,11 @@ export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<Run
   const missingScreenshots = plan.screenshots.filter((_, index) => present[index] !== true);
   const movieMissing = plan.movie !== undefined && !(await exists(plan.movie));
   const ok =
-    result.code === 0 && !result.timedOut && missingScreenshots.length === 0 && !movieMissing;
+    result.code === 0 &&
+    !result.timedOut &&
+    (spec.after === undefined || cameToMoment(result.output)) &&
+    missingScreenshots.length === 0 &&
+    !movieMissing;
 
   const logFile = join(outDir, 'hatari.log');
   await writeFile(logFile, result.output);
