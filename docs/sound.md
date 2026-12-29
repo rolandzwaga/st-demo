@@ -175,12 +175,13 @@ The tunnels and the plasma play samples. The title and the stars do not: where t
 music has none. From one tunnel to the next nobody plays them either, so the track has a bar for the chip
 alone there (`withoutSamples` in `tools/sound/dubstep.ts`).
 
-**The voice.** "Get out of my fridge!" It comes in the last three beats before each drop, when all else is
+**The voice.** "Spirits of Doom." It comes in the last three beats before each drop, when all else is
 silent and the screen is black. `tools/sound/speech.ts` makes it from nothing, as the talking programs of the
 eighties did: a buzz like that of the vocal cords, moving resonances for the mouth, and noise for the
 consonants. The vowels' resonances are the textbook ones, the rest was tried out. A speech recogniser
-(PocketSphinx) was the listener. Out of 14 sentences that sound alike it chose the right one, both times it comes,
-in Hatari's recording of the demo. Without a list to choose from it made "get out of life lived" of it.
+(PocketSphinx) was the listener, on Hatari's recording of the demo. "Spirits of" is clear to it. "Doom" it can
+hardly tell from words that rhyme: out of 14 sentences that sound alike it chose "spirits of gloom", and without
+a list to choose from it heard "spirit of room" at the first drop.
 
 No border has to be opened in the dark, so a line interrupt is good enough there. It takes the samples from
 the tape as it is, in 156 or 180 cycles each, measured in Hatari, and the way into it. They come up to half a

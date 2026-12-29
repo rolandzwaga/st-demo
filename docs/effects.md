@@ -23,7 +23,7 @@ the second. These three also play the bass and the drums of the drops, a sample 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
 Preparing a part takes 35 to 63 frames in black. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the two
-drops somebody shouts at us meanwhile (`sound.md`). That takes a third of the processor, and
+drops a voice says the name of the group meanwhile (`sound.md`). That takes a third of the processor, and
 the dark lasts 89 and 66 frames.
 
 Where the time goes: cycles of a frame in which the processor waits, out of 160,256, over 20

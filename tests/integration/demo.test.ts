@@ -562,9 +562,15 @@ test('the voice speaks in the dark before each drop, while the next part is prep
     assert.ok(result.ok, result.log);
     const written = Buffer.from([...result.log.matchAll(/data reg=0x([89]) val=0x([0-9a-f]+) /g)].map((match) =>
       ((Number(match[1]) - 8) << 7) | Number.parseInt(match[2] ?? '', 16)));
-    // The first line of a frame may come too late or be there twice, so each frame is looked for by itself.
-    const places = Array.from({ length: voiceFrames }, (_, frame) =>
-      written.indexOf(all.subarray(frame * samplesPerFrame + 1, (frame + 1) * samplesPerFrame - 1)));
+    // The first line of a frame may come too late or be there twice, so each frame is looked for by itself:
+    // behind the one before, as silence looks the same everywhere.
+    const places = Array.from({ length: voiceFrames }, (_, frame) => frame).reduce<readonly number[]>((found, frame) => [
+      ...found,
+      written.indexOf(
+        all.subarray(frame * samplesPerFrame + 1, (frame + 1) * samplesPerFrame - 1),
+        frame === 0 ? 0 : (found.at(-1) ?? 0) + samplesPerFrame - 1,
+      ),
+    ], []);
     assert.ok(places.every((place) => place >= 0), `bar ${bar}: ${places}`);
     const gaps = places.slice(1).map((place, frame) => place - (places[frame] ?? 0));
     assert.ok(gaps.every((gap) => Math.abs(gap - samplesPerFrame) <= 1), `bar ${bar}: ${gaps}`);
