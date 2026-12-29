@@ -34,7 +34,7 @@
 <p>
   A demo for the Atari 1040 STFM, written in 68000 assembly. This page starts an
   emulated ST with the floppy image built from the latest sources. The music
-  starts with the demo; browsers want a click before they play it. The colours pulse a little over twice a second.
+  starts with the demo; if you hear nothing, click anywhere: most browsers want that first. The colours pulse a little over twice a second.
 </p>
 <p>
   <a href="https://github.com/rolandzwaga/st-demo">Sources and documentation</a> ·
@@ -73,22 +73,44 @@
   const soundButton = document.getElementById('sound');
   let output; // while the sound is on: an audio context, and the sample at which the next block begins
 
+  const label = () => {
+    soundButton.textContent = !output ? 'Turn the sound on'
+      : output.context.state === 'running' ? 'Turn the sound off' : 'Click anywhere for the sound';
+  };
+  /** Plays as soon as the browser lets it. Only then does the emulator begin to make samples. */
   const soundOn = () => {
     const context = new AudioContext();
-    output = { context, next: 0 };
+    const own = { context, next: 0 };
+    let isOpen = false;
+    output = own;
+    const changed = () => {
+      if (output !== own) return;
+      if (context.state === 'running' && !isOpen) {
+        isOpen = true;
+        Module.ccall('neost_audio_open', null, ['number', 'number', 'number', 'number'],
+          [context.sampleRate, cushion * 1000, 0, 0]);
+      }
+      label();
+    };
+    context.addEventListener('statechange', changed);
     context.resume().catch(fail);
-    Module.ccall('neost_audio_open', null, ['number', 'number', 'number', 'number'],
-      [context.sampleRate, cushion * 1000, 0, 0]);
+    changed();
   };
   const soundOff = () => {
     Module.ccall('neost_audio_close', null, [], []);
     output.context.close();
     output = undefined;
+    label();
   };
+  const isWaiting = () => output !== undefined && output.context.state !== 'running';
   soundButton.addEventListener('click', () => {
-    (output ? soundOff : soundOn)();
-    soundButton.textContent = output ? 'Turn the sound off' : 'Turn the sound on';
+    if (isWaiting()) output.context.resume().catch(fail);
+    else (output ? soundOff : soundOn)();
   });
+  // Browsers let a page play sound only after a click or a key. Any will do.
+  ['click', 'keydown'].forEach((kind) => document.addEventListener(kind, ({ target }) => {
+    if (target !== soundButton && isWaiting()) output.context.resume().catch(fail);
+  }));
 
   /** Called by the emulator: `length` samples each for left and right, in turns, as floats. */
   window.neostAudioPush = (address, length) => {
@@ -149,6 +171,7 @@
         Module.ccall('neost_set_auto_zoom', null, ['number'], [0]);
         Module.callMain(['/st/etos192uk.img', '/st/demo.st']);
         soundButton.disabled = false;
+        soundOn();
         say('Running: a 1040 ST with 1 MB. The white screen is the ROM starting; the demo has loaded after about twenty seconds.');
       }).catch(fail);
     },

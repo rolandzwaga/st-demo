@@ -31,8 +31,9 @@ npm run build:site && python3 -m http.server --directory build/site
 
 ## Sound
 
-A button turns the sound on and off. It starts off: browsers do not let a page play
-anything before the visitor has clicked.
+The sound is on from the start, and a button turns it off and on. Most browsers do not let a page
+play anything before the visitor has clicked or pressed a key. Then the button says "Click anywhere for the
+sound", and the first click or key anywhere on the page starts it. NeoST only makes samples from then on.
 
 NeoST makes a block of samples for every frame and calls `neostAudioPush` in our page
 with it: left and right in turns, as floats, at the browser's own sample rate. The page
