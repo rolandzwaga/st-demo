@@ -4,7 +4,7 @@ What the demo shows, how each part works and what it costs. All figures were mea
 Hatari 2.6.1 with this project's machine profile. They are not proof of what a physical
 ST does.
 
-The group is Spirits of Doom. The demo is one round of 4,096 frames, 82 seconds, as long
+The group is Spirits of Doom. The demo is one round of 4,608 frames, 92 seconds, as long
 as its tune, and then starts again.
 
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
@@ -13,7 +13,7 @@ as its tune, and then starts again.
 | Title | 932 | 50 | all of it, from the first line to the last | 437 KiB |
 | Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
 | Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
-| Stars, credits and a cross | 654 | 50 | all of it, from the first line to the last | 329 KiB |
+| Stars, credits and a cross | 1,166 | 50 | all of it, from the first line to the last | 329 KiB |
 | Plasma and a shadow | 1,090 | 50 | all of it, from before the first line to the last | 387 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
@@ -222,7 +222,9 @@ closed borders and simpler lists the same machine managed 1,536.
 The credits are in the other two bitplanes, so stars and letters do not disturb each
 other. Two letters are drawn in every frame, before the first line. When there are no new
 ones, the last two are drawn once more, so that it always takes the same time. A page is wiped
-by drawing spaces.
+by drawing spaces. Each of the three pages has 290 frames: 40 to type it, 40 to wipe it, and 4.2 seconds in between
+in which all of it can be read. With the 120 frames they had at first that was 0.8 seconds, too short to read.
+The break of the tune was made six bars longer for it, as the plasma has to come with the drop after it.
 
 ### The cross
 

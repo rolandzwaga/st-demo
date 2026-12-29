@@ -62,11 +62,11 @@ STARS_MEMORY    equ     STARS_ROOM+STARS_Y+4*STARS_DOWN*2
 
 ; The credits: frames per page, in the last ones of which its letters are wiped out.
 STARS_PAGES     equ     3
-STARS_PAGE      equ     120
+STARS_PAGE      equ     290
 STARS_WIPE      equ     STARS_LETTERS/2
 STARS_LETTERS   equ     80              ; room for each page
 ; The cross: its first frame, and how many stars it can change in a frame.
-STARS_CROSS     equ     362
+STARS_CROSS     equ     874
 STARS_GONE      equ     64
 STARS_MOVED     equ     40
 ; How long stars_vbl waits before the top border, in turns of 12 cycles. In Hatari, in all

@@ -58,8 +58,8 @@ const parts = {
   title: { from: begin + 590, entry: 0, frame: 591 },
   tunnel: { from: begin + 1210, entry: 1, frame: 230 },
   starTunnel: { from: begin + 1911, entry: 2, frame: 247 },
-  stars: { from: begin + 2519, entry: 3, frame: 170 },
-  plasma: { from: begin + 3210, entry: 4, frame: 183 },
+  stars: { from: begin + 2695, entry: 3, frame: 346 },
+  plasma: { from: begin + 3722, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -380,7 +380,7 @@ test('a cross grows that only the stars show, and each of them is where it shoul
   // any more, and it does not fade out yet.
   const moments = [start - 4, start + 40, start + 100, start + 150, start + 205, end - 9, end + 2];
   const { captures, states } = await run('cross', moments.flatMap((moment) =>
-    [0, 1].map((later) => actionAt('stars', parts.stars.from - 158 + moment + later))));
+    [0, 1].map((later) => actionAt('stars', parts.stars.from - parts.stars.frame + 12 + moment + later))));
   const program = crossProgram();
   captures.forEach((capture, index) => {
     const [frame = NaN, missed] = states[index] ?? [];
@@ -456,7 +456,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [860, 1594, 2285, 2930, 4027].map((after) => begin + after);
+  const changes = [860, 1594, 2285, 3442, 4539].map((after) => begin + after);
   const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
     Array.from({ length: window }, (_, index) => actionAt('fade', from + index));
@@ -542,7 +542,7 @@ test('a sample is played in every line, and they are those of the tape', async (
 
 test('the voice speaks in the dark before each drop, while the next part is prepared', async () => {
   const [all, voiceLength] = [voiceTape(), voiceFrames * samplesPerFrame];
-  await Promise.all([12, 36].map(async (bar) => {
+  await Promise.all([12, 42].map(async (bar) => {
     // The tune begins 18 or 19 frames after the interrupts are taken.
     const [from, frames] = [frameOfBar(bar) - 64 + 16, voiceFrames + 8];
     const result = await runHatari(
@@ -589,11 +589,11 @@ test('the tune has samples only while somebody plays them, and the tape stays as
       {
         media: { kind: 'floppy', image },
         display: 'headless',
-        frames: 5600,
+        frames: 6112,
         after: reaching(labels, 'interrupts_take'),
         actions: [
           ...looks.map((frame) => ({ frame, debuggerCommands: ['e ($70).l', ...stateCommands()] })),
-          { frame: 5500, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
+          { frame: 6012, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
         ],
       },
       { outDir },

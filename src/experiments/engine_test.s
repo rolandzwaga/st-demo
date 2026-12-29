@@ -41,7 +41,7 @@ main:
 sequence:
         dc.l    effect_picture,1024,0
         dc.l    effect_box,1366,1
-        dc.l    effect_picture,682,0
+        dc.l    effect_picture,1194,0
         dc.l    effect_box,1024,1
         dc.l    0
 
