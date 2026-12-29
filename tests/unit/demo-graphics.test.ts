@@ -18,7 +18,18 @@ import { encodeStrip, scrollText, scrollWave, stripColumns, stripHeight } from '
 import { changesPerFrame, crossProgram, crossScale, crossTimes, encodeProgram, isBehindCross, starsWithCross } from '../../tools/graphics/cross.ts';
 import { credits, creditsFont, encodeCredits, quarter, starsAt, starWays } from '../../tools/graphics/stars.ts';
 import { inTitle, loadingPicture, titleBorder, titleChanges, titlePicture } from '../../tools/graphics/title.ts';
-import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../../tools/graphics/tunnel.ts';
+import {
+  encodeView,
+  groupsPerHalf,
+  lights,
+  programBytes,
+  shadeAt,
+  starTunnelView,
+  tunnelPalettes,
+  tunnelProgram,
+  tunnelTexture,
+  tunnelView,
+} from '../../tools/graphics/tunnel.ts';
 import { fontOrder, fontSheet, logoPalette, smallFont, uncials } from '../../tools/graphics/uncial.ts';
 
 const wordsOf = (table: Buffer): readonly number[] =>
@@ -164,15 +175,68 @@ test('a page of credits is centred, ends with a negative word, and has a fixed s
   assert.throws(() => encodeCredits([Array<string>(6).fill('A'.repeat(20))]), /120 characters/);
 });
 
-test('both tunnels look only at the texture, in one of three shades', () => {
+test('both tunnels fill the screen, in every degree of light', () => {
   [tunnelView, starTunnelView].map(encodeView).forEach((view) => {
     const words = wordsOf(view);
-    assert.equal(words.length, 80 * 50);
-    assert.ok(words.every((word) => word >> 14 < 3 && (word & 0x3fff) < 64 * 128 && (word & 127) < 64));
-    assert.equal(new Set(words.map((word) => word >> 14)).size, 3);
+    assert.equal(words.length, 104 * 68);
+    assert.equal(new Set(words.map((word) => word >> 12)).size, lights);
   });
-  assert.ok(tunnelTexture().every((level) => level < 5));
-  assert.ok(wordsOf(tunnelPalettes()).every(isStColour));
+  assert.ok(tunnelTexture().every((level) => level < 4));
+  assert.equal(tunnelTexture().length, 4096);
+  const palettes = wordsOf(tunnelPalettes());
+  assert.ok(palettes.every(isStColour));
+  assert.ok(palettes.every((colour, index) => index % 16 !== 0 || colour === 0), 'the border is black');
+});
+
+test('a block gets lighter pixel by pixel', () => {
+  const sums = Array.from({ length: lights }, (_, light) =>
+    Array.from({ length: 16 }, (_, index) => shadeAt(light, index % 4, index >> 2)).reduce((sum, shade) => sum + shade, 0));
+  assert.deepEqual([sums[0], sums.at(-1)], [0, 3 * 16]);
+  assert.ok(sums.every((sum, index) => index === 0 || sum > (sums[index - 1] ?? 0)));
+});
+
+test('the program of the tunnel draws every group, and has its switches at the right cycles', () => {
+  type Group = { readonly number: number; readonly done: number };
+  const cyclesOf = [16, 20, 20, 20, 16];
+  const others = [
+    { cycles: 4 },
+    { cycles: 20, at: [508, 440] },
+    { cycles: 16, at: [372] },
+    { cycles: 8, at: [476] },
+    { cycles: 8, at: [16] },
+    { cycles: 16, at: [508] },
+  ];
+  const program = [...tunnelProgram()];
+  const registers: (Group | undefined)[] = [];
+  let [cycle, begun, finished] = [248, 0, 0];
+  program.forEach((token, index) => {
+    const [kind, low] = [token >> 3, token & 7];
+    if (kind === 5) {
+      const { cycles, at } = others[low] ?? { cycles: NaN };
+      assert.ok(at?.includes(cycle % 512) ?? true, `switch ${low} at ${cycle % 512}`);
+      // or.l is 2 cycles shorter in front of a switch.
+      const before = (program[index - 1] ?? 0) >> 3;
+      assert.ok(low === 0 || before === 0 || before > 3, 'no or.l in front of a switch');
+      cycle += cycles;
+      return;
+    }
+    const group = registers[low];
+    if (kind === 0) {
+      assert.equal(group, undefined);
+      registers[low] = { number: begun++, done: 1 };
+    } else {
+      assert.ok(group);
+      assert.equal(Math.min(group.done, 4), kind);
+      registers[low] = group.done === 7 ? undefined : { ...group, done: group.done + 1 };
+      finished += group.done === 7 ? 1 : 0;
+    }
+    cycle += cyclesOf[kind] ?? NaN;
+  });
+  assert.deepEqual([begun, finished], [groupsPerHalf, groupsPerHalf]);
+  // From the first displayed line to the end of the last one that can be seen, 274 in all.
+  assert.equal(cycle, 274 * 512 - 4 + 16);
+  // TUNNEL_HALF in src/effects/tunnel.s
+  assert.equal(programBytes(tunnelProgram()), 33_148);
 });
 
 test('the plasma has 15 colours in every cycle, and black for the border', () => {

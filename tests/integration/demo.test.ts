@@ -24,12 +24,15 @@ import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
 import { starColours, starsAt } from '../../tools/graphics/stars.ts';
 import type { Star } from '../../tools/graphics/stars.ts';
 import { loadingPicture, titlePicture } from '../../tools/graphics/title.ts';
+import { glowSteps, placeOf, starTunnelView, tunnelFrame, tunnelView } from '../../tools/graphics/tunnel.ts';
+import type { View } from '../../tools/graphics/tunnel.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
 import { logoPalette } from '../../tools/graphics/uncial.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { wakeUpStates } from '../../tools/hatari/plan.ts';
 import type { FrameAction, WakeUpState } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
+import { digestOf } from '../../tools/lib/digest.ts';
 import { parseListing } from '../../tools/measure/listing.ts';
 import { dubstep } from '../../tools/sound/dubstep.ts';
 
@@ -41,7 +44,7 @@ const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
 /** When the title begins, in frames since power-on, or 8 frames earlier: boots differ. */
-const begin = 784;
+const begin = 792;
 
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
@@ -207,6 +210,28 @@ const starFrame = (stars: readonly Star[]): Frame => {
   return { ...visible, rgb: Buffer.from([...planes].flatMap((colour) => rgbOf(starColours[colour] ?? 0))) };
 };
 
+test('both tunnels fill the whole monitor, and every block shows its place in the texture', async () => {
+  const views: readonly (readonly [Part, View])[] = [['tunnel', tunnelView], ['starTunnel', starTunnelView]];
+  const looked = 8;
+  const { captures, states } = await run('tunnels', views.flatMap(([name]) =>
+    spanOf(name).slice(0, looked).map((frame) => actionAt(name, frame))));
+  captures.forEach((capture, index) => {
+    const [name, view] = views[Math.floor(index / looked)] ?? ['tunnel', tunnelView];
+    const [frame = NaN, missed, , next = NaN, start = NaN] = states[index] ?? [];
+    assert.equal(missed, 0);
+    // Drawn in two frames, and shown in the two after them.
+    const picture = Math.floor((frame - 2) / 2);
+    // The volume was that of the frame before it was begun.
+    const begun = next - (frame - 2 * picture + 1) * 32;
+    const place = placeOf(picture, Math.floor(volumeOf(begun, start) / 2));
+    const shown = decodePng(capture);
+    assert.ok(
+      Array.from({ length: glowSteps }, (_, step) => compareFrames(tunnelFrame(view, place, step), shown).kind).includes('same'),
+      `${name}, frame ${frame}`,
+    );
+  });
+});
+
 test('all 2,048 stars are where they should be, up to the edges of the monitor', async () => {
   const { captures, states } = await run('stars', spanOf('stars').slice(0, 6).map((frame) => actionAt('stars', frame)));
   // The credits are in front of the stars in the middle. Around them nothing is.
@@ -265,7 +290,7 @@ test('for more than ten minutes every part looks the same in every round, and no
     later.forEach((index) => {
       const at = names.length * span + (index - 1) * names.length + part;
       assert.deepEqual(states[at], states[first], `${name}, round ${index}`);
-      assert.deepEqual(captures[at], captures[first], `${name}, round ${index}`);
+      assert.equal(sumOf(captures[at]), sumOf(captures[first]), `${name}, round ${index}`);
     });
     const [, missed, entry, , , crash] = states[first] ?? [];
     assert.deepEqual([missed, crash], [0, 0], name);
@@ -274,7 +299,7 @@ test('for more than ten minutes every part looks the same in every round, and no
 
   const goldens = await Promise.all(
     names
-      .filter((name) => name !== 'plasma')
+      .filter((name) => name === 'title' || name === 'stars')
       .map((name) =>
         checkGolden({ golden: goldenOf(name), capture: paths[chosen(name, states)] ?? '', failureDir, name }),
       ),
@@ -290,6 +315,9 @@ test('for more than ten minutes every part looks the same in every round, and no
   );
 });
 
+/** For comparing captures: Node runs out of memory when it describes how two pictures differ. */
+const sumOf = (capture: Buffer | undefined): string => (capture ? digestOf(capture).sha256 : 'none');
+
 /** The brightest component in a capture, 0 to 7. */
 const brightest = (capture: Buffer): number =>
   decodePng(capture).rgb.reduce((most, value) => Math.max(most, value), 0) / 0x22;
@@ -297,7 +325,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [-77, 928, 1608, 2292, 2983, 4028].map((after) => begin + after);
+  const changes = [-77, 920, 1600, 2292, 2983, 4028].map((after) => begin + after);
   const window = 105;
   const all = await Promise.all(
     changes.map((from) =>
@@ -353,7 +381,7 @@ test('it looks the same in every wake-up state', async () => {
   );
   pictures.forEach((own, index) =>
     names.forEach((name, part) =>
-      assert.deepEqual(own[part], pictures[0]?.[part], `${name}, wake-up state ${wakeUpStates[index]}`),
+      assert.equal(sumOf(own[part]), sumOf(pictures[0]?.[part]), `${name}, wake-up state ${wakeUpStates[index]}`),
     ),
   );
 });

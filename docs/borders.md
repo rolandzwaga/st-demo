@@ -8,13 +8,8 @@ The code is `src/engine/borders.s`. `effect_picture` uses it with all four borde
 diagnostic picture (`tools/graphics/overscan.ts`) and a raster bar.
 `src/experiments/open_borders.s` opens any combination, for the tests.
 
-The demo itself uses it in two ways (`effects.md`):
-
-- **The plasma** has a handler of its own, made from the macros in `borders.s`, with the
-  same switches at the same cycles and 16 colours per line in between.
-- **The title** opens only the lower border, and not in an interrupt handler. At the end
-  of its frame it waits for the last line, synchronises on the video address in the same
-  way, and switches to 60 Hz for some 80 cycles.
+Every effect of the demo has all four borders open (`effects.md`). Each has a handler of its
+own, with the same switches at the same cycles and its own work in between.
 
 ## The result
 
@@ -106,10 +101,61 @@ same time. `TOP_DELAY` has to make up for it. After the last line only about thr
 next frame. The last two of the displayed lines are in the vertical blank. An effect that
 leaves them out has five.
 
-Three effects use the free pieces: `plasma.s`, `title.s` and `stars.s` (`effects.md`). For
+All effects use the free pieces: `plasma.s`, `title.s`, `stars.s` and `tunnel.s` (`effects.md`). For
 that, `borders.s` has macros for lines in which nothing else happens. A warning for such code:
 on the ST every access to memory waits for a multiple of 4 cycles. So `lea (a5,d2.w),a4` takes 16
 cycles, not the 12 of the 68000's tables. `npm run measure` shows it.
+
+### Without the loop
+
+Code without a loop needs 56 cycles per line for the switches, and has 456 free, 89%:
+
+| Cycle | | Cycles |
+|---|---|---|
+| 508 of the line before | Left border | 20 |
+| 16 | free | 356 |
+| 372 | Right border | 16 |
+| 388 | free | 52 |
+| 440 | Stabiliser | 20 |
+| 460 | free | 48 |
+
+Here an instruction counts from where it begins; it writes 4 cycles later.
+
+**No register holds a value.** The usual switch writes a value from a data register. `tunnel.s`
+writes the address registers instead: `move.w a0,(a0)` with `$ffff8260` in `a0` sets high
+resolution, and `move.w a1,(a1)` with `$ffff820a` in `a1` sets 50 Hz. The chips look only at
+bits 8 and 9 of a word, and in these two addresses they happen to be right. A third register
+with 0 in it does low resolution and 60 Hz. So all eight data registers are free. Hatari's
+source and SYNC's library say the same about the bits.
+
+**Weaving.** `tools/weave/weave.ts` fills the free pieces. It gets their lengths, the steps of
+the work and how long each takes. It looks for an order in which every piece is full to the last
+cycle. Up to eight groups of blocks are begun at the same time, each in a register of its own, so
+that there is always a choice between steps of 16 and of 20 cycles. In the tunnel 0.7% of the
+time is lost.
+
+One rule was found the hard way. `or.l d16(An),Dn` takes 18 cycles, and 20 because the next
+instruction has to wait for memory. In front of a switch it takes 18, and the switch comes 2 cycles
+early. In wake-up states 1 and 3 nothing was to be seen; in 2 and 4 the picture fell apart. So
+no `or.l` may come right before a switch.
+
+### Can the switches be cheaper?
+
+Looked into, and not used:
+
+| Idea | Cycles per line | Why not |
+|---|---|---|
+| Leave the stabiliser out | 36 | 230 bytes are not a multiple of 8, see above |
+| Leave the right border closed at the 60 Hz place, 184 bytes per line | 36 | A multiple of 8, so no stabiliser, but the right border stays |
+| Stabilise within the left border's switch, by way of medium resolution, as Closure by Sync does | 40 | The cycles depend on the wake-up state, so the demo has to find out which one it is. Hatari only knows the patterns it was taught, so it cannot tell us whether ours are right |
+| Open the right border with high resolution | 40 | Leaves 28 broken pixels in the picture |
+
+The most any of them could win is 4% of a line. Filling the free pieces won more: before it the
+tunnel left 16% of the frame unused, with the borders closed.
+
+SYNC's library for programmers supports the STE and all four wake-up states of the ST. For a line
+of 230 bytes it uses the same three switches as we do, at the same cycles in all of them. That is
+a good sign for a real ST, but not a test on one.
 
 ## The picture in memory
 
@@ -143,3 +189,5 @@ missing. It lies outside what Hatari shows.
 - Flix (Delta Force), ["Fullscreen-Programming"](https://pub.dss.in.tum.de/brandt-research/fullscreen.txt).
   The synchronisation and the line layout.
 - Hatari 2.6.1, `src/video.c`: the positions it compares with, in each state.
+- SYNC, [SYNC-scroll](https://git.sync.wtf/sync/SYNC-scroll): which switches open a line in
+  which wake-up state, and how long the line is then. Only read; none of its code is here.
