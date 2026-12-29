@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build, defaultLoadAddress, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { bootChecksum, bootOffsets, sectorBytes, wordSum } from '../../tools/disk/format.ts';
+import { payloadOf } from '../../tools/disk/image.ts';
 import { lightCycle, litPalette } from '../../tools/graphics/lights.ts';
 import { allOpen, displayedLines } from '../../tools/graphics/overscan.ts';
 import { testPalette } from '../../tools/graphics/test-pattern.ts';
@@ -138,9 +139,10 @@ test('two builds from the same sources give the same image, and the manifest des
     };
   };
   const { firstSector, sectorCount, sha256 } = manifest.payload;
+  assert.equal(firstSector, image.readUInt16BE(bootOffsets.firstSector));
+  assert.equal(sectorCount, image.readUInt16BE(bootOffsets.sectorCount));
   assert.deepEqual(manifest.image, { file: 'demo.st', ...digestOf(image) });
-  const stored = image.subarray(firstSector * sectorBytes, (firstSector + sectorCount) * sectorBytes);
-  assert.equal(sha256, digestOf(stored).sha256);
+  assert.equal(sha256, digestOf(payloadOf(image)).sha256);
 });
 
 test('a cold boot reaches the demo without any input, the same way every time', async () => {
@@ -167,6 +169,31 @@ test('a cold boot reaches the demo without any input, the same way every time', 
     // The title is there from 400 to 650 frames after that, for 900.
     bootsAlike('black', [1, 5], { after: reaching(await labelsOf(outDir, 'packed.lst'), 'show'), settled: 900 }),
   ]);
+});
+
+test('each side of the disk is read in one turn', async () => {
+  // It takes the ROM two for a side if it misses the first sector the payload has there. EmuTOS never
+  // does. An original TOS did when that was sector 1, so this is of use with ST_TOS_ROM above all.
+  const outDir = join(dir, 'turns');
+  const { image } = await build({ outDir });
+  const labels = await labelsOf(outDir);
+  const valueOf = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).l`;
+  // 28 sides after the first part. A turn is 10 frames, and unpacking the loading screen takes 9.
+  const frame = 330;
+  const result = await runHatari(
+    {
+      media: { kind: 'floppy', image },
+      display: 'headless',
+      frames: frame + 5,
+      after: reaching(await labelsOf(outDir, 'packed.lst'), 'show'),
+      actions: [{ frame, debuggerCommands: [valueOf('loading_there'), valueOf('loading_bytes')] }],
+    },
+    { outDir: join(dir, 'turns-run') },
+  );
+  assert.ok(result.ok, result.log);
+  const [there, all = 0] = debuggerValues(result.log);
+  assert.ok(all > 100_000);
+  assert.equal(there, all, 'the disk is still being read');
 });
 
 test('a payload that spans both sides of several tracks is loaded completely', async () => {

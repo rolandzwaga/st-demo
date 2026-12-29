@@ -26,6 +26,27 @@ export const firstRootSector = reservedSectors + fatCount * sectorsPerFat;
 export const firstDataSector = firstRootSector + (rootEntries * rootEntryBytes) / sectorBytes;
 export const clusterCount = (totalSectors - firstDataSector) / sectorsPerCluster;
 
+/**
+ * The sectors of a payload that begins at this one, or at the next if it is the first of a side.
+ *
+ * The first sector of each side stays empty. Before it reads, an original TOS has the disk controller
+ * check the track, with the first header that comes by. That is the header of a side's first sector,
+ * so reading it as well would take another turn of the disk (docs/boot-process.md).
+ */
+export const payloadSectors = (first: number, count: number): readonly number[] => {
+  const used = sectorsPerSide - 1;
+  const side = Math.floor(first / sectorsPerSide);
+  const before = Math.max(first % sectorsPerSide, 1) - 1;
+  return Array.from({ length: count }, (_, index) => {
+    const place = before + index;
+    return (side + Math.floor(place / used)) * sectorsPerSide + 1 + (place % used);
+  });
+};
+
+/** `firstDataSector` is the first one of a side. */
+export const firstPayloadSector = firstDataSector + 1;
+export const maxPayloadSectors = ((totalSectors - firstDataSector) / sectorsPerSide) * (sectorsPerSide - 1);
+
 /** Intel byte order, as everything MS-DOS defined on the disk uses. */
 export const word = (value: number): readonly number[] => [value & 0xff, (value >> 8) & 0xff];
 

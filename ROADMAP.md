@@ -107,8 +107,8 @@ Done:
       `$1234` checksum and the conventional loader fields, from the references
       the research cites and from the source of the pinned ROM. All agree.
 - [x] Disk-image builder: a standard 80-track double-sided FAT12 disk with the
-      payload in a fixed, contiguous sector range. It refuses invalid input
-      and checks the finished image.
+      payload in fixed sectors. It refuses invalid input and checks the finished
+      image.
 - [x] Boot sector in position-independent assembly. It uses the conventional
       loader layout and the ROM's `Floprd`; a custom FDC loader is not needed
       (research decision 2). One correction to the research: the ROM does not

@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { biosParameters, firstDataSector, imageBytes, wordSum } from '../../tools/disk/format.ts';
-import { buildImage, imageProblems, partsProblems } from '../../tools/disk/image.ts';
+import {
+  biosParameters,
+  firstPayloadSector,
+  imageBytes,
+  maxPayloadSectors,
+  payloadSectors,
+  totalSectors,
+  wordSum,
+} from '../../tools/disk/format.ts';
+import { buildImage, imageProblems, partsProblems, payloadOf } from '../../tools/disk/image.ts';
 import type { ImageParts } from '../../tools/disk/image.ts';
 import { payloadSum, payloadSumTarget, sealParts, sealPayload } from '../../tools/disk/payload.ts';
 
@@ -43,7 +51,7 @@ test('the boot sector adds up to $1234 and keeps its code', () => {
 
 test('the loader fields say what to load and where, in 68000 byte order', () => {
   assert.equal(image.readUInt16BE(0x20), 1);
-  assert.equal(image.readUInt16BE(0x22), 18);
+  assert.equal(image.readUInt16BE(0x22), 19);
   assert.equal(image.readUInt16BE(0x24), 6);
   assert.equal(image.readUInt32BE(0x26), 0x10000);
   assert.equal(image.readUInt16BE(0x2e), 0, 'and that there is no first part');
@@ -62,18 +70,31 @@ test('a payload in two parts has a sum for the first one too, and the boot secto
   assert.throws(() => buildImage({ ...parts, firstPart: 2 }), /first part of the payload has not been sealed/);
 });
 
-test('the payload is stored at the start of the data area', () => {
-  const at = firstDataSector * 512;
-  assert.deepEqual(image.subarray(at, at + code.length), code);
+test('the payload is stored from the start of the data area on, but never in the first sector of a side', () => {
+  assert.deepEqual(payloadSectors(19, 10), [19, 20, 21, 22, 23, 24, 25, 26, 28, 29]);
+  assert.deepEqual(payloadSectors(18, 2), [19, 20], 'the first one of a side is skipped');
+  assert.deepEqual(payloadSectors(25, 3), [25, 26, 28]);
+  assert.equal(payloadSectors(firstPayloadSector, maxPayloadSectors).at(-1), totalSectors - 1);
+
+  const long = Buffer.from(Array.from({ length: 9000 }, (_, index) => (index * index + (index >> 8)) & 0xff));
+  const payload = sealPayload(long);
+  const disk = buildImage({ ...parts, payload });
+  const side = (first: number, last: number): Buffer => disk.subarray(first * 512, (last + 1) * 512);
+  assert.deepEqual(side(18, 18), Buffer.alloc(512));
+  assert.deepEqual(side(19, 26), payload.subarray(0, 8 * 512));
+  assert.deepEqual(side(27, 27), Buffer.alloc(512));
+  assert.deepEqual(side(28, 35), payload.subarray(8 * 512, 16 * 512));
+  assert.deepEqual(payloadOf(disk), payload);
+  assert.deepEqual(imageProblems(disk), []);
 });
 
 test('the payload is one file whose clusters are chained in both FATs', () => {
   const entry = image.subarray(11 * 512, 11 * 512 + 32);
   assert.equal(entry.toString('latin1', 0, 11), 'DEMO    BIN');
   assert.equal(entry.readUInt16LE(26), 2);
-  assert.equal(entry.readUInt32LE(28), 3072);
-  // Media byte and end mark, then 2 -> 3 -> 4 -> end: three clusters of 1 KiB.
-  const fat = 'f9ffff' + '034000' + 'ff0f00';
+  assert.equal(entry.readUInt32LE(28), 3584, 'with the empty sector in front');
+  // Media byte and end mark, then 2 -> 3 -> 4 -> 5 -> end: four clusters of 1 KiB.
+  const fat = 'f9ffff' + '034000' + '05f0ff';
   assert.equal(image.subarray(512, 521).toString('hex'), fat);
   assert.equal(image.subarray(6 * 512, 6 * 512 + 9).toString('hex'), fat);
 });
@@ -109,7 +130,7 @@ test('a good image has no problems; a damaged one is described', () => {
   assert.match(imageProblems(patched(0x100, [1])).join(), /checksum is wrong/);
   assert.match(imageProblems(patched(0x18, [10])).join(), /BIOS parameters/);
   assert.match(imageProblems(patched(6 * 512 + 3, [0])).join(), /two FATs differ/);
-  assert.match(imageProblems(patched(18 * 512, [1])).join(), /payload is damaged/);
+  assert.match(imageProblems(patched(19 * 512, [1])).join(), /payload is damaged/);
   assert.match(imageProblems(patched(0x22, [0, 1])).join(), /not all in the data area/);
 });
 
@@ -124,7 +145,7 @@ test('parts that would not make a working disk are refused', () => {
   assert.match(problem({ payload: code }), /whole sectors/);
   assert.match(problem({ payload: Buffer.alloc(0) }), /whole sectors/);
   assert.match(problem({ payload: Buffer.alloc(1024) }), /not been sealed/);
-  assert.match(problem({ payload: sealPayload(Buffer.alloc(711 * 1024)) }), /disk holds/);
+  assert.match(problem({ payload: sealPayload(Buffer.alloc(maxPayloadSectors * 512)) }), /disk holds/);
   assert.match(problem({ loadAddress: 0x10001 }), /even/);
   assert.match(problem({ loadAddress: 0xffe00 }), /1 MiB/);
   assert.throws(() => buildImage({ ...parts, loadAddress: 1 }), /Cannot build the image/);
