@@ -79,4 +79,4 @@ image files: its logo, letters, textures and tables are all drawn by code (`effe
 | `uncial.ts` | The alphabet, words, the small font, and the palette of logo and letters |
 | `blades.ts` | Tapered strokes with relief, for engravings and the plasma's pentagram |
 | `logo.ts` | The logo, which is also the loading screen |
-| `scroller.ts`, `stars.ts`, `tunnel.ts`, `plasma.ts` | The data of the effect of that name; `scroller.ts` is the title's |
+| `title.ts`, `scroller.ts`, `stars.ts`, `tunnel.ts`, `plasma.ts` | The data of the effect of that name; `scroller.ts` is the title's text |

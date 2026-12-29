@@ -19,6 +19,7 @@ NORMAL_LINE     equ     63              ; first displayed line, 50 Hz
 FIRST_LINE      equ     34              ; the same with the top border open
 LAST_LINE       equ     262             ; last displayed line, 50 Hz
 END_LINE        equ     310             ; first line after an open bottom border
+BLANK_LINE      equ     308             ; and the first of those that cannot be seen any more
 
 ; How often to look for the first line, 24 cycles each time: a few lines longer
 ; than it takes to come.
@@ -119,6 +120,55 @@ open_top macro
         beq.w   .done                   ; the top border did not open
         neg.w   d5
         lsl.l   d5,d5
+        endm
+
+; For handlers that do other work between the switches, with d7 as their count of lines.
+; A line is switch_left, 89 nops, switch_right, 13, switch_stabilise, 12. At the end of a
+; loop, subq and bne take 4 of the 12.
+
+; line_setting_d7: a line in which nothing is done but to set d7 to \1.
+line_setting_d7 macro
+        switch_left
+        move.w  #\1,d7                  ; 8 cycles
+        wait_nops 87
+        switch_right
+        wait_nops 13
+        switch_stabilise
+        wait_nops 12
+        endm
+
+; lines_idle: d7 lines in which nothing is done.
+lines_idle macro
+.idle\@:
+        switch_left
+        wait_nops 89
+        switch_right
+        wait_nops 13
+        switch_stabilise
+        wait_nops 8
+        subq.w  #1,d7
+        bne.w   .idle\@
+        endm
+
+; open_bottom: line 262, whose end opens the bottom border, and 263. Sets d7 to \1.
+; borders_vbl below has the same with its reasons.
+open_bottom macro
+        switch_left
+        wait_nops 89
+        switch_right
+        wait_nops 13
+        switch_stabilise
+        wait_nops 4
+        move.b  d1,(a1)                 ; cycle 480
+        wait_nops 6
+        switch_left
+        move.b  d0,(a1)                 ; cycle 20
+        move.w  #\1,d7                  ; 8 cycles
+        wait_nops 85
+        switch_right
+        wait_nops 13
+        switch_stabilise
+        wait_nops 12
         endm
 
 ; borders_vbl: level 4 interrupt handler, once per frame. Keeps the CPU for

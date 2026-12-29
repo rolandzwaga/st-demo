@@ -310,9 +310,9 @@ Goal: the demo itself.
 
 Work:
 
-- [x] Choose effects from the candidate lists (spec section 17): a sine scroller in the
-      lower border, two tunnels, a starfield, and a plasma with all borders open and a
-      new palette in every line. Each was measured before it went in.
+- [x] Choose effects from the candidate lists (spec section 17): a title with a
+      sine scroller, two tunnels, a starfield, and a plasma with a new palette in every
+      line. All but the tunnels have all borders open. Each was measured before it went in.
 - [x] Graphics, fonts, music, transitions, final sequencing. The sequence follows the
       tune of phase 7. The parts fade out and in.
 - [x] A loading screen, shown by the boot sector while the rest loads.

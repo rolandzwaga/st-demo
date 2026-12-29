@@ -1,19 +1,19 @@
 /**
- * The letters of Spirits of Doom: uncials of twisted gold ribbon (ribbon.ts), for the logo
+ * The letters of Spirits of Doom: uncials of twisted scarlet metal (ribbon.ts), for the logo
  * and for the fonts, and the colours of both. Pure.
  */
 
 import { lowRes } from './planar.ts';
 import type { Indexed } from './planar.ts';
-import { gild, knots, ribbon } from './ribbon.ts';
+import { polish, knots, ribbon } from './ribbon.ts';
 import type { Ribbon } from './ribbon.ts';
 
-export const goldPalette: readonly number[] = [
-  0x000, 0x002, 0x113, 0x224, 0x335, 0x446, 0x557, 0x777,
-  0x310, 0x420, 0x531, 0x641, 0x752, 0x763, 0x772, 0x700,
+export const logoPalette: readonly number[] = [
+  0x000, 0x002, 0x113, 0x224, 0x335, 0x446, 0x557, 0x776,
+  0x200, 0x300, 0x400, 0x510, 0x610, 0x721, 0x743, 0x700,
 ];
 export const violet = [0, 1, 2, 3, 4, 5, 6] as const;
-export const gold = [8, 9, 10, 11, 12, 13, 14, 7] as const;
+export const scarlet = [8, 9, 10, 11, 12, 13, 14, 7] as const;
 export const red = 15;
 
 export type Uncial = { readonly width: number; readonly curves: string };
@@ -114,10 +114,10 @@ export const word = ({ text, middle, top, scale, gap }: Word): readonly Ribbon[]
   });
 };
 
-/** How a word of this scale is gilded on a screen. */
-export const gilding = (scale: number) => ({
+/** How a word of this scale is polished on a screen. */
+export const polishing = (scale: number) => ({
   ...lowRes,
-  ramp: gold,
+  ramp: scarlet,
   outline: 0,
   edge: scale > 0.6 ? 1.75 : 1.3,
   bands: 47 * scale ** 0.95,
@@ -141,8 +141,8 @@ export const fontSheet = ({ cell, scale, edge }: FontSize): Indexed => {
     // Wide letters are made narrower, so that every one fits.
     const across = Math.min(scale, (cell - 3) / (uncials[character]?.width ?? 1));
     const left = (cell - (uncials[character]?.width ?? 0) * across) / 2;
-    return gild(letter(character, { left, top: (cell - 66 * scale) / 2, scaleX: across, scaleY: scale }), {
-      width: cell, height: cell, ramp: gold, outline: 0, edge, bands: 47 * scale,
+    return polish(letter(character, { left, top: (cell - 66 * scale) / 2, scaleX: across, scaleY: scale }), {
+      width: cell, height: cell, ramp: scarlet, outline: 0, edge, bands: 47 * scale,
     });
   });
   const width = cell * cells.length;

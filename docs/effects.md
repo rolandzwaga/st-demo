@@ -10,17 +10,17 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 990 | 50 | 33% of a frame, and then waits for the lower border | 148 KiB |
+| Title | 990 | 50 | all of it, from the first line to the last | 197 KiB |
 | Tunnel | 683 | 25 | 83% of each of two frames | 493 KiB |
 | Tunnel in the shape of a star | 679 | 25 | the same | 493 KiB |
-| Stars and credits | 700 | 50 | up to 79% of a frame | 255 KiB |
+| Stars and credits | 700 | 50 | all of it, from the first line to the last | 320 KiB |
 | Plasma | 1,044 | 50 | all of it, from the first line to the last | 44 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 18 to 40 frames in black. The tunnels, the stars and the plasma
+Preparing a part takes 18 to 41 frames in black. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins.
 
 Colours pulse on the beat, 2.3 times a second. That is below the three flashes a second
@@ -29,7 +29,8 @@ that accessibility guidelines name as the limit. Keep it so.
 ## The loading screen
 
 The logo, shown by the boot sector while the rest is still loading: `boot-process.md`.
-It fades out when everything is loaded, and the title fades in with the same picture.
+It fades out when everything is loaded. Then the title fades in, with the borders open: the
+loading screen is the middle of its picture.
 
 ## The logo and the letters
 
@@ -39,17 +40,17 @@ repository.
 The style is a bow to Tanis of The Carebears, above all to the logo of their Flashback
 demo. What was taken from looking at it is how it is lit, not its shapes:
 
-- A letter is a ribbon of polished metal, seen almost from its edge (`ribbon.ts`).
+- A letter is a ribbon of polished metal, scarlet here, seen almost from its edge (`ribbon.ts`).
 - The front edge is a thin line, white at its core.
 - The side sweeps away behind it: wide where the stroke is upright, nothing where it is
   level.
 - The side reflects hard bands of light and dark, with a checkerboard in between.
 - Behind it, in cold violet, is something engraved: a seal with a pentagram and a goat
-  (`logo.ts`).
+  (`logo.ts`), and in the borders an outer ring of the seal with rays (`title.ts`).
 
 The letters are uncials, the hand of old church books (`uncial.ts`), so that they suit the
 theme and stay readable. The same shapes make the logo, the text of the title, and the
-small font of the credits. They share one palette: 7 colours of violet, 8 of gold, and red
+small font of the credits. They share one palette: 7 colours of violet, 8 of scarlet, and red
 for the eyes.
 
 ## Title
@@ -60,17 +61,16 @@ frame, and every 8 pixels of it have a height of their own.
 - The text is one long picture in columns of 8 pixels, there twice, the second one
   shifted by 4 pixels. So nothing is shifted while it runs.
 - `movep.l` puts one line of a column into all four planes at once.
-- The text is in the lower border. `title_frame` finds the end of line 262 by watching
-  the video address, synchronises on it to the cycle, and switches to 60 Hz and back
-  (`borders.md`).
+- All four borders are open, so the text is 412 pixels wide: 52 columns. The side borders
+  need three switches at fixed cycles in every line. A column takes about 1,330 cycles. It is cut
+  into four pieces, and each fits between the left and the right switch of a line. So
+  `title_vbl` draws the text for the next picture while it opens the borders of this one, in
+  208 of the 274 lines.
+- With the left border open the picture is 4 pixels further left. So the logo is as well,
+  and its words need not be shifted: they are copied from the loading screen.
 
-| | Works | Fails |
-|---|---|---|
-| To 60 Hz, 4-cycle steps after synchronising | 50 to 76 | up to 49 |
-| Back to 50 Hz | 77 to 92 | up to 76, from 93 |
-
-The code uses 63 and 84, about the middle of both. 128 frames in a row were right in each
-wake-up state.
+What does not always take the same time, such as finding the place in the text, is done by
+`title_frame` between the last line and the next frame.
 
 ## Tunnel
 
@@ -89,15 +89,29 @@ The bass moves it: its wobble pushes the flight forward, and the colours light u
 
 ## Stars
 
-`src/effects/stars.s`. 1,536 stars, each a pixel in three brightnesses, 50 times a second.
+`src/effects/stars.s`. 2,048 stars over the whole monitor, all four borders open, 50 times a
+second.
 
-There are 192 ways from the middle to the edge, 48 in each quarter. `stars_init` works out
-for all 128 steps of each way which word of the screen it is in, and which bit. Eight
-stars follow each other on a way. That leaves a few instructions per star, and
-fewer to take it away again.
+There are 256 ways from the middle to the edge, 64 in each quarter, and a star takes 128
+steps. Eight stars follow each other on a way, 16 steps apart. So after 16 frames each is
+where the one before it was, and there are only 16 different pictures of stars. For each,
+`stars_init` makes a list of the word on the screen and the bit of every star.
+
+`stars_vbl` goes through these lists between the border switches:
+
+| | Lines | Stars per line | Cycles per star |
+|---|---|---|---|
+| Removes those of two frames ago | 108 | 19 | 21.5 to 26 |
+| Draws the new ones | 158 | 13 | 31 to 40 |
+
+What makes that possible is `movem.w`, which loads eight numbers in 44 cycles. The lists
+have them in the order of its registers: four bits, then four places, then the next. With
+closed borders and simpler lists the same machine managed 1,536.
 
 The credits are in the other two bitplanes, so stars and letters do not disturb each
-other. Two letters appear per frame, and a page is wiped 9 lines at a time.
+other. Two letters are drawn in every frame, before the first line. When there are no new
+ones, the last two are drawn once more, so that it always takes the same time. A page is wiped
+by drawing spaces.
 
 ## Plasma
 
@@ -141,7 +155,8 @@ this, and a test compares it with a capture, pixel by pixel.
 `tests/integration/demo.test.ts` boots the floppy image and checks:
 
 - the logo is there while the disk is still loading;
-- the text is where it should be in twelve frames in a row, against a model of it;
+- the whole title, its text included, equals its model in twelve frames in a row;
+- each of the 2,048 stars is where its model says, up to the edges of the monitor;
 - for more than ten minutes, eight rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
 - the plasma equals its model, and the other parts their golden frames;

@@ -2,8 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { logo } from '../../tools/graphics/logo.ts';
-import { allOpen, lineBytes } from '../../tools/graphics/overscan.ts';
+import { allOpen, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
 import {
   cycle,
   pentagramField,
@@ -15,9 +14,10 @@ import {
   waveTable,
 } from '../../tools/graphics/plasma.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
-import { credits, creditsFont, encodeCredits, starWays } from '../../tools/graphics/stars.ts';
+import { credits, creditsFont, encodeCredits, quarter, starsAt, starWays } from '../../tools/graphics/stars.ts';
+import { inTitle, loadingPicture, titleBorder, titlePicture } from '../../tools/graphics/title.ts';
 import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../../tools/graphics/tunnel.ts';
-import { fontOrder, fontSheet, goldPalette, smallFont, uncials } from '../../tools/graphics/uncial.ts';
+import { fontOrder, fontSheet, logoPalette, smallFont, uncials } from '../../tools/graphics/uncial.ts';
 
 const wordsOf = (table: Buffer): readonly number[] =>
   Array.from({ length: table.length / 2 }, (_, index) => table.readUInt16BE(index * 2));
@@ -26,11 +26,24 @@ const signedWordsOf = (table: Buffer): readonly number[] =>
 const isStColour = (colour: number): boolean => (colour & ~0x777) === 0;
 
 test('the logo fills the ordinary screen, with every colour of an ST palette', () => {
-  const { width, height, pixels } = logo();
+  const { width, height, pixels } = loadingPicture();
   assert.deepEqual([width, height, pixels.length], [320, 200, 64_000]);
   assert.equal(new Set(pixels).size, 16);
-  assert.ok(goldPalette.length === 16 && goldPalette.every(isStColour));
-  assert.equal(goldPalette[0], 0, 'the border is black');
+  assert.ok(logoPalette.length === 16 && logoPalette.every(isStColour));
+  assert.equal(logoPalette[0], 0, 'the border is black');
+});
+
+test('the loading screen is the middle of the title, on a boundary of 16 pixels in memory', () => {
+  const [inner, whole] = [loadingPicture(), titlePicture()];
+  const cut = Array.from(
+    { length: inner.pixels.length },
+    (_, index) => whole.pixels[(inTitle.top + Math.floor(index / 320)) * visible.width + inTitle.left + (index % 320)],
+  );
+  assert.deepEqual(cut, inner.pixels);
+  assert.equal((inTitle.left + 4) % 16, 0);
+  assert.equal(titleBorder().length, 160 + 28 * 230 + 200 * (230 - 160));
+  const text = whole.pixels.slice((normal.top + normal.height) * visible.width);
+  assert.ok(text.every((colour) => colour === 0), 'there is nothing where the text is');
 });
 
 test('every character of the font can be told from the others', () => {
@@ -55,31 +68,39 @@ test('the text comes from beyond the right edge and leaves the screen completely
     strip.subarray(column * columnBytes, (column + 1) * columnBytes).some((byte) => byte !== 0),
   );
   assert.ok((lit[0] ?? 0) >= 40, 'a screen of nothing first');
-  assert.ok((lit.at(-1) ?? columns) < columns - 40, 'and last');
+  assert.ok((lit.at(-1) ?? columns) < columns - 52, 'and last');
 });
 
 test('the wave keeps the text within the lower border', () => {
-  const rows = signedWordsOf(scrollWave()).map((offset) => offset / 160);
+  const rows = signedWordsOf(scrollWave()).map((offset) => offset / lineBytes(allOpen));
   assert.ok(rows.every((row) => Number.isInteger(row) && row >= 0 && row <= 12));
 });
 
 test('the stars stay on the screen and never turn back', () => {
   const ways = starWays();
-  assert.equal(ways.length, 48 * 128 * 2);
+  assert.equal(ways.length, 64 * 128 * 2);
   Array.from({ length: ways.length / 2 }, (_, index) => index).forEach((index) => {
     const [x = 0, y = 0] = ways.subarray(index * 2, index * 2 + 2);
-    assert.ok(x < 160 && y < 100);
+    assert.ok(x < quarter.width && y < quarter.height);
     if (index % 128 === 0) return;
     assert.ok(x >= (ways[index * 2 - 2] ?? 0) && y >= (ways[index * 2 - 1] ?? 0), `step ${index % 128}`);
+  });
+});
+
+test('no star is in the first line, which has another width, or beyond the last', () => {
+  Array.from({ length: 128 }, (_, frame) => starsAt(frame)).forEach((stars) => {
+    assert.equal(stars.length, 2048);
+    assert.ok(stars.every(({ x, y }) => x >= 0 && x < 412 && y >= 1 && y <= 272));
   });
 });
 
 test('a page of credits is centred, ends with a negative word, and has a fixed size', () => {
   const words = signedWordsOf(encodeCredits([['', 'AB']]));
   assert.equal(words.length, 160);
-  const place = (30 + 24) * 160 + 9 * 8 + 4;
+  // Half the offset on a screen with open borders: line 83 of the picture, 48 + 9 * 16 pixels in.
+  const place = (160 + (29 + 30 + 24 - 1) * 230 + 24 + 9 * 8 + 4) / 2;
   const [a = NaN, b = NaN] = ['A', 'B'].map((character) => fontOrder.indexOf(character) * 64);
-  assert.deepEqual(words.slice(0, 5), [place, a, place + 8, b, -1]);
+  assert.deepEqual(words.slice(0, 5), [place, a, place + 4, b, -1]);
   assert.throws(() => encodeCredits([['THIS LINE IS MUCH TOO LONG']]), /longer than 20/);
   assert.throws(() => encodeCredits([['~']]), /no "~"/);
   assert.throws(() => encodeCredits([Array<string>(7).fill('A')]), /7 lines/);

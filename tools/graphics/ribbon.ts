@@ -1,5 +1,5 @@
 /**
- * Letters bent out of a ribbon of polished gold and seen on its edge, in homage to the
+ * Letters bent out of a ribbon of polished metal and seen on its edge, in homage to the
  * lettering Tanis of The Carebears drew for the Atari ST. A letter is a curve: the front
  * edge of the ribbon. The ribbon goes back from it to the left or the right, by a width
  * that changes along the curve, so that it is broad in the stems, vanishes where the
@@ -79,7 +79,7 @@ const reflection = ({ reach, dx, dy, at }: Sample, back: number, size: number): 
   return Math.max(0, bands * (1 - 0.72 * back ** 1.4)) + 0.1 * (1 - back);
 };
 
-export type Gilding = {
+export type Polishing = {
   readonly width: number;
   readonly height: number;
   /** The colours of the metal from dark to light. */
@@ -92,9 +92,9 @@ export type Gilding = {
 };
 
 /** Every pixel's colour, or -1 where there is no ribbon. Later ribbons lie on earlier ones. */
-export const gild = (
+export const polish = (
   ribbons: readonly Ribbon[],
-  { width, height, ramp, outline, edge, bands }: Gilding,
+  { width, height, ramp, outline, edge, bands }: Polishing,
 ): Int8Array => {
   const picture = new Int8Array(width * height).fill(-1);
   const put = (x: number, y: number, colour: number): void => {

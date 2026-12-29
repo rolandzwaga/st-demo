@@ -74,6 +74,31 @@ fade_words:
         dbra    d2,fade_words
         rts
 
+; fade_shades: colours in every brightness, for an effect that sets its palette itself.
+;
+; In:       a1.l  colours; a0.l  where to; d3.w  how many
+; Out:      a0  behind FADE_FULL times as many, the darkest first and themselves last
+; Changes:  d0-d2, d4, a2
+; Stack:    4 bytes beyond the return address
+; Interrupts: safe with them on or off
+fade_shades:
+        moveq   #1,d4
+.level: move.w  d4,d0
+        bsr.s   fade_table_of
+        move.w  d3,d2
+        subq.w  #1,d2
+        bsr.s   fade_words
+        suba.w  d3,a1
+        suba.w  d3,a1
+        addq.w  #1,d4
+        cmpi.w  #FADE_FULL,d4
+        bne.s   .level
+        move.w  d3,d2
+        subq.w  #1,d2
+.same:  move.w  (a1)+,(a0)+
+        dbra    d2,.same
+        rts
+
 ; fade_table_of
 ;
 ; In:       d0.w  a level, 1 to 6
