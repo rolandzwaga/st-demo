@@ -34,6 +34,7 @@ import {
   tunnelTurn,
   tunnelView,
 } from '../graphics/tunnel.ts';
+import { vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
 import { loadingTable } from '../graphics/loading.ts';
 import { logoPalette } from '../graphics/uncial.ts';
@@ -100,6 +101,9 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'tunnel.tex': tunnelTexture,
   'tunnel.viw': () => encodeView(tunnelView),
   'tunnel2.viw': () => encodeView(starTunnelView),
+  'vectors.nea': vectorsNearness,
+  'vectors.shr': vectorsShares,
+  'vectors.sin': vectorsSine,
 };
 
 /** Tables of words that pack far better as differences: how many words apart the two are. */
