@@ -14,7 +14,7 @@ the whole monitor; the demo would have 750 sectors now.
 
 These are with nine sectors on each side of a track, and without the title's beam (14 sectors). Now there are eight, which takes EmuTOS 0.7 seconds
 more and saves an original TOS several: `boot-process.md`. The samples of the music came later
-too. They are noise to a packer: 56,652 bytes that become 35,210. Now it is 455,764 bytes in 355 sectors.
+too. They are noise to a packer: 58,216 bytes that become 33,844. Now it is 457,328 bytes in 356 sectors.
 
 ## What is worth how much
 

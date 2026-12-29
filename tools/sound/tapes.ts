@@ -30,7 +30,7 @@ export const waveLength = (note: BassNote): number =>
   Math.round(sampleRate / (f1 * 2 ** (note / 12)));
 
 /** The frames a drum has on the tape. Then the bass comes back in. */
-export const drumFrames = { kick: 8, snare: 8 } as const;
+export const drumFrames = { kick: 9, snare: 12 } as const;
 export type Drum = keyof typeof drumFrames;
 
 const sine = (turns: number): number => Math.sin(2 * Math.PI * turns);
@@ -44,69 +44,58 @@ const noise = (length: number): Float64Array => {
   });
 };
 
-/** A sawtooth without the steps that would alias: rounded over the samples around its jump. */
-const saw = (turns: number, perSample: number): number => {
-  const at = turns - Math.floor(turns);
-  const rounded = at < perSample
-    ? -((1 - at / perSample) ** 2)
-    : at > 1 - perSample ? (1 - (1 - at) / perSample) ** 2 : 0;
-  return 2 * at - 1 - rounded;
+/**
+ * How much a filter lets through of a frequency: 24 dB per octave less above `cutoff`, and more
+ * than all of it right there, the wider `ring` is.
+ */
+const lowPass = (frequency: number, cutoff: number, ring: number): number => {
+  const ratio = frequency / cutoff;
+  return 1 / ((1 - ratio ** 2) ** 2 + (ratio / ring) ** 2);
 };
 
-/** A filter that lets the deep part through, 24 dB per octave, and rings where it begins to cut. */
-const ladder = () => {
-  const poles = new Float64Array(4);
-  return (input: number, cutoff: number, ring: number): number => {
-    const step = 1 - Math.exp((-2 * Math.PI * Math.min(cutoff, 6500)) / sampleRate);
-    let signal = Math.tanh(input - ring * (poles[3] ?? 0));
-    poles.forEach((pole, index) => {
-      signal = pole + step * (signal - pole);
-      poles[index] = signal;
-    });
-    return signal;
-  };
+/** How much of a frequency a mouth lets through that is open for the ones around `centre`. */
+const formant = (frequency: number, centre: number, width: number): number =>
+  1 / (1 + ((frequency - centre) / width) ** 2);
+
+/** How loud the overtones of a bass are, by frequency, when it is this far open: 0 to 1. */
+const overtones: Readonly<Record<Timbre, (open: number) => (frequency: number, number: number) => number>> = {
+  // A sawtooth through a filter that opens.
+  wobble: (open) => (frequency, number) =>
+    (1.15 / number ** 0.5) * lowPass(frequency, 95 * (2200 / 95) ** open, 1.7),
+  // A harder wave through a mouth that goes from "o" to "a".
+  growl: (open) => (frequency, number) =>
+    (3.4 / number ** 0.5) * (
+      0.8 * formant(frequency, 260 + 560 * open, 110)
+      + (0.15 + 0.6 * open) * formant(frequency, 700 + 1500 * open, 220)
+    ),
 };
 
-/** A filter that lets one region through: a vowel is two of them. */
-const resonance = () => {
-  let [low, band] = [0, 0];
-  return (input: number, frequency: number, width: number): number => {
-    const step = 2 * Math.sin((Math.PI * Math.min(frequency, 2500)) / sampleRate);
-    low += step * band;
-    band += step * (input - low - width * band);
-    return band;
-  };
-};
+/** The overtones above this would only be noise. The first one is not from here: see `deep`. */
+const highest = 5000;
 
 /**
- * One whole wobble of a note. The filters have to know what came before, so it goes round twice
- * and the second time is taken.
+ * One whole wobble of a note, as a sum of sines. Their phases never change, only how loud they
+ * are. So any two states that are not too far apart fit together, wherever in the wave. A filter
+ * would shift the phases as it opens, and every jump from one state to the next would click.
  */
 const bassSound = (note: BassNote, timbre: Timbre): Float64Array => {
   const wave = waveLength(note);
   const round = wave * wobbleStates;
-  const [filter, vowel1, vowel2] = [ladder(), resonance(), resonance()];
-  const sound = Float64Array.from({ length: 2 * round }, (_, index) => {
-    const turns = index / wave;
-    // How far the filter is open.
+  const sines = Float64Array.from({ length: wave }, (_, index) => sine(index / wave));
+  const numbers = Array.from({ length: Math.floor((highest * wave) / sampleRate) }, (_, index) => index + 1)
+    .slice(1);
+  return Float64Array.from({ length: round }, (_, index) => {
+    // How far it is open.
     const open = 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / round);
-    // The second sawtooth gains one turn per wobble on the first: they drift apart, and the round closes.
-    const drift = (index / round) * 1;
-    const sub = 0.5 * sine(turns);
-    if (timbre === 'wobble') {
-      const saws = 0.5 * saw(turns, 1 / wave) + 0.5 * saw(turns + drift, 1 / wave)
-        + 0.35 * saw(2 * turns + drift, 2 / wave);
-      const filtered = filter(1.6 * saws, 90 * (4200 / 90) ** open, 2.4);
-      return Math.tanh(2.4 * filtered) * (0.55 + 0.45 * open) + sub;
-    }
-    // A wave bent by another one three times as fast, more so the wider it is open, and a mouth
-    // that opens from "o" to "a".
-    const bent = sine(turns + (0.15 + 0.7 * open) * sine(3 * turns + drift));
-    const rough = Math.tanh(3 * (bent + 0.6 * saw(turns + drift, 1 / wave)));
-    const mouth = 1.3 * vowel1(rough, 300 + 550 * open, 0.35) + 0.9 * vowel2(rough, 750 + 1500 * open ** 2, 0.25);
-    return Math.tanh(1.5 * mouth) * (0.5 + 0.5 * open) + sub;
+    const loudness = overtones[timbre](open);
+    const above = numbers.reduce(
+      (sum, number) => sum + loudness((number * sampleRate) / wave, number) * (sines[(index * number) % wave] ?? 0),
+      0,
+    );
+    // The deep part always stays. Small loudspeakers have only its overtone.
+    const deep = 0.46 * (sines[index % wave] ?? 0) + 0.12 * (sines[(2 * index) % wave] ?? 0);
+    return (0.4 + 0.35 * open) * Math.tanh(above) + deep;
   });
-  return sound.slice(round);
 };
 
 const drumSound = (drum: Drum): Float64Array => {
@@ -118,13 +107,17 @@ const drumSound = (drum: Drum): Float64Array => {
     const end = Math.min(1, (length - index) / samplesPerFrame);
     const now = hiss[index] ?? 0;
     if (drum === 'kick') {
-      const body = sine(46 * time + (190 / 32) * (1 - Math.exp(-32 * time)));
-      return end * (1.5 * body * Math.exp(-9 * time) + (time < 0.004 ? 0.6 * now : 0));
+      // A blow that falls into the body, and stays at full height for half of its time.
+      const body = sine(48 * time + (300 / 42) * (1 - Math.exp(-42 * time)));
+      const click = time < 0.006 ? 0.8 * now * (1 - time / 0.006) : 0;
+      return end * (3.2 * body * Math.exp(-11 * time) + click);
     }
-    const sharp = now - (hiss[index - 1] ?? 0);
+    const sharp = now - 0.6 * (hiss[index - 1] ?? 0);
+    // The skin falls a little in pitch, too.
+    const skin = sine(185 * time + 1.6 * (1 - Math.exp(-60 * time)));
     return end * (
-      0.75 * sharp * Math.exp(-14 * time)
-      + 0.85 * (sine(188 * time) + 0.6 * sine(330 * time)) * Math.exp(-20 * time)
+      1.5 * skin * Math.exp(-17 * time)
+      + 1.5 * sharp * (0.35 * Math.exp(-45 * time) + 0.65 * Math.exp(-10 * time))
     );
   });
 };
@@ -139,7 +132,7 @@ type Piece = { readonly name: string; readonly sound: Float64Array };
 const lowest = -2;
 
 const bassPiece = (note: BassNote, timbre: Timbre): Piece => {
-  const sound = finished(bassSound(note, timbre), 1.35);
+  const sound = finished(bassSound(note, timbre), 1.12);
   // A frame that begins in the last wave goes on in the first ones.
   return {
     name: `${timbre} ${note}`,
@@ -151,8 +144,8 @@ const pieces: readonly Piece[] = [
   // The first one: samples.s plays it when the tune has no samples.
   { name: 'nothing', sound: new Float64Array(samplesPerFrame).fill(lowest) },
   { name: 'silence', sound: new Float64Array(samplesPerFrame) },
-  { name: 'kick', sound: finished(drumSound('kick'), 1.5) },
-  { name: 'snare', sound: finished(drumSound('snare'), 1.5) },
+  { name: 'kick', sound: finished(drumSound('kick'), 1.6) },
+  { name: 'snare', sound: finished(drumSound('snare'), 3.2) },
   ...timbres.flatMap((timbre) => bassNotes.map((note) => bassPiece(note, timbre))),
 ];
 

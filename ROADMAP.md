@@ -426,7 +426,7 @@ The seven gaps of research section 13, and where each is settled:
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
 | 5 | Usable cycle budget for the first raster routine | Phase 3 | Measured: 158 of 512 cycles per scanline for one colour change |
 | 6 | Which YM2149 player | Phase 6 | Closed: our own, which plays prepared register values (`docs/sound.md`) |
-| 7 | Safest way to reclaim memory after boot | Phase 5 | Closed: the ROM's screen is taken, and its low memory from `$22B4` on (`docs/engine.md`) |
+| 7 | Safest way to reclaim memory after boot | Phase 5 | Closed: the ROM's screen is taken, and its low memory from `$1C98` on (`docs/engine.md`) |
 
 Found while building the environment, and not in either document:
 

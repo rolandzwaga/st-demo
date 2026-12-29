@@ -48,10 +48,10 @@ const pitch = (semitones: number): number => f1 * 2 ** (semitones / 12);
 const octave = 12;
 
 const chords = {
-  f: { root: 0, notes: [0, 3, 7] },
-  db: { root: -4, notes: [-4, 0, 3] },
-  ab: { root: 3, notes: [3, 7, 10] },
-  eb: { root: -2, notes: [-2, 2, 5] },
+  f: { root: 0, notes: [0, 3, 7, 10] },
+  db: { root: -4, notes: [-4, 0, 3, 7] },
+  ab: { root: 3, notes: [3, 7, 10, 14] },
+  eb: { root: -2, notes: [-2, 2, 5, 8] },
 } as const;
 type Chord = keyof typeof chords;
 
@@ -66,7 +66,7 @@ type Bar = {
   /** 16 steps: k kick, s snare, h hi-hat, o open hi-hat, r roll, . nothing. */
   readonly drums: string;
   readonly wobble?: readonly [Wobble, Wobble, Wobble, Wobble];
-  /** The drop's second time round: noise at the top of every wobble. */
+  /** The drop's second time round: the other sound of the bass. */
   readonly growl?: boolean;
 };
 
@@ -174,15 +174,27 @@ const kicksWithin = (frame: number, frames: number): boolean => {
   return drumAt(now) === 'k' && frame - frameOfStep(now) < frames;
 };
 
+/** What the bass of the quiet parts does in a bar: 0 its note, + an octave higher, . goes on. */
+const bassLines = {
+  intro: '0...............',
+  break: '0.....0.+..0..+.',
+  fill: '0..0..+.0..0+.0.',
+} as const;
+
 /**
  * Bass of the quiet parts: the envelope as a triangle wave, which a tone cuts off half of the
  * time. The tone is a little higher, so it cuts another half all the time, and the sound turns
- * slowly from dull to sharp and back, about once per bar. It makes way for the kick.
+ * slowly from dull to sharp and back, about once per bar. It makes way for the kick, and stops
+ * for a frame before each new note.
  */
-const bass = (moment: Moment, semitones: number): { voice: Voice; shared: Shared } => {
-  const period = envelopePeriod(2 * pitch(semitones));
+const bass = (moment: Moment, root: number, line: string): { voice: Voice; shared: Shared } => {
+  const before = line.slice(0, moment.step + 1);
+  const isHigh = before.lastIndexOf('+') > before.lastIndexOf('0');
+  const next = momentAt(moment.frame + 1);
+  const ends = next.step !== moment.step && line[next.step] !== '.';
+  const period = envelopePeriod(2 * pitch(root + (isHigh ? octave : 0)));
   return {
-    voice: kicksWithin(moment.frame, 3)
+    voice: ends || kicksWithin(moment.frame, 3)
       ? silent
       : { tone: envelopeFrequency(period) / 2 + 0.6, volume: envelope },
     shared: { envelopePeriod: period },
@@ -211,27 +223,38 @@ const roundOf = ({ sinceBeat }: Moment, wobble: Exclude<Wobble, 'rest'>): number
   return wobble === 'scream' ? 0.5 + beat / 2 : (wobble * beat) % 1;
 };
 
+/** Frames after a drum in which the bass opens again, so that there is room around the hit. */
+const recovery = 5;
+
+/** The same side of the round, but nearer to where it is closed: 0 is closed, 1 as it was. */
+const held = (round: number, part: number): number =>
+  round < 0.5 ? round * part : 1 - (1 - round) * part;
+
 /**
  * Bass and drums of the drops, from the tape. Only one of them at a time: a drum takes the
- * bass away for 8 frames, which is what a studio does to make it hit.
+ * bass away while it sounds, which is what a studio does to make it hit.
  */
 const tapeAt = (moment: Moment, now: Bar): OnTape => {
   const { root } = chords[now.chord];
   const wobble = now.wobble?.[moment.beat] ?? 'rest';
-  const round = wobble === 'rest' ? 0 : roundOf(moment, wobble);
-  const open = 0.5 - 0.5 * Math.cos(2 * Math.PI * round);
-  const level = Math.round(15 * open);
   const step = Math.floor(moment.frame / stepFrames);
-  const struck = [step, step - 1].find((each) => sampledDrums[drumAt(each)] !== undefined);
+  const struck = [step, step - 1, step - 2, step - 3].find((each) => sampledDrums[drumAt(each)] !== undefined);
   const drum = struck === undefined ? undefined : sampledDrums[drumAt(struck)];
   const age = struck === undefined ? Infinity : moment.frame - frameOfStep(struck);
+  const back = drum === undefined ? 1 : Math.min(1, Math.max(0, age - drumFrames[drum] + 1) / recovery);
+  const round = wobble === 'rest' ? 0 : held(roundOf(moment, wobble), back);
+  const level = Math.round(15 * (0.5 - 0.5 * Math.cos(2 * Math.PI * round)));
   if (drum !== undefined && age < drumFrames[drum]) return { from: drumOnTape(drum, age), wobble: level };
+  // A gap of one frame before each drum: the ear hears the hit after it as harder.
+  const nextStep = Math.floor((moment.frame + 1) / stepFrames);
+  const isGap = nextStep !== step && sampledDrums[drumAt(nextStep)] !== undefined;
+  if (isGap) return { from: silenceAt, wobble: level };
   if (wobble === 'rest' && moment.sinceBeat > 6) return { from: silenceAt, wobble: 0 };
   return {
     from: bassAt(
       now.growl === true || wobble === 'scream' ? 'growl' : 'wobble',
       root,
-      Math.floor(round * wobbleStates),
+      Math.floor(round * wobbleStates) % wobbleStates,
       (moment.frame * samplesPerFrame) % waveLength(root),
     ),
     wobble: level,
@@ -248,33 +271,65 @@ const above = (moment: Moment, now: Bar): Voice => {
       volume: Math.max(0, Math.round(12 - 6 * age)),
     };
   }
-  return now.growl === true ? pluck(moment, now.chord, 9, 0) : silent;
+  return now.growl === true ? pluck(moment, 9, 0) : silent;
 };
 
-/** A plucked arpeggio in sixteenths, an octave higher in every other group of three. */
-const pluck = ({ step, sinceStep }: Moment, chord: Chord, loudest: number, up: number): Voice => {
-  const { notes } = chords[chord];
-  const note = notes[step % notes.length] ?? 0;
+/** The echoes come three sixteenths later, which is 16 frames. */
+const echoFrames = 3 * stepFrames;
+
+/** A plucked arpeggio in sixteenths, an octave higher in every other group of four. */
+const plucked = ({ step, bar: index }: Moment): number => {
+  const { notes } = chords[bars[index]?.chord ?? 'f'];
   const high = Math.floor(step / notes.length) % 2 === 1 ? octave : 0;
+  return (notes[step % notes.length] ?? 0) + 3 * octave + high;
+};
+
+/** These sixteenths are louder: three against the four of the beat. */
+const accents = 'x..x..x..x..x.x.';
+
+/** A note, and in the second half of its time the echo of an earlier one. */
+const pluck = (moment: Moment, loudest: number, up: number): Voice => {
+  const { step, sinceStep, frame } = moment;
+  const accent = accents[step] === 'x' ? 0 : 2;
+  const echoes = sinceStep >= 3 && frame >= echoFrames;
   return {
-    tone: pitch(note + 3 * octave + high + up),
-    volume: Math.max(0, loudest - sinceStep * 2),
+    tone: pitch((echoes ? plucked(momentAt(frame - echoFrames)) : plucked(moment)) + up),
+    volume: Math.max(0, echoes ? loudest - 3 - sinceStep : loudest - accent - sinceStep * 2),
   };
 };
 
-/** A slow melody for the quiet parts, two notes per bar. */
-const melody: readonly number[] = [12, 15, 12, 7, 8, 12, 15, 19, 15, 14, 10, 7, 10, 14, 17, 14];
+/** A slow melody for the quiet parts: two long notes per bar, each with a short one that leads on. */
+const melody: readonly (readonly [number, number])[] = [
+  [12, 10], [15, 14], [12, 8], [7, 7], [8, 10], [12, 14], [15, 17], [19, 17],
+  [15, 17], [14, 12], [10, 8], [7, 8], [10, 12], [14, 15], [17, 15], [14, 10],
+];
 
 const melodyVoice = ({ bar: index, step, frame }: Moment): Voice => {
   const half = Math.floor(step / 8);
-  const note = melody[(index * 2 + half) % melody.length] ?? 0;
-  const age = frame - frameOfStep(index * stepsPerBar + half * 8);
-  const vibrato = age < 12 ? 0 : 0.2 * Math.sin((age - 12) * 0.6);
+  const [long, short] = melody[(index * 2 + half) % melody.length] ?? [0, 0];
+  const leads = step % 8 >= 6;
+  const age = frame - frameOfStep(index * stepsPerBar + half * 8 + (leads ? 6 : 0));
+  const vibrato = age < 12 ? 0 : Math.min(0.3, (age - 12) * 0.02) * Math.sin((age - 12) * 0.6);
+  // It begins an octave higher, for one frame: that is what makes it start.
   return {
-    tone: pitch(note + 3 * octave + vibrato),
-    volume: Math.max(5, 12 - Math.floor(age / 6)),
+    tone: pitch((leads ? short : long) + 3 * octave + vibrato + (age === 0 ? octave : 0)),
+    volume: Math.max(6, (leads ? 10 : 13) - Math.floor(age / 5)),
   };
 };
+
+/** The arpeggio below the melody. Between its notes the melody comes back, quietly. */
+const answered = (moment: Moment, loudest: number): Voice => {
+  const { sinceStep, frame } = moment;
+  if (sinceStep < 3) return pluck(moment, loudest, 0);
+  const echo = melodyVoice(momentAt(frame - echoFrames));
+  return { ...echo, volume: Math.max(0, echo.volume - 5) };
+};
+
+/** Noise that gets higher and louder all through a build-up. */
+const riser = (done: number): Sound => ({
+  voice: { noise: true, volume: 2 + Math.round(8 * done) },
+  noisePeriod: Math.max(1, Math.round(31 * (1 - done))),
+});
 
 type Layers = {
   readonly voices: readonly [Voice, Voice, Voice];
@@ -285,53 +340,66 @@ type Layers = {
 const layersAt = (moment: Moment, now: Bar): Layers => {
   const { root } = chords[now.chord];
   const drum = drumSound(moment);
-  const sub = bass(moment, root);
   const third = (otherwise: Voice): Voice => drum?.voice ?? otherwise;
-  const shared: Shared = { ...sub.shared, noisePeriod: drum?.noisePeriod ?? 3 };
+  const quietBass = (line: string) => {
+    const { voice, shared } = bass(moment, root, line);
+    return { voice, shared: { ...shared, noisePeriod: drum?.noisePeriod ?? 3 } };
+  };
   switch (now.section) {
-    case 'intro':
-      return {
-        voices: [
-          moment.bar < 4 ? silent : sub.voice,
-          moment.bar < 2 ? pluck(moment, now.chord, 12, 0) : melodyVoice(moment),
-          third(moment.bar < 2 ? silent : pluck(moment, now.chord, 9, 0)),
-        ],
-        shared,
-      };
-    case 'break':
-      return {
-        voices: [sub.voice, melodyVoice(moment), third(pluck(moment, now.chord, 9, 0))],
-        shared,
-      };
+    case 'intro': {
+      const { voice, shared } = quietBass(bassLines.intro);
+      const later = momentAt(moment.frame - echoFrames);
+      return moment.bar < 2
+        ? {
+            voices: [
+              silent,
+              pluck(moment, 12, 0),
+              // The same once more, later, quieter and a little out of tune.
+              third(moment.frame < echoFrames ? silent : pluck(later, 8, 0.12)),
+            ],
+            shared,
+          }
+        : {
+            voices: [moment.bar < 4 ? silent : voice, melodyVoice(moment), third(answered(moment, 9))],
+            shared,
+          };
+    }
+    case 'break': {
+      const { voice, shared } = quietBass(bassLines.break);
+      return { voices: [voice, melodyVoice(moment), third(answered(moment, 9))], shared };
+    }
     case 'build': {
+      const shared: Shared = { noisePeriod: drum?.noisePeriod ?? 3 };
       // The last half bar before a drop is silent.
       const isLast = bars[moment.bar + 1]?.section === 'drop';
       if (isLast && moment.step >= 8) return { voices: [silent, silent, silent], shared };
-      const firstBar = bars.findLastIndex(
+      const first = 1 + bars.findLastIndex(
         ({ section }, index) => index < moment.bar && section !== 'build',
       );
-      const rise = moment.frame - frameOfBar(firstBar + 1);
+      const length = bars.slice(first).findIndex(({ section }) => section !== 'build');
+      const rise = moment.frame - frameOfBar(first);
+      const noise = riser(rise / (frameOfBar(first + length) - frameOfBar(first)));
       return {
         voices: [
           { tone: pitch(2 * octave + rise / 12), volume: Math.min(12, 6 + Math.floor(rise / 40)) },
-          pluck(moment, now.chord, 12, isLast ? octave : 0),
-          third(silent),
+          pluck(moment, 12, isLast ? octave : 0),
+          third(noise.voice),
         ],
-        shared,
+        shared: { noisePeriod: drum?.noisePeriod ?? noise.noisePeriod ?? 3 },
       };
     }
     case 'drop': {
       if (withoutSamples.some(({ from, to }) => moment.frame >= from && moment.frame < to)) {
-        return { voices: [sub.voice, pluck(moment, now.chord, 13, octave), third(silent)], shared };
+        const { voice, shared } = quietBass(bassLines.fill);
+        return { voices: [voice, pluck(moment, 13, octave), third(silent)], shared };
       }
-      const crack = drum !== undefined && drum.voice.noise === true && !kicksWithin(moment.frame, 8);
+      // What is too high for the tape: the crack of a kick and of a snare.
+      const crack: Voice | undefined = kicksWithin(moment.frame, 2)
+        ? { noise: true, volume: kicksWithin(moment.frame, 1) ? 14 : 10 }
+        : drum?.voice.noise === true ? { noise: true, volume: drum.voice.volume } : undefined;
       return {
-        voices: [
-          silent,
-          silent,
-          crack ? { noise: true, volume: drum.voice.volume } : above(moment, now),
-        ],
-        shared,
+        voices: [silent, silent, crack ?? above(moment, now)],
+        shared: { noisePeriod: drum?.noisePeriod ?? 3 },
         samples: tapeAt(moment, now),
       };
     }
