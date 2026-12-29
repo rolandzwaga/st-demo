@@ -25,9 +25,9 @@ with EmuTOS 1.4 UK under the project's machine profile.
 |---|---|
 | The ROM's own screen, white | until about 340, 7 seconds |
 | Black, then the loading screen | 392 or 400, 8 seconds |
-| Everything is loaded | about 645, 13 seconds |
+| Everything is loaded | about 655, 13 seconds |
 | It is unpacked, and the drive has stopped | about 738 |
-| The first effect | 776 or 784, 16 seconds; it differs from boot to boot |
+| The first effect | 784 or 792, 16 seconds; it differs from boot to boot |
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.
@@ -80,7 +80,7 @@ The boot sector:
 | `$20` | `ldmode` | 1: load sectors, not a file |
 | `$22` | `ssect`, first sector | 18 |
 | `$24` | `sectcnt`, number of sectors | |
-| `$26` | `ldaddr`, load address | `$62600`, behind the unpacked demo |
+| `$26` | `ldaddr`, load address | `$67700`, behind the unpacked demo |
 | `$2A` | `fatbuf` | 0, unused |
 | `$2E` | `fname`; only we use it for this | After how many sectors the payload is called a first time, 0 for never |
 | `$3A` | Code | |
@@ -143,7 +143,7 @@ When the ROM calls the boot sector (measured):
 | Boot drive | `_bootdev` (`$446`) = 0 |
 | Interrupts | On, and served by the ROM. `Floprd` needs them. |
 
-When the payload is entered: as above, with the packed payload at `$62600` and, unpacked, the demo at
+When the payload is entered: as above, with the packed payload at `$67700` and, unpacked, the demo at
 `$10000`. The demo
 then has:
 

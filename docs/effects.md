@@ -10,9 +10,9 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 990 | 50 | all of it, from the first line to the last | 269 KiB |
-| Tunnel | 683 | 25 | 83% of each of two frames | 493 KiB |
-| Tunnel in the shape of a star | 679 | 25 | the same | 493 KiB |
+| Title | 977 | 50 | all of it, from the first line to the last | 269 KiB |
+| Tunnel | 683 | 25 | two frames, both from the first line to the last | 319 KiB |
+| Tunnel in the shape of a star | 692 | 25 | the same | 319 KiB |
 | Stars, credits and a cross | 700 | 50 | all of it, from the first line to the last | 329 KiB |
 | Plasma | 1,044 | 50 | all of it, from the first line to the last | 44 KiB |
 
@@ -20,8 +20,20 @@ The changes follow the tune: the tunnels come in on its first drop and the plasm
 the second. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 18 to 41 frames in black. The tunnels, the stars and the plasma
+Preparing a part takes 19 to 47 frames in black. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins.
+
+Where the time goes: cycles of a frame in which the processor waits, out of 160,256, over 20
+frames of each part.
+
+| Part | Waiting | |
+|---|---|---|
+| Title | 74,661 | 47% |
+| Tunnels | 19,087 | 12% |
+| Stars | 26,474 | 17% |
+| Plasma | 86,711 | 54% |
+
+Before the first line everything waits, for some 16,400 cycles in most parts.
 
 Colours pulse on the beat, 2.3 times a second. That is below the three flashes a second
 that accessibility guidelines name as the limit. Keep it so.
@@ -79,16 +91,38 @@ What does not always take the same time, such as finding the place in the text, 
 
 ## Tunnel
 
-`src/effects/tunnel.s`. 80 x 50 blocks of 4 x 4 pixels, a texture of 64 x 64, three
-degrees of darkness.
+`src/effects/tunnel.s` and `tools/graphics/tunnel.ts`. 104 x 68 blocks of 4 x 4 pixels over
+the whole monitor, all four borders open, a texture of 64 x 64, and light that falls off
+pixel by pixel.
 
-For every block a table says which place of the texture it shows and how dark. That never
-changes. To fly on or turn, the texture is read from another starting point. So
-`tunnel_init` turns the table into a program: for each two blocks a `move.l`, an `or.l`
-and four `movep.l`, 48 KB of code without a loop. Drawing is running that program.
+For every block a table says which place of the texture it shows and how light it is. That
+never changes. To fly on or turn, the texture is read from another starting point.
 
-It needs 1.66 frames, so there is a new picture in every second one. The second tunnel is
-another table: a star in place of the circle.
+- **The light costs nothing.** It is in planes 2 and 3, 16 degrees of it, dithered.
+  `tunnel_init` draws it once and nothing touches it again. The palette makes the light darken
+  whatever is in planes 0 and 1.
+- **The texture** has four colours, in planes 0 and 1. It is there four times, moved by 4
+  pixels each time. So a `move.l` and three `or.l` collect four blocks, and four `move.l` put
+  them into their four lines. That is 140 cycles for 64 pixels.
+- **Drawing is a program without a loop**, 66 KB, which `tunnel_init` writes from the
+  table. It has the switches that open the borders in it as well. Which instruction comes when
+  was worked out beforehand, so that they fill the time between two switches to the last
+  cycle: weaving, see `borders.md`.
+
+A picture takes two frames, the upper half in one and the lower half in the other, each while
+the borders of the picture before it are opened. Of the 140,052 cycles from the first line to
+the last visible one:
+
+| | Cycles | |
+|---|---|---|
+| Drawing | 123,760 | 88.4% |
+| Switches | 15,320 | 10.9% |
+| Nothing fits | 972 | 0.7% |
+
+The tunnel before this one drew 80 x 50 blocks with the borders closed, in three degrees of
+darkness, and was idle for 16% of the time. This one draws 77% more blocks.
+
+The second tunnel is another table: a star in place of the circle.
 
 The bass moves it: its wobble pushes the flight forward, and the colours light up on every beat.
 

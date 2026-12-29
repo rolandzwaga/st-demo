@@ -22,7 +22,16 @@ import { encodeStrip, scrollText, scrollWave, stripColumns } from '../graphics/s
 import { sineTable } from '../graphics/tables.ts';
 import { loadingPicture, titleBorder, titleChanges } from '../graphics/title.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
-import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../graphics/tunnel.ts';
+import {
+  encodeView,
+  starTunnelView,
+  tunnelLights,
+  tunnelPalettes,
+  tunnelProgram,
+  tunnelTexture,
+  tunnelTurn,
+  tunnelView,
+} from '../graphics/tunnel.ts';
 import { logoPalette } from '../graphics/uncial.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
@@ -68,8 +77,10 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'title.col': () => stripColumns(encodeStrip(scrollText)).columns,
   'title.tab': scrollWave,
   'title.txt': () => stripColumns(encodeStrip(scrollText)).order,
+  'tunnel.lgt': tunnelLights,
   'tunnel.pal': tunnelPalettes,
-  'tunnel.tab': () => sineTable(256, 40),
+  'tunnel.prg': tunnelProgram,
+  'tunnel.tab': tunnelTurn,
   'tunnel.tex': tunnelTexture,
   'tunnel.viw': () => encodeView(tunnelView),
   'tunnel2.viw': () => encodeView(starTunnelView),

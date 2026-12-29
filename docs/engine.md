@@ -9,9 +9,9 @@ over. It never returns to the ROM.
 
 ```text
 sequence:
-        dc.l    effect_title,990,0
+        dc.l    effect_title,977,0
         dc.l    effect_tunnel,683,tunnel_view
-        dc.l    effect_tunnel,679,tunnel_star
+        dc.l    effect_tunnel,692,tunnel_star
         dc.l    effect_stars,700,0
         dc.l    effect_plasma,1044,0
         dc.l    0
@@ -56,14 +56,14 @@ The engine runs it like this:
 of brightness, `fade_level` 1 to 7, and three frames at each, so a fade takes 18 frames to or
 from full brightness. An ST component has eight values, so white takes even steps of one.
 Between the two fades the screen is black for as long as clearing the memory and `init`
-take: 18 to 41 frames.
+take: 19 to 47 frames.
 
 `fade_level` follows from the frames an effect has had and has left. With `vbl_handler`, the
 engine sets the darker palette itself. That leaves two things to the effect:
 
 - What it writes to the palette has to go through `fade_colour` or `fade_palette`.
 - With an interrupt handler of its own it gets its palette once, at full brightness, and has
-  to follow `fade_level` itself. `plasma.s`, `title.s` and `stars.s` do: `fade_shades` makes
+  to follow `fade_level` itself. All effects of the demo do: `fade_shades` makes
   their colours at every level beforehand. `borders_vbl` does not fade.
 
 ## The contract
@@ -115,10 +115,10 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$800`-`$FFFF` | 62 KiB | The ROM's memory, and free memory below the load address |
 | `$10000`-`loading_end` | 32 KiB | The loading screen (`boot-process.md`) |
 | `main`-`data_start` | 11 KiB | Code |
-| `data_start`-`stack_end` | 286 KiB | Data: pictures, tables, the tune |
+| `data_start`-`stack_end` | 337 KiB | Data: pictures, tables, the tune |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune_room`-`effect_memory` | 128 KiB | The tune as it is played (`sound.md`) |
-| `effect_memory` to the end of RAM | 502 KiB | The running effect's. The tunnel needs the most and leaves 9 KiB. |
+| `effect_memory` to the end of RAM | 482 KiB | The running effect's. The stars need the most and leave 153 KiB. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more
