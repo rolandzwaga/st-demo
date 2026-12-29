@@ -29,7 +29,7 @@ The limits:
 - One set of register values per frame. Sounds that need the chip to be written
   faster (sampled drums, SID voices, sync-buzzer) are not possible. They need a
   timer interrupt, and none can be served while the borders are open.
-- The tune is not packed, and is loaded with the rest of the demo.
+- The tune is loaded with the rest of the demo, and packed like it (`packing.md`).
 
 ## The routines
 
@@ -101,8 +101,8 @@ the address of the next record in every record there is no end to look for: 28 c
 
 The price is memory: 128 KiB for the present tune, with 639 KiB still free. The wide
 records are made on the ST and not on the host, because on the disk they would add
-some 3 seconds to the loading time (estimated from the loading times of two builds). If memory gets short, the old player is in the
-repository's history, in the version of phase 7.
+to the loading time. If memory gets short, the old player is in the repository's history, in
+the version of phase 7.
 
 ## Where music can come from
 

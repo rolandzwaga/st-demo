@@ -311,11 +311,13 @@ Goal: the demo itself.
 Work:
 
 - [x] Choose effects from the candidate lists (spec section 17): a title with a
-      sine scroller, two tunnels, a starfield, and a plasma with a new palette in every
-      line. All but the tunnels have all borders open. Each was measured before it went in.
+      sine scroller, two tunnels, a starfield with a cross in it, and a plasma with a new
+      palette in every line. All but the tunnels have all borders open. Each was measured
+      before it went in.
 - [x] Graphics, fonts, music, transitions, final sequencing. The sequence follows the
       tune of phase 7. The parts fade out and in.
 - [x] A loading screen, shown by the boot sector while the rest loads.
+- [x] The rest packed, which makes loading 8 seconds shorter (`docs/packing.md`).
 - [x] A logo and a font for Spirits of Doom, in a style learnt from Tanis of The
       Carebears, drawn by code.
 - [x] Soak test longer than ten minutes, covering transitions and music: eight

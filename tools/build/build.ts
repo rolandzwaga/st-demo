@@ -17,6 +17,7 @@ import { toColourWords, toPaletteWords, toPlanar } from '../graphics/planar.ts';
 import { pentagramField, plasmaColours, plasmaPicture, waves, waveTable } from '../graphics/plasma.ts';
 import { crossProgram, encodeProgram } from '../graphics/cross.ts';
 import { creditsFont, credits, encodeCredits, starColours, starWays } from '../graphics/stars.ts';
+import { pack, toDifferences, unpack } from '../pack/pack.ts';
 import { encodeStrip, scrollText, scrollWave, stripColumns } from '../graphics/scroller.ts';
 import { sineTable } from '../graphics/tables.ts';
 import { loadingPicture, titleBorder, titleChanges } from '../graphics/title.ts';
@@ -37,6 +38,8 @@ export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '
 
 export const bootSource = join(repoRoot, 'src', 'boot', 'bootsector.s');
 export const payloadSource = join(repoRoot, 'src', 'demo', 'main.s');
+/** What unpacks a payload with a loading screen. */
+const packedSource = join(repoRoot, 'src', 'demo', 'packed.s');
 /** The picture and the box, with the demo's engine and music: src/experiments/engine_test.s. */
 export const engineTestSource = join(repoRoot, 'src', 'experiments', 'engine_test.s');
 const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot, 'src', name));
@@ -71,6 +74,15 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'tunnel.viw': () => encodeView(tunnelView),
   'tunnel2.viw': () => encodeView(starTunnelView),
 };
+
+/** Tables of words that pack far better as differences: how many words apart the two are. */
+const differences: readonly { readonly label: string; readonly file: string; readonly apart: number }[] = [
+  { label: 'plasma_wave1', file: 'plasma1.tab', apart: 1 },
+  { label: 'stars_ways', file: 'stars.way', apart: 1 },
+  { label: 'tune', file: 'dubstep.tun', apart: 8 },
+  { label: 'tunnel_view', file: 'tunnel.viw', apart: 1 },
+  { label: 'tunnel_star', file: 'tunnel2.viw', apart: 1 },
+];
 
 /**
  * Above everything the ROM uses when it calls the boot sector ($E4F8 with
@@ -109,6 +121,53 @@ const assembled = async (spec: AssemblySpec): Promise<Buffer> => {
     throw new Error(`${relative(repoRoot, spec.source)} does not assemble:\n${result.messages}`);
   }
   return readFile(spec.output);
+};
+
+type Sum = { readonly address: number; readonly count: number; readonly apart: number };
+
+/** The list src/engine/unpack.s takes: where the differences are to be added up again. */
+const encodeSums = (sums: readonly Sum[]): Buffer => {
+  const list = Buffer.alloc(sums.length * 8 + 4);
+  sums.forEach(({ address, count, apart }, index) => {
+    list.writeUInt32BE(address, index * 8);
+    list.writeUInt16BE(count, index * 8 + 4);
+    list.writeUInt16BE(apart * 2, index * 8 + 6);
+  });
+  return list;
+};
+
+/** The files src/demo/packed.s includes, for a payload with a loading screen. */
+const packedFiles = (
+  code: Buffer,
+  loadAddress: number,
+  addressOf: (label: string) => number,
+): Readonly<Record<string, Buffer>> => {
+  const tables = differences.map(({ label, file, apart }) => {
+    const [at, table] = [addressOf(label) - loadAddress, generatedFiles[file]?.() ?? Buffer.alloc(0)];
+    if (table.length === 0 || !code.subarray(at, at + table.length).equals(table)) {
+      throw new Error(`${file} is not at ${label}`);
+    }
+    return { at, apart, ...toDifferences(table, apart) };
+  });
+  const changed = tables.reduce(
+    (all, { at, data }) => Buffer.concat([all.subarray(0, at), data, all.subarray(at + data.length)]),
+    code,
+  );
+  const rest = changed.subarray(loadingScreen.end);
+  const packed = pack(rest);
+  if (!unpack(packed).equals(rest)) throw new Error('What was packed does not unpack to the same');
+  return {
+    'packed.top': code.subarray(4, loadingScreen.end),
+    'packed.sum': encodeSums(
+      tables.map(({ at, apart, from, count }) => ({
+        address: loadAddress + at + (from - apart) * 2,
+        count,
+        apart,
+      })),
+    ),
+    'packed.wrd': packed.words,
+    'packed.byt': packed.bytes,
+  };
 };
 
 /** The commit the sources are at, and whether they have been changed since. */
@@ -155,12 +214,38 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
     }),
   ]);
 
-  const payload = sealPayload(code);
   const listing = parseListing(await readFile(out('payload.lst'), 'utf8'));
-  const picture = labelAddresses(listing).get('loading_picture');
+  const labels = labelAddresses(listing);
+  const addressOf = (label: string): number => {
+    const address = labels.get(label);
+    if (address === undefined) throw new Error(`The payload has no label ${label}`);
+    return address;
+  };
+  const picture = labels.get('loading_picture');
   if (picture !== undefined && picture !== loadAddress + loadingScreen.picture) {
     throw new Error(`loading_picture is at ${hex(picture)}, not where the boot sector looks for it`);
   }
+
+  /** The payload as it is on the disk. One without a loading screen is not worth packing. */
+  const packPayload = async (): Promise<Buffer> => {
+    const files = packedFiles(code, loadAddress, addressOf);
+    await Promise.all(Object.entries(files).map(([name, content]) => writeFile(out(name), content)));
+    return assembled({
+      source: packedSource,
+      output: out('packed.bin'),
+      listing: out('packed.lst'),
+      kind: 'raw',
+      includeDirs,
+      defines: [
+        `LOAD_ADDRESS=${hex(loadAddress)}`,
+        `UNPACKED_START=${hex(loadAddress + loadingScreen.end)}`,
+        `UNPACKED_END=${hex(loadAddress + code.length)}`,
+        `UNPACKED_ENTRY=${hex(addressOf('main'))}`,
+      ],
+    });
+  };
+  const stored = picture === undefined ? code : await packPayload();
+  const payload = sealPayload(stored);
   const disk = buildImage({
     bootSector,
     payload,
@@ -188,6 +273,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
         payload: {
           source: relative(repoRoot, resolve(source)),
           assembledBytes: code.length,
+          storedBytes: stored.length,
           ...digestOf(payload),
           firstSector: firstDataSector,
           sectorCount,
@@ -210,7 +296,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
     manifest,
     report: [
       `boot sector  ${bootSector.length} bytes, ${bootFree} free`,
-      `payload      ${code.length} bytes in ${sectorCount} sectors from ${firstDataSector}, loaded at ${hex(loadAddress)}-${hex(endAddress)}`,
+      `payload      ${code.length} bytes${stored === code ? '' : `, packed to ${stored.length},`} in ${sectorCount} sectors from ${firstDataSector}, loaded at ${hex(loadAddress)}-${hex(endAddress)}`,
       ...(memory === undefined ? [] : memoryReport(memory)),
       `image        ${image}`,
       `manifest     ${manifest}`,

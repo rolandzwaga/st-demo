@@ -40,24 +40,26 @@ const failureDir = join(repoRoot, 'build', 'golden-failures');
 const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
+/** When the title begins, in frames since power-on, or 8 frames earlier: boots differ. */
+const begin = 800;
+
 /**
- * When each part is looked at, in frames since power-on, in the first round. Boots differ:
- * the title begins at frame 1,216 or 8 frames earlier. So a picture is chosen
- * by the effect's own count of frames, out of as many captures as `span`.
+ * When each part is looked at in the first round. A picture is chosen by the effect's own
+ * count of frames, out of as many captures as `span`.
  */
 const parts = {
-  title: { from: 1539, entry: 0, frame: 335 },
-  tunnel: { from: 2436, entry: 1, frame: 230 },
-  starTunnel: { from: 3136, entry: 2, frame: 247 },
-  stars: { from: 3740, entry: 3, frame: 170 },
-  plasma: { from: 4436, entry: 4, frame: 183 },
+  title: { from: begin + 323, entry: 0, frame: 335 },
+  tunnel: { from: begin + 1220, entry: 1, frame: 230 },
+  starTunnel: { from: begin + 1920, entry: 2, frame: 247 },
+  stars: { from: begin + 2524, entry: 3, frame: 170 },
+  plasma: { from: begin + 3220, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
 const span = 17;
 const spanOf = (name: Part): readonly number[] =>
   Array.from({ length: span }, (_, index) => parts[name].from + index);
-const loadingFrame = 700;
+const loadingFrame = 600;
 
 let dir = '';
 let image = '';
@@ -295,7 +297,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [1139, 2144, 2824, 3508, 4199, 5244];
+  const changes = [-77, 928, 1608, 2292, 2983, 4028].map((after) => begin + after);
   const window = 105;
   const all = await Promise.all(
     changes.map((from) =>

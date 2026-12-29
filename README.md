@@ -91,6 +91,7 @@ npm run hatari -- --floppy build/demo.st
 | [docs/borders.md](docs/borders.md) | How the borders are opened, and what that relies on |
 | [docs/effects.md](docs/effects.md) | What the demo shows, and how each effect works |
 | [docs/engine.md](docs/engine.md) | How effects are run, what they may do, and the memory map |
+| [docs/packing.md](docs/packing.md) | How the demo is packed on the disk |
 | [docs/graphics.md](docs/graphics.md) | Converting images, fonts, textures and tables |
 | [docs/sound.md](docs/sound.md) | How music is played, and what it costs |
 | [docs/web-page.md](docs/web-page.md) | The browser version, the releases, and how they are published |
