@@ -18,7 +18,7 @@ import { pentagramField, plasmaColours, plasmaPicture, waves, waveTable } from '
 import { creditsFont, credits, encodeCredits, starColours, starWays } from '../graphics/stars.ts';
 import { encodeStrip, scrollText, scrollWave } from '../graphics/scroller.ts';
 import { sineTable } from '../graphics/tables.ts';
-import { loadingPicture, titleBorder } from '../graphics/title.ts';
+import { loadingPicture, titleBorder, titleChanges } from '../graphics/title.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
 import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../graphics/tunnel.ts';
 import { logoPalette } from '../graphics/uncial.ts';
@@ -59,6 +59,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'stars.txt': () => encodeCredits(credits),
   'stars.way': starWays,
   'title.brd': titleBorder,
+  'title.chg': titleChanges,
   'title.tab': scrollWave,
   'title.txt': () => encodeStrip(scrollText),
   'tunnel.pal': tunnelPalettes,

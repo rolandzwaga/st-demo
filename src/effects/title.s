@@ -48,7 +48,8 @@ effect_title:
 ; Stack:    12 bytes beyond the return address
 ; Takes:    2.6 million cycles, 16 frames, measured in Hatari
 title_init:
-; The middle of the picture is the loading screen. The rest has a file of its own.
+; The middle of the picture is the loading screen, but for some words near its edge. The
+; rest has a file of its own.
         lea     title_border,a0
         lea     loading_picture,a1
         movea.l a5,a2
@@ -69,6 +70,13 @@ title_init:
         endr
         move.w  (a0)+,(a2)+
         dbra    d1,.line
+
+        lea     title_changes,a0
+        movea.l a5,a2
+        move.w  #(title_changes_end-title_changes)/4-1,d1
+.change: adda.w (a0)+,a2
+        move.w  (a0)+,(a2)
+        dbra    d1,.change
 
         movea.l a5,a0                   ; and all of it once more
         movea.l a5,a2

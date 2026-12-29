@@ -40,15 +40,15 @@ const goldenOf = (name: string): string =>
 
 /**
  * When each part is looked at, in frames since power-on, in the first round. Boots differ:
- * the title begins at frame 1,172 or 8 frames earlier. So a picture is chosen
+ * the title begins at frame 1,180 or 8 frames earlier. So a picture is chosen
  * by the effect's own count of frames, out of as many captures as `span`.
  */
 const parts = {
-  title: { from: 1495, entry: 0, frame: 335 },
-  tunnel: { from: 2392, entry: 1, frame: 230 },
-  starTunnel: { from: 3092, entry: 2, frame: 247 },
-  stars: { from: 3955, entry: 3, frame: 426 },
-  plasma: { from: 4392, entry: 4, frame: 183 },
+  title: { from: 1503, entry: 0, frame: 335 },
+  tunnel: { from: 2400, entry: 1, frame: 230 },
+  starTunnel: { from: 3100, entry: 2, frame: 247 },
+  stars: { from: 3963, entry: 3, frame: 426 },
+  plasma: { from: 4400, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -274,7 +274,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [1095, 2100, 2780, 3464, 4155, 5200];
+  const changes = [1103, 2108, 2788, 3472, 4163, 5208];
   const window = 105;
   const all = await Promise.all(
     changes.map((from) =>

@@ -24,7 +24,7 @@ with EmuTOS 1.4 UK under the project's machine profile.
 |---|---|
 | The ROM's own screen, white | until about 340, 7 seconds |
 | Black, then the loading screen | about 60 frames later |
-| The loading screen fades out | 1,131, 22 seconds, or 8 frames earlier; it differs from boot to boot |
+| The loading screen fades out | 1,139, 22 seconds, or 8 frames earlier; it differs from boot to boot |
 | The first effect | 41 frames later |
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
@@ -115,7 +115,7 @@ to the wrong place.
 | `$7E00` | The code, and then all other data |
 
 It is displayed where it was loaded; the boot sector only sets the video address and
-the palette. The title effect shows the same picture with more around it. A payload that has the label
+the palette. The title effect shows the same picture with longer rays and more around it. A payload that has the label
 `loading_picture` gets a loading screen. The build fails if the picture is not at this
 place. Experiments have none, and load behind a black screen.
 

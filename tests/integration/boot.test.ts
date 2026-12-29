@@ -32,7 +32,7 @@ const colours = {
 } as const;
 
 /** Long after the boot has finished, in one way or another. */
-const settledFrame = 1200;
+const settledFrame = 1250;
 
 let dir = '';
 
