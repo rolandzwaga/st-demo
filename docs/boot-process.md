@@ -159,8 +159,11 @@ then has:
 | Traps | Still the ROM's, including its memory below `$E4F8` |
 
 Another ROM will have other values. The boot sector checks `_membot` and
-`_memtop` instead of relying on these. What may be reclaimed once the ROM is no
-longer needed is decided with the memory map in roadmap phase 5.
+`_memtop` instead of relying on these, and the loading screen sets low
+resolution itself: the BIOS of June 1985 chooses the resolution by `defshiftmod`
+(`$44A`), which its reset code does not clear (*Atari ST Internals*, pages 268 to
+271). What may be reclaimed once the ROM is no longer needed is decided with the
+memory map in roadmap phase 5.
 
 ## Crashes
 

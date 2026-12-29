@@ -30,8 +30,8 @@ LOADING_WAVES   equ     2*(LOADING_WAVE+LOADING_COLUMNS) ; bytes of one of the t
 ; In:       a0.l  where the rest of the payload is loaded to; d0.l  how many bytes it is
 ; Changes:  d0-d2, a0-a2
 ; Stack:    8 bytes beyond the return address
-; Memory:   32,000 bytes below _memtop, where nothing is loaded to; the video base; the ROM's
-;           queue of vertical blank routines
+; Memory:   32,000 bytes below _memtop, where nothing is loaded to; the video base and the
+;           resolution; the ROM's queue of vertical blank routines
 ; Interrupts: safe with them on
 ; Takes:    3 frames. Needs supervisor mode.
 loading_begin:
@@ -52,6 +52,7 @@ loading_begin:
         clr.w   (a1)+
         addq.l  #2,a0
         dbra    d1,.dead
+        move.b  #SHIFT_LOW,shift_mode.w ; the ROM starts with what it was before a reset
         lsr.w   #8,d0
         move.b  d0,video_base_low.w
         swap    d0

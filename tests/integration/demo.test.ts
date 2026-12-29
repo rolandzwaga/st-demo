@@ -127,14 +127,36 @@ const loadingFrameOf = (heights: readonly number[]): Frame => ({
   rgb: Buffer.from(withBlood(loadingPicture(), heights).pixels.flatMap((index) => rgbOf(logoPalette[index] ?? 0))),
 });
 
+/** Where the blood is, in each of the columns. */
+const surfaceCommands = (): readonly string[] =>
+  Array.from({ length: 40 }, (_, column) => `e ($${(addressOf('loading_surface') + column * 2).toString(16)}).w`);
+
 const screenOf = (capture: Buffer): Frame => crop(decodePng(capture), ordinary);
+
+test('the loading screen sets low resolution, whatever the one before it was', async () => {
+  // Nothing resets the resolution before a boot sector runs. So have the ROM set medium: by a routine
+  // in the last place of its queue, before the loading screen comes. It runs once.
+  // move.b #1,$ffff8260.l; clr.l $4ea.w; rts
+  const routine = ['w w $e0000 $13fc $0001 $ffff $8260 $42b8 $04ea $4e75', 'w l $4ea $e0000'];
+  const resolution = 'e ($ff8260).b';
+  const { captures, values } = await run('medium', [
+    { frame: 360, debuggerCommands: routine },
+    { frame: 370, debuggerCommands: ['e ($456).l', resolution] },
+    { frame: 500, screenshot: 'medium500.png', debuggerCommands: [resolution, ...surfaceCommands()] },
+  ]);
+  const [queue, before = NaN, after = NaN, ...surface] = values;
+  assert.deepEqual([queue, before & 3], [0x4ce, 1], 'the ROM did not set medium resolution');
+  assert.equal(after & 3, 0);
+  const heights = surface.map((place) => normal.height - place / 160);
+  assert.deepEqual(captures.map((capture) => compareFrames(loadingFrameOf(heights), screenOf(capture))), [{ kind: 'same' }]);
+});
 
 test('blood rises through the letters of the logo as the disk is read, and is at the top in the end', async () => {
   const debuggerCommands = [
     ...['loading_there', 'loading_bytes', 'loading_level', 'loading_frame'].map(
       (label, index) => `e ($${addressOf(label).toString(16)}).${index < 2 ? 'l' : 'w'}`,
     ),
-    ...Array.from({ length: 40 }, (_, column) => `e ($${(addressOf('loading_surface') + column * 2).toString(16)}).w`),
+    ...surfaceCommands(),
   ];
   const { captures, values } = await run(
     'loading',

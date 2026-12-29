@@ -3,7 +3,7 @@
  * Pure: nothing here touches the file system or starts a process.
  */
 
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 /** What is put into the emulated machine before power-on. */
 export type Media =
@@ -70,6 +70,12 @@ export type RunPlan = {
   /** The screenshots the run should leave behind. */
   readonly screenshots: readonly string[];
   readonly movie?: string;
+};
+
+/** The TOS image to run with: the pinned one, unless ST_TOS_ROM names another. */
+export const tosRomFor = (env: Readonly<Record<string, string | undefined>>, pinned: string): string => {
+  const own = env['ST_TOS_ROM'];
+  return own === undefined || own === '' ? pinned : resolve(own);
 };
 
 const startupScript = 'debugger.ini';

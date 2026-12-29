@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planRun, specProblems } from '../../tools/hatari/plan.ts';
+import { planRun, specProblems, tosRomFor } from '../../tools/hatari/plan.ts';
 import type { RunFiles, RunSpec } from '../../tools/hatari/plan.ts';
 
 const files: RunFiles = {
@@ -42,6 +42,12 @@ test('a debugger command that would smuggle in a second line is refused', () => 
     actions: [{ frame: 5, debuggerCommands: ['e pc\nquit'] }],
   });
   assert.equal(problems.length, 1);
+});
+
+test('the ROM is the pinned one unless another is named', () => {
+  assert.equal(tosRomFor({}, files.tosRom), files.tosRom);
+  assert.equal(tosRomFor({ ST_TOS_ROM: '' }, files.tosRom), files.tosRom);
+  assert.equal(tosRomFor({ ST_TOS_ROM: '/roms/tos.img' }, files.tosRom), '/roms/tos.img');
 });
 
 test('the profile and ROM come first so that later options win', () => {

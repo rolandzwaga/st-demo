@@ -12,7 +12,7 @@ import { exec } from '../lib/exec.ts';
 import { exists } from '../lib/files.ts';
 import { isInstalled, toolchainPaths, toolchainRoot } from '../toolchain/paths.ts';
 import { pins } from '../toolchain/pins.ts';
-import { planRun, specProblems } from './plan.ts';
+import { planRun, specProblems, tosRomFor } from './plan.ts';
 import type { Media, RunSpec } from './plan.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -84,6 +84,10 @@ export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<Run
     throw new Error('The pinned toolchain is not installed. Run: npm run toolchain:install');
   }
 
+  const tosRom = tosRomFor(process.env, toolchain.tosRom);
+  if (!(await exists(tosRom))) throw new Error(`No such TOS image: ${tosRom}`);
+  const tosRomDigest = await digestOfFile(tosRom);
+
   const media = withAbsoluteMedia(spec.media);
   const file = mediaFile(media);
   if (file !== undefined && !(await exists(file))) throw new Error(`No such file: ${file}`);
@@ -96,7 +100,7 @@ export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<Run
   const profile = join(outDir, 'hatari.cfg');
   const plan = planRun(
     { ...spec, media },
-    { hatari: toolchain.hatari, tosRom: toolchain.tosRom, profile, outDir },
+    { hatari: toolchain.hatari, tosRom, profile, outDir },
   );
 
   await mkdir(outDir, { recursive: true });
@@ -129,6 +133,7 @@ export const runHatari = async (spec: RunSpec, options: RunOptions): Promise<Run
       {
         spec: { ...spec, media },
         mediaDigest,
+        tosRomDigest,
         command: plan.command,
         args: plan.args,
         toolchain: pins,
