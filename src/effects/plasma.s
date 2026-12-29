@@ -10,13 +10,13 @@
 ;
 ; The picture is in planes 0 to 2. Plane 3 is the shadow: colours 9 to 15 are 1 to 7, but
 ; darker. So the text is only one plane, and whatever is below it shines through. All of it is
-; written again in every frame, half a line of it in each line, and always before the line it is
+; written again in every frame, 11 of its 26 words in each line, and always before the line it is
 ; for is displayed. So one screen is enough. Each of its lines can begin at any pixel:
 ; the text is there 16 times, each time one pixel further to the left.
 ;
 ;
 ;       cycle   508  open the left border
-;                16  256 cycles: 13 words of the text, 236, and 16 for the loop
+;                16  256 cycles: a sample, 36, 11 words of the text, 204, and 16 for the loop
 ;               272  add up the waves, fetch 16 colours
 ;               372  open the right border
 ;               396  colours 0 to 7         the right edge of the picture is at 420
@@ -25,10 +25,10 @@
 ;
 ; Parameter: not used
 ; Memory:   PLASMA_MEMORY: its colours at the 6 darker levels of a fade, 15 copies of the
-;           text, and where each half of a line of the text comes from and goes to
+;           text, and where each part of a line of the text comes from and goes to
 ; Screen:   all borders open, 230 bytes per line after the first
 ; Interrupt: plasma_vbl, which takes the CPU until the last line is drawn
-; PSG:      not used; follows the volume of voice B, the wobble
+; PSG:      plays the samples (samples.s); follows the wobble of the tune
 ; Per frame: next to nothing outside the interrupt
 ; Can be ended at any frame.
 PLASMA_COLOURS  equ     plasma_colours_end-plasma_colours ; bytes

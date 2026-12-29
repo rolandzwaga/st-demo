@@ -13,7 +13,8 @@ the whole monitor; the demo would have 750 sectors now.
 | The title begins | 1,216 | 790 to 800 |
 
 These are with nine sectors on each side of a track, and without the title's beam (14 sectors). Now there are eight, which takes EmuTOS 0.7 seconds
-more and saves an original TOS several: `boot-process.md`.
+more and saves an original TOS several: `boot-process.md`. The samples of the music came later
+too. They are noise to a packer: 56,652 bytes that become 35,210. Now it is 455,764 bytes in 355 sectors.
 
 ## What is worth how much
 
@@ -100,6 +101,11 @@ wrong length could be written over anything.
 
 The effects have that memory later, so packing does not take any from them. The ROM's
 interrupts go on all the time, as they look after the drive.
+
+The second part has copies from the loading screen's picture, which is in memory already. It must not have
+any from what lies in front of that: these are the loading screen's variables, and they have
+changed by then. For a while some of the demo's own variables did not begin at 0 because of that.
+The test below looks at all of the demo's memory since.
 
 The build unpacks what it has packed and compares. `tests/integration/pack.test.ts` runs
 the unpacker in Hatari with copies of every kind, and compares the demo's memory with what was

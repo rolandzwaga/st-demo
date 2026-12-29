@@ -9,11 +9,11 @@ over. It never returns to the ROM.
 
 ```text
 sequence:
-        dc.l    effect_title,977,0
-        dc.l    effect_tunnel,683,tunnel_view
-        dc.l    effect_tunnel,692,tunnel_star
-        dc.l    effect_stars,685,0
-        dc.l    effect_plasma,1059,0
+        dc.l    effect_title,960,0
+        dc.l    effect_tunnel,696,tunnel_view
+        dc.l    effect_tunnel,696,tunnel_star
+        dc.l    effect_stars,683,0
+        dc.l    effect_plasma,1061,0
         dc.l    0
 ```
 
@@ -56,7 +56,7 @@ The engine runs it like this:
 of brightness, `fade_level` 1 to 7, and three frames at each, so a fade takes 18 frames to or
 from full brightness. An ST component has eight values, so white takes even steps of one.
 Between the two fades the screen is black for as long as clearing the memory and `init`
-take: 26 to 47 frames.
+take: 35 to 63 frames.
 
 `fade_level` follows from the frames an effect has had and has left. With `vbl_handler`, the
 engine sets the darker palette itself. That leaves two things to the effect:
@@ -86,6 +86,14 @@ effect should work out its state from the frame number, not add to it frame by
 frame. It ends on time either way. With `borders_vbl` only some three scanlines
 are left for `frame`, and a late frame loses its borders (`borders.md`).
 
+**Samples.** An effect with a handler of its own can play the sampled sounds of the tune
+(`sound.md`). It has to call `samples_begin` in `init`, have `samples_end` as its `shutdown`, begin its
+handler with `samples_open`, use `samples_follow` in it, end it with `samples_close` before
+line 308, and play one sample in every line in between. The end of RAM, from `samples_room` on,
+is not its own then, and the build checks that. `frame` runs at interrupt level 1 and is interrupted by the last
+lines of the frame. If it is late, the borders stay open and no frame is lost, as long as it is done in the
+next one. An effect that uses the end of RAM for itself has to clear `samples_ready`.
+
 **What belongs to whom.**
 
 | | Owner |
@@ -95,7 +103,8 @@ are left for `frame`, and a late frame loses its borders (`borders.md`).
 | Resolution, 50/60 Hz, vector `$70` | The engine, and `borders_vbl` within a frame. It resets them at the end. |
 | The sound chip | The music (`sound.md`). It plays on through every change. |
 | Other vectors, the MFP | An effect that changes them must put them back in `shutdown`. |
-| Interrupt level | The engine, 3. An effect must not change it. |
+| Interrupt level | The engine: 3, or 1 while samples are played. An effect must not change it. |
+| Vector `$68` | `samples.s`, while an effect has samples |
 | `_frclock` | Every vertical blank handler must count it, and call `music_tick`. |
 
 **Documentation.** Every effect says in its header what it needs: memory,
@@ -112,13 +121,15 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | Addresses | Now | |
 |---|---|---|
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
-| `$800`-`$FFFF` | 62 KiB | The ROM's memory, and free memory below the load address |
+| `$800`-`$22B3` | 7 KiB | Was the ROM's; free |
+| `$22B4`-`$FFFF` | 55 KiB | The samples as they are on the disk, a byte each (`sound.md`) |
 | `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
-| `main`-`data_start` | 12 KiB | Code |
-| `data_start`-`stack_end` | 369 KiB | Data: pictures, tables, the tune |
+| `main`-`data_start` | 17 KiB | Code |
+| `data_start`-`stack_end` | 275 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
-| `tune_room`-`effect_memory` | 128 KiB | The tune as it is played (`sound.md`) |
-| `effect_memory` to the end of RAM | 446 KiB | The running effect's. The title needs the most and leaves 11 KiB. |
+| `tune`-`effect_memory` | 128 KiB | The tune as it is played. It is loaded here at half that size, with the samples behind it. |
+| `effect_memory` to the end of RAM | 506 KiB | The running effect's. The title needs the most and leaves 72 KiB. |
+| The last 111 KiB of that | | The samples as they are played, for the tunnels and the plasma. The plasma leaves 9 KiB in front of them. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more
@@ -126,10 +137,10 @@ than 1 MiB does not build.
 
 **Taking memory back from the ROM.** After `interrupts_take` nothing of the ROM runs
 any more, so its screen, the 32 KB at the top of RAM, is taken: the limit is
-`_phystop`, not `_memtop`. The rest of its memory, below the load address, is left
-alone. It is only 62 KiB, it is not needed yet, and as long as it is intact
-`interrupts_restore` can still give the machine back. This settles research gap 7
-for now. If memory gets short, that is where to look.
+`_phystop`, not `_memtop`. The rest of its memory, below the load address, was left
+alone until the samples needed it. The demo writes over it as soon as it has the interrupts, so it
+cannot give the machine back any more. It never does. The variables below `$800` stay. This
+settles research gap 7.
 
 There is no allocator. An effect has one block of a size known at build time and
 divides it up itself. Screens must be on a 256-byte boundary; the block starts on one.

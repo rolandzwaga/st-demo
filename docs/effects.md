@@ -10,17 +10,18 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 977 | 50 | all of it, from the first line to the last | 434 KiB |
-| Tunnel | 683 | 25 | two frames, both from the first line to the last | 319 KiB |
-| Tunnel in the shape of a star | 692 | 25 | the same | 319 KiB |
-| Stars, credits and a cross | 685 | 50 | all of it, from the first line to the last | 329 KiB |
-| Plasma and a shadow | 1,059 | 50 | all of it, from the first line to the last | 386 KiB |
+| Title | 960 | 50 | all of it, from the first line to the last | 434 KiB |
+| Tunnel | 696 | 25 | two frames, both from before the first line to the last | 328 KiB |
+| Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
+| Stars, credits and a cross | 683 | 50 | all of it, from the first line to the last | 329 KiB |
+| Plasma and a shadow | 1,061 | 50 | all of it, from before the first line to the last | 387 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
-the second. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
+the second. These three also play the bass and the drums of the drops, a sample in every line
+(`sound.md`), and need 111 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 26 to 47 frames in black. The tunnels, the stars and the plasma
+Preparing a part takes 35 to 63 frames in black. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins.
 
 Where the time goes: cycles of a frame in which the processor waits, out of 160,256, over 20
@@ -29,9 +30,9 @@ frames of each part.
 | Part | Waiting | |
 |---|---|---|
 | Title | 15,000 | 9% |
-| Tunnels | 19,087 | 12% |
+| Tunnels | 8,900 | 6% |
 | Stars | 26,474 | 17% |
-| Plasma and a shadow | 46,799 | 29% |
+| Plasma and a shadow | 31,800 | 20% |
 
 The figure for the title is that from before its beam, less what the beam takes. Before the first line
 most parts wait, for some 16,400 cycles. The title does not any more.
@@ -156,7 +157,7 @@ never changes. To fly on or turn, the texture is read from another starting poin
 - **The texture** has four colours, in planes 0 and 1. It is there four times, moved by 4
   pixels each time. So a `move.l` and three `or.l` collect four blocks, and four `move.l` put
   them into their four lines. That is 140 cycles for 64 pixels.
-- **Drawing is a program without a loop**, 66 KB, which `tunnel_init` writes from the
+- **Drawing is a program without a loop**, 77 KB, which `tunnel_init` writes from the
   table. It has the switches that open the borders in it as well. Which instruction comes when
   was worked out beforehand, so that they fill the time between two switches to the last
   cycle: weaving, see `borders.md`.
@@ -167,11 +168,17 @@ the last visible one:
 
 | | Cycles | |
 |---|---|---|
-| Drawing | 123,760 | 88.4% |
+| Drawing | 114,800 | 82.0% |
 | Switches | 15,320 | 10.9% |
-| Nothing fits | 972 | 0.7% |
+| Samples | 7,672 | 5.5% |
+| Nothing fits | 2,260 | 1.6% |
 
-The tunnel before this one drew 80 x 50 blocks with the borders closed, in three degrees of
+The samples take the time of 55 groups of four blocks. So 64 of the 884 groups of each half are drawn in lines 4 to
+33, before the first one is displayed. That is why one register fewer collects blocks: it has the
+samples. The interrupt also does what `tunnel_frame` did before: with the samples there is no time
+behind the last line.
+
+The first tunnel drew 80 x 50 blocks with the borders closed, in three degrees of
 darkness, and was idle for 16% of the time. This one draws 77% more blocks.
 
 The second tunnel is another table: a star in place of the circle.
@@ -241,15 +248,17 @@ quarter of the brightness, new in every line as well. So the plasma goes on belo
 and drawing them does not have to know anything about it.
 
 - It takes one word for 16 pixels. The text is 68 lines high and as wide as the monitor, 1,768
-  words. All of them are written again in every frame, 13 in each line.
+  words. All of them are written again in every frame, 11 in each line. The last 4 words of each line of the
+  text come before all that: of 30 lines before the first line is displayed, of the others two at a time.
 - Each line of the text bends with the wave that moves the plasma, so it can begin at any
   pixel. Shifting takes too long. So the text is in memory 16 times, each time one pixel
   further to the left, 364 KiB in all. `plasma_init` makes 15 of them in 17 frames, with `addx.l`,
   which shifts 32 pixels in 8 cycles.
-- There is only one screen. The text is written while lines 35 to 170 are displayed, and falls on
+- There is only one screen. The text is written while lines 35 to 190 are displayed, and falls on
   lines 137 to 204, so each line is there before the beam is.
-- No register is free to say where each half of a line comes from and goes to. The stack
-  pointer does it: it goes through a list that is worked out before the first line.
+- No register is free to say where each part of a line comes from and goes to. The stack
+  pointer does it: it goes through a list that is worked out before the first line. The user's
+  stack pointer, which nothing else needs, does the same for the samples.
 
 The plasma had 15 steps before it had a shadow, and was black in places. Now it has 7, and no
 black, on which a shadow could not be seen.
@@ -259,7 +268,7 @@ Every line has its colours to set, a border to open at each side and the Shifter
 | Cycle | |
 |---|---|
 | 508 | Opens the left border |
-| 16 | 256 cycles: 13 words of the text, 236, and 16 for the loop. Below the text they are free |
+| 16 | 256 cycles: a sample, 36, 11 words of the text, 204, and 16 for the loop. Below the text 220 are free |
 | 272 | Adds up the waves and fetches the line's colours |
 | 372 | Opens the right border |
 | 396 | Writes colours 0 to 7 |

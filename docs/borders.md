@@ -131,8 +131,8 @@ source and SYNC's library say the same about the bits.
 **Weaving.** `tools/weave/weave.ts` fills the free pieces. It gets their lengths, the steps of
 the work and how long each takes. It looks for an order in which every piece is full to the last
 cycle. Up to eight groups of blocks are begun at the same time, each in a register of its own, so
-that there is always a choice between steps of 16 and of 20 cycles. In the tunnel 0.7% of the
-time is lost.
+that there is always a choice between steps of 16 and of 20 cycles. In the tunnel it was seven after
+the samples needed one of the registers, and 1.6% of the time is lost.
 
 One rule was found the hard way. `or.l d16(An),Dn` takes 18 cycles, and 20 because the next
 instruction has to wait for memory. In front of a switch it takes 18, and the switch comes 2 cycles

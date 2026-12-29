@@ -26,7 +26,7 @@ PLAY_SAMPLED    equ     16              ; not 8 if the frame has samples
 ; Memory:   samples_room to the end of RAM; samples_ready, which an effect that needs that
 ;           memory for itself has to clear
 ; Interrupts: safe
-; Takes:    29 cycles per sample
+; Takes:    34 cycles per sample, measured in Hatari: 12 frames for the tape of the demo
 samples_expand:
         tst.w   samples_ready
         bne.s   .done

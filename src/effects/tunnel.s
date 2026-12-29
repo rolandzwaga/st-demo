@@ -20,8 +20,8 @@
 ; Memory:   TUNNEL_MEMORY: two screens, four textures of 32 KiB, the code, the colours
 ; Screen:   all borders open
 ; Interrupt: tunnel_vbl
-; PSG:      not used; follows music_beat and the volume of voice B, the wobble
-; Per frame: tunnel_vbl, until line 308, and tunnel_frame, 400 cycles after it
+; PSG:      plays the samples; follows the beat and the wobble of the tune
+; Per frame: tunnel_vbl, until line 308. tunnel_frame does next to nothing
 ; Can be ended at any frame.
 ;
 ; Uses the macros of borders.s, open_top above all.
@@ -198,8 +198,9 @@ tunnel_at       set     tunnel_at+TUNNEL_LINE
         move.w  #TUNNEL_COLOURS,d3
         bsr.w   fade_shades
         move.w  #1,fade_level
-        clr.w   tunnel_number           ; the first two calls of tunnel_vbl draw an upper half
-        movea.l a5,a0
+        clr.w   tunnel_number
+        movea.l a5,a0                   ; the empty second screen, until the first picture is there
+        adda.l  #TUNNEL_SCREEN,a0
         movea.l a5,a1
         adda.l  #TUNNEL_SHADES+(TUNNEL_GLOW-1)*PALETTE_COLOURS*2,a1
         rts
@@ -298,7 +299,9 @@ tunnel_vbl:
 ; Where the texture begins. Forwards all the time, further when the bass opens, and turning from
 ; side to side.
         lea     effect_memory,a5
-        move.w  tunnel_number(pc),d0
+        lea     tunnel_number(pc),a0
+        move.w  (a0),d0
+        addq.w  #1,(a0)                 ; tunnel_frame is not there yet for the second frame
         move.w  d0,d1
         lsr.w   #1,d1                   ; the picture
         movea.l d7,a0
@@ -338,7 +341,7 @@ tunnel_vbl:
         lea     tunnel_from(pc),a0
         move.l  a3,(a0,d3.w)
         move.l  a2,4(a0,d3.w)
-        wait_nops 31
+        wait_nops 26
         samples_play                    ; line 2
 
 ; When its lower half is drawn, the picture is shown from the next frame on. Until then the other.

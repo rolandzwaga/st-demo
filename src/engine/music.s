@@ -51,7 +51,7 @@ music_tick:
 ; Stack:    2 bytes beyond the return address
 ; Memory:   the room
 ; Interrupts: safe with them on or off, and leaves the level as it was
-; Takes:    about MUSIC_EXPAND_CYCLES cycles per record, measured in Hatari
+; Takes:    about 813 cycles per record, measured in Hatari
 ; Needs supervisor mode.
 music_expand:
         move.w  sr,-(sp)
