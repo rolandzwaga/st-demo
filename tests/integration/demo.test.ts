@@ -17,6 +17,7 @@ import { compareFrames, crop } from '../../tools/frames/frame.ts';
 import type { Frame, Region } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
+import { faded, fullLevel, levelAt } from '../../tools/graphics/fade.ts';
 import { logo } from '../../tools/graphics/logo.ts';
 import { normal } from '../../tools/graphics/overscan.ts';
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
@@ -38,15 +39,15 @@ const goldenOf = (name: string): string =>
 
 /**
  * When each part is looked at, in frames since power-on, in the first round. Boots differ:
- * the title begins at frame 1,071 or 8 frames earlier (measured in 24 boots). So a picture is chosen
+ * the title begins at frame 1,097 or 8 frames earlier. So a picture is chosen
  * by the effect's own count of frames, out of as many captures as `span`.
  */
 const parts = {
-  title: { from: 1400, entry: 0, frame: 335 },
-  tunnel: { from: 2300, entry: 1, frame: 196 },
-  starTunnel: { from: 3000, entry: 2, frame: 213 },
-  stars: { from: 3900, entry: 3, frame: 426 },
-  plasma: { from: 4300, entry: 4, frame: 179 },
+  title: { from: 1424, entry: 0, frame: 335 },
+  tunnel: { from: 2324, entry: 1, frame: 230 },
+  starTunnel: { from: 3024, entry: 2, frame: 247 },
+  stars: { from: 3880, entry: 3, frame: 426 },
+  plasma: { from: 4324, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -109,11 +110,11 @@ const run = async (name: string, actions: readonly FrameAction[], wakeUpState?: 
 const rgbOf = (colour: number): readonly number[] =>
   [colour >> 8, (colour >> 4) & 7, colour & 7].map((component) => component * 0x22);
 
-/** The logo as the ordinary screen shows it, with the goat's eyes in this colour. */
-const logoFrame = (eyes = goldPalette[15] ?? 0): Frame => ({
+/** The logo as the ordinary screen shows it, at this brightness and with the goat's eyes in this colour. */
+const logoFrame = (level = fullLevel, eyes = faded(goldPalette[15] ?? 0, level)): Frame => ({
   width: normal.width,
   height: normal.height,
-  rgb: Buffer.from(logo().pixels.flatMap((index) => rgbOf(index === 15 ? eyes : (goldPalette[index] ?? 0)))),
+  rgb: Buffer.from(logo().pixels.flatMap((index) => rgbOf(index === 15 ? eyes : faded(goldPalette[index] ?? 0, level)))),
 });
 
 const screenOf = (capture: Buffer): Frame => crop(decodePng(capture), ordinary);
@@ -224,6 +225,60 @@ test('for more than ten minutes every part looks the same in every round, and no
     compareFrames(plasmaFrame(pentagramField, frame, volumeOf(next, start)), decodePng(captures[at] ?? Buffer.alloc(0))),
     { kind: 'same' },
   );
+});
+
+/** The colour of the first pixel of the goat's eyes in a picture of the logo. */
+const eyesIn = ({ rgb }: Frame): number => {
+  const at = 3 * logo().pixels.indexOf(15);
+  return [0, 1, 2].reduce((word, part) => (word << 4) | ((rgb[at + part] ?? 0) / 0x22), 0);
+};
+
+/** The brightest component in a capture, 0 to 7. */
+const brightest = (capture: Buffer): number =>
+  decodePng(capture).rgb.reduce((most, value) => Math.max(most, value), 0) / 0x22;
+
+test('every part comes out of the dark and goes back into it, in even steps', async () => {
+  // From well before the end of each part until after the next one is there: the loading
+  // screen, the five parts, and the title of the next round.
+  const changes = [1040, 2036, 2716, 3398, 4096, 5140];
+  const window = 105;
+  const all = await Promise.all(
+    changes.map((from) =>
+      run(`fade-${from}`, Array.from({ length: window }, (_, index) => actionAt('fade', from + index))),
+    ),
+  );
+  const steps = Array.from({ length: 2 * fullLevel + 1 }, (_, index) => Math.abs(fullLevel - index));
+  all.forEach(({ captures, states }, index) => {
+    const levels = captures.map(brightest);
+    const changed = levels.filter((level, at) => level !== levels[at - 1]);
+    assert.deepEqual(changed, steps, `change ${index}`);
+    assert.equal(states.at(-1)?.[1], 0, 'no frame is missed');
+  });
+
+  // The title of the first round: the whole logo, in each step.
+  const title = all[0];
+  const seen = (title?.captures ?? []).flatMap((capture, index) => {
+    const [frame = 0, , entry] = title?.states[index] ?? [];
+    if (entry !== addressOf('sequence') || frame < 2) return [];
+    // The engine sets the palette as a frame begins, so the count is that of the picture.
+    const level = levelAt(frame, Infinity);
+    const picture = screenOf(capture);
+    assert.deepEqual(compareFrames(logoFrame(level, eyesIn(picture)), picture), { kind: 'same' }, `frame ${frame}`);
+    return [level];
+  });
+  assert.equal(new Set(seen).size, fullLevel);
+
+  // The plasma, which has a palette per line. Its brightness is that of the frame before.
+  const plasma = all[4];
+  const colours = (plasma?.captures ?? []).flatMap((capture, index) => {
+    const [frame = 0, , entry = 0, next = 0, start = 0] = plasma?.states[index] ?? [];
+    if ((entry - addressOf('sequence')) / 12 !== parts.plasma.entry || frame < 2 || frame % 3 !== 0) return [];
+    const level = levelAt(frame - 1, Infinity);
+    const expected = plasmaFrame(pentagramField, frame, volumeOf(next, start), level);
+    assert.deepEqual(compareFrames(expected, decodePng(capture)), { kind: 'same' }, `plasma frame ${frame}`);
+    return [level];
+  });
+  assert.ok(new Set(colours).size >= fullLevel - 1);
 });
 
 test('it looks the same in every wake-up state', async () => {

@@ -95,7 +95,8 @@ effect_run:
         move.l  SEQUENCE_PARAM(a2),d0
         movea.l EFFECT_INIT(a3),a0
         jsr     (a0)                    ; a0 = its screen, a1 = its palette
-        move.l  a1,-(sp)
+        move.l  a1,effect_palette
+        move.w  #1,fade_level
 
 ; Change over behind a black palette. The hardware takes the new address at the
 ; start of the next frame. The effect's handler serves the one after that, so
@@ -107,10 +108,9 @@ effect_run:
         movea.l SEQUENCE_EFFECT(a2),a3
         move.l  EFFECT_VBL(a3),vbl_vector.w
         bsr.w   frame_sleep
-        movea.l (sp)+,a1
-        bsr.w   palette_set
-        move.l  _frclock.w,effect_started
         clr.l   effect_frame
+        bsr.w   effect_colours
+        move.l  _frclock.w,effect_started
 
 .frame: bsr.w   frame_sleep
         movea.l sequence_now,a2
@@ -122,8 +122,17 @@ effect_run:
         subq.l  #1,d1
         add.l   d1,frames_missed
         move.l  d0,effect_frame
-        cmp.l   sequence_due,d2
-        bcc.s   .end
+        move.l  sequence_due,d1
+        sub.l   d2,d1
+        bls.s   .end
+        move.w  fade_level(pc),d3
+        bsr.w   fade_follow
+        cmp.w   fade_level(pc),d3
+        beq.s   .shown
+        move.l  d0,-(sp)
+        bsr.w   effect_colours
+        move.l  (sp)+,d0
+.shown: movea.l sequence_now,a2
         lea     effect_memory,a5
         movea.l SEQUENCE_EFFECT(a2),a3
         movea.l EFFECT_FRAME(a3),a0
@@ -153,6 +162,24 @@ effect_run:
         bsr.w   palette_fill
 .stay:  bra.s   .stay
 
+; effect_colours: the effect's palette at the present brightness. With an interrupt
+; handler of its own an effect has hardly any time left in a frame, and its colours may
+; depend on the line. So it gets its palette once, and has to follow fade_level itself.
+;
+; Changes:  d0-d1, a1-a3
+; Stack:    16 bytes beyond the return address
+; Memory:   the palette
+; Interrupts: safe with them on or off
+effect_colours:
+        movea.l sequence_now,a2
+        movea.l SEQUENCE_EFFECT(a2),a3
+        movea.l effect_palette,a1
+        cmpi.l  #vbl_handler,EFFECT_VBL(a3)
+        beq.w   fade_palette
+        tst.l   effect_frame
+        beq.w   palette_set
+        rts
+
 ; display_black: the state in which one effect hands over to the next: a black
 ; palette, low resolution, 50 Hz, borders closed, vbl_handler counting frames.
 ;
@@ -181,6 +208,7 @@ frame_sleep:
         rts
 
 sequence_start: ds.l    1
+effect_palette: ds.l    1               ; as its init routine returned it
 sequence_now:   ds.l    1               ; entry that is running
 sequence_due:   ds.l    1               ; _frclock when it has to end
 effect_started: ds.l    1               ; _frclock at its frame 0

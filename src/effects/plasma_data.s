@@ -5,6 +5,7 @@ plasma_wave2:                           ; 532 words, 0 to 1280 in steps of 32
         incbin  "plasma2.tab"
 plasma_colours:                         ; 233 palettes, 7,456 bytes
         incbin  "plasma.pal"
+plasma_colours_end:
         cnop    0,256
 plasma_screen:
         incbin  "plasma.scr"

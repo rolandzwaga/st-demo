@@ -10,14 +10,18 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 1,024 | 50 | 33% of a frame, and then waits for the lower border | 148 KiB |
+| Title | 990 | 50 | 33% of a frame, and then waits for the lower border | 148 KiB |
 | Tunnel | 683 | 25 | 83% of each of two frames | 493 KiB |
-| Tunnel in the shape of a star | 683 | 25 | the same | 493 KiB |
-| Stars and credits | 682 | 50 | up to 79% of a frame | 255 KiB |
-| Plasma | 1,024 | 50 | all of it, from the first line to the last | none |
+| Tunnel in the shape of a star | 679 | 25 | the same | 493 KiB |
+| Stars and credits | 700 | 50 | up to 79% of a frame | 255 KiB |
+| Plasma | 1,044 | 50 | all of it, from the first line to the last | 44 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
+
+Every part fades in from black and out again, the loading screen included (`engine.md`).
+Preparing a part takes 18 to 40 frames in black. The tunnels, the stars and the plasma
+therefore start that much before their bar of the tune, and fade in as it begins.
 
 Colours pulse on the beat, 2.3 times a second. That is below the three flashes a second
 that accessibility guidelines name as the limit. Keep it so.
@@ -25,7 +29,7 @@ that accessibility guidelines name as the limit. Keep it so.
 ## The loading screen
 
 The logo, shown by the boot sector while the rest is still loading: `boot-process.md`.
-The title takes over with the same picture.
+It fades out when everything is loaded, and the title fades in with the same picture.
 
 ## The logo and the letters
 
@@ -117,11 +121,14 @@ and the Shifter to stabilise:
 | 440 | The stabiliser |
 | 460 | Writes colours 8 to 15 |
 
-Three things follow from that:
+Four things follow from that:
 
 - Colours 1 to 7 of the next line are already there while the last pixels of a line are
   drawn, from pixel 377 on. Neighbouring lines have almost the same colours, so it cannot
   be seen.
+- There is no time to work out a darker colour either. `plasma_init` makes a copy of the
+  table of palettes for each of the six darker levels, 7,456 bytes each, and a fade only
+  changes which one the interrupt reads.
 - In line 229 the lower border is opened. There is no time for colours 8 to 15, which stay
   those of the line before.
 - Colour 0 is black and never used in the picture, as it is also the colour of the border.
@@ -138,6 +145,8 @@ this, and a test compares it with a capture, pixel by pixel.
 - for more than ten minutes, eight rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
 - the plasma equals its model, and the other parts their golden frames;
+- at every change the brightness goes down to black and up again one level at a time, without
+  a missed frame, and the darker pictures of the title and the plasma have the right colours;
 - all of it is the same in each of the four wake-up states.
 
 `tests/unit/demo-graphics.test.ts` checks the generated data for what the 68000 code relies

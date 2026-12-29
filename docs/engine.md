@@ -9,11 +9,11 @@ over. It never returns to the ROM.
 
 ```text
 sequence:
-        dc.l    effect_title,1024,0
+        dc.l    effect_title,990,0
         dc.l    effect_tunnel,683,tunnel_view
-        dc.l    effect_tunnel,683,tunnel_star
-        dc.l    effect_stars,682,0
-        dc.l    effect_plasma,1024,0
+        dc.l    effect_tunnel,679,tunnel_star
+        dc.l    effect_stars,700,0
+        dc.l    effect_plasma,1044,0
         dc.l    0
 ```
 
@@ -42,17 +42,28 @@ Five longs:
 
 The engine runs it like this:
 
-1. The display goes black, with closed borders and the plain interrupt handler.
+1. The display is black, with closed borders and the plain interrupt handler.
 2. The effect's memory is cleared and `init` is called.
 3. The effect's screen and handler come in, still in black. One frame later the
-   palette does. With `borders_vbl` the raster bar is already seen in that frame.
-4. `frame` is called until the time is up.
+   palette does, at its darkest. With `borders_vbl` the raster bar is already seen in
+   that frame.
+4. `frame` is called until the time is up. The colours come up in the first frames and
+   go down in the last ones.
 5. The display goes black again, `shutdown` is called, and the engine checks that
    the effect stayed within its memory.
 
-A black screen is the only transition there is. It lasts as long as clearing the memory
-and `init` take: about 14 frames for the title, 32 for the stars, and 24 and the clearing
-of half a megabyte for the tunnel.
+**The change.** Every effect fades in and out (`src/engine/fade.s`). There are seven levels
+of brightness, `fade_level` 1 to 7, and three frames at each, so a fade takes 18 frames to or
+from full brightness. An ST component has eight values, so white takes even steps of one.
+Between the two fades the screen is black for as long as clearing the memory and `init`
+take: 18 to 40 frames.
+
+`fade_level` follows from the frames an effect has had and has left. With `vbl_handler`, the
+engine sets the darker palette itself. That leaves two things to the effect:
+
+- What it writes to the palette has to go through `fade_colour` or `fade_palette`.
+- With an interrupt handler of its own it gets its palette once, at full brightness, and has
+  to follow `fade_level` itself. `plasma.s` does. `borders_vbl` does not fade.
 
 ## The contract
 
@@ -79,7 +90,7 @@ are left for `frame`, and a late frame loses its borders (`borders.md`).
 | | Owner |
 |---|---|
 | Video base address | The engine while changing over. After that the effect, through `screen_address`. |
-| Palette | The same. The engine makes it black at the end. |
+| Palette | The effect, within the rules for fades above. The engine makes it black at the end. |
 | Resolution, 50/60 Hz, vector `$70` | The engine, and `borders_vbl` within a frame. It resets them at the end. |
 | The sound chip | The music (`sound.md`). It plays on through every change. |
 | Other vectors, the MFP | An effect that changes them must put them back in `shutdown`. |
@@ -106,7 +117,7 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `data_start`-`stack_end` | 243 KiB | Data: pictures, tables, the tune |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune_room`-`effect_memory` | 128 KiB | The tune as it is played (`sound.md`) |
-| `effect_memory` to the end of RAM | 551 KiB | The running effect's. The tunnel needs the most and leaves 57 KiB. |
+| `effect_memory` to the end of RAM | 551 KiB | The running effect's. The tunnel needs the most and leaves 56 KiB. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more
@@ -130,5 +141,5 @@ divides it up itself. Screens must be on a 256-byte boundary; the block starts o
 4. Measure `frame` with `npm run measure` (`timing.md`) and put the result in the header.
 
 What the engine does not have, because nothing needs it yet: transitions other than
-a cut to black, end conditions other than time, and more than one
+a fade through black, end conditions other than time, and more than one
 set of open borders per program (`borders.s` is assembled for one).

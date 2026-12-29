@@ -4,6 +4,7 @@
  * Pure.
  */
 
+import { faded, fullLevel } from './fade.ts';
 import type { Frame } from '../frames/frame.ts';
 import { outside, shape } from './blades.ts';
 import { allOpen, displayedColumns, displayedLines, toOverscanMemory, visible } from './overscan.ts';
@@ -97,15 +98,18 @@ export const plasmaPalette = (position: number): readonly number[] => [
 
 /**
  * What the effect shows in a frame, as a capture of the whole monitor sees it: the
- * description the tests hold it to. `volume` is that of voice B.
+ * description the tests hold it to. `volume` is that of voice B, `level` the brightness
+ * during a fade.
  */
-export const plasmaFrame = (field: Field, frame: number, volume: number): Frame => {
+export const plasmaFrame = (field: Field, frame: number, volume: number, level = fullLevel): Frame => {
   const [first, second] = waves.map(waveTable) as [Buffer, Buffer];
   const positionOf = (line: number): number =>
     ((2 * frame) % cycle) +
     (first.readInt16BE(2 * (((3 * frame + 2 * volume) % waveLength) + line)) +
       second.readInt16BE(2 * ((((-2 * frame) % waveLength) + waveLength) % waveLength + line))) / 32;
-  const palettes = Array.from({ length: lines }, (_, line) => plasmaPalette(positionOf(line)));
+  const palettes = Array.from({ length: lines }, (_, line) =>
+    plasmaPalette(positionOf(line)).map((colour) => faded(colour, level)),
+  );
   // The line at which the bottom border is opened has no time for colours 8 to 15.
   const without = 229;
   const word = (x: number, y: number): number => {
@@ -113,7 +117,7 @@ export const plasmaFrame = (field: Field, frame: number, volume: number): Frame 
     if (y >= displayedLines(allOpen).end || x < start || x >= end) return 0;
     const colour = plasmaColour(field, x, y);
     // Colours 1 to 7 of the next line come in while the end of this one is drawn.
-    const ahead = y > 0 && y !== without - 1 && colour < 8 && x >= 373 + 4 * colour ? 1 : 0;
+    const ahead = y > 0 && colour < 8 && x >= 373 + 4 * colour ? 1 : 0;
     const line = Math.max(0, y - 1) + ahead - (y === without && colour >= 8 ? 1 : 0);
     return palettes[line]?.[colour] ?? 0;
   };
