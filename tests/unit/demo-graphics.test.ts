@@ -40,6 +40,7 @@ import {
   tunnelTexture,
   tunnelView,
 } from '../../tools/graphics/tunnel.ts';
+import { bloodHeights, levelOfLine, loadingTable, withBlood } from '../../tools/graphics/loading.ts';
 import { fontOrder, fontSheet, logoPalette, smallFont, uncials } from '../../tools/graphics/uncial.ts';
 
 const wordsOf = (table: Buffer): readonly number[] =>
@@ -261,6 +262,20 @@ test('the plasma has 7 colours in every cycle, as many darker ones, and black fo
   palettes.forEach((palette) =>
     palette.slice(1, 8).forEach((colour, index) =>
       assert.ok(brightness(palette[index + 9] ?? NaN) <= brightness(colour) / 2, 'the shadow can be seen')));
+});
+
+test('the blood on the loading screen starts below the picture and ends above it, and only adds plane 3', () => {
+  const frames = Array.from({ length: 64 }, (_, frame) => frame);
+  assert.ok(frames.every((frame) => Math.max(...bloodHeights(0, frame)) <= 4));
+  assert.ok(frames.every((frame) => bloodHeights(204 * levelOfLine, frame).every((height) => height === 200)));
+  // loading_vbl reads both waves with offsets in frames and columns, and with their sum a line behind them.
+  const words = signedWordsOf(loadingTable());
+  assert.equal(words.length, 2 * (64 + 40) + 213);
+  assert.ok(words.slice(0, 208).every((offset) => Math.abs(offset) <= 4 && offset % 2 === 0));
+  assert.deepEqual([words[208], words[212], words[412], words[420]], [32_000, 32_000, 0, 0]);
+  const picture = loadingPicture();
+  assert.deepEqual(withBlood(picture, Array<number>(40).fill(200)), picture);
+  assert.ok(withBlood(picture, Array<number>(40).fill(0)).pixels.every((colour, index) => colour === ((picture.pixels[index] ?? NaN) & 7)));
 });
 
 test('the shadow is there before the line it falls on, and gone before the plasma is', () => {

@@ -40,7 +40,22 @@ that accessibility guidelines name as the limit. Keep it so.
 
 ## The loading screen
 
-The logo, shown while the rest is still loading: `boot-process.md`.
+The logo, shown while the rest is still loading: `boot-process.md`. At first the letters are of
+cold, dead metal and the goat's eyes are white. Then blood rises through the letters, with waves on
+it, and shows how much of the disk has been read. When it passes the eyes, they turn red.
+
+- **It is one plane.** The scarlet colours, 8 to 15, are the violet ones, 0 to 7, with plane 3
+  added. So all that `src/demo/loading.s` does is to copy plane 3 of the picture below the surface,
+  and to clear it above. In a frame that is a byte or two in every other column of 8 pixels.
+- **The DMA chip knows how far it is.** Its address counter says where the disk is being read to,
+  also in the middle of a sector. Reading it costs the loader nothing.
+- **The disk takes the blood up to line 150 of 200.** Unpacking, and waiting for the drive to stop,
+  take it to the top. If the disk has to try again, the blood waits as well, and only the waves go on.
+- **It has to be short.** The ROM reads sector by sector, and has the time between two of them to
+  ask for the next one. If it is late, a whole turn of the disk is lost. The first version took
+  9,300 cycles, and most boots lost turns. In Hatari with EmuTOS, 8,000 cycles do no harm and
+  11,000 do. It takes 4,800 now. How patient the ROM of an ST is has not been tried.
+
 It fades out when everything is loaded. Then the title fades in, with the borders open: the
 loading screen is the middle of its picture. Only the rays differ: on the loading screen they
 end in points before the edge, so that nothing is cut off and the border does not show. The

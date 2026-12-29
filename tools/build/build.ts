@@ -33,6 +33,7 @@ import {
   tunnelTurn,
   tunnelView,
 } from '../graphics/tunnel.ts';
+import { loadingTable } from '../graphics/loading.ts';
 import { logoPalette } from '../graphics/uncial.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
@@ -57,6 +58,7 @@ const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot,
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'fade.tab': fadeTable,
+  'loading.tab': loadingTable,
   'logo.pal': () => toPaletteWords(logoPalette),
   'logo.scr': () => toPlanar(loadingPicture()),
   'overscan.pal': () => toPaletteWords(testPalette),
@@ -259,7 +261,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
         `LOAD_ADDRESS=${hex(loadedAt)}`,
         `UNPACKED_TO=${hex(loadAddress)}`,
         `UNPACKED_COLOURS=${hex(addressOf('loading_colours'))}`,
-        `UNPACKED_PICTURE=${hex(addressOf('loading_picture'))}`,
+        `UNPACKED_LOADING=${hex(addressOf('loading_begin'))}`,
         `UNPACKED_REST=${hex(addressOf('loading_end'))}`,
         `UNPACKED_ENTRY=${hex(addressOf('main'))}`,
       ],

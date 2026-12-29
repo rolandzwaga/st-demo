@@ -13,7 +13,8 @@ with EmuTOS 1.4 UK under the project's machine profile.
    the range the payload will be loaded to is free memory. It reads the payload with
    the ROM's `Floprd` call, one side of one track at a time and with up to three
    attempts each, and checks the payload's sum. As soon as the first part is in memory,
-   it checks that and calls it, which unpacks and shows the loading screen.
+   it checks that and calls it, which unpacks and shows the loading screen. From then on the
+   ROM calls `loading_vbl` in every frame, which makes it move (`effects.md`).
 3. It jumps to the payload's first instruction (`src/demo/packed.s`). From here
    on nothing returns to the ROM.
 4. That unpacks the demo and starts it (`packing.md`).
@@ -26,8 +27,8 @@ with EmuTOS 1.4 UK under the project's machine profile.
 | The ROM's own screen, white | until about 340, 7 seconds |
 | Black, then the loading screen | 392 or 400, 8 seconds |
 | Everything is loaded | about 650, 13 seconds |
-| It is unpacked, and the drive has stopped | about 738 |
-| The first effect | 776 to 784, 16 seconds; it differs from boot to boot |
+| It is unpacked, and the drive has stopped | about 735 |
+| The first effect | 782 to 784, 16 seconds; it differs from boot to boot |
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.
@@ -80,7 +81,7 @@ The boot sector:
 | `$20` | `ldmode` | 1: load sectors, not a file |
 | `$22` | `ssect`, first sector | 18 |
 | `$24` | `sectcnt`, number of sectors | |
-| `$26` | `ldaddr`, load address | `$6CF00`, behind the unpacked demo |
+| `$26` | `ldaddr`, load address | `$6D400`, behind the unpacked demo |
 | `$2A` | `fatbuf` | 0, unused |
 | `$2E` | `fname`; only we use it for this | After how many sectors the payload is called a first time, 0 for never |
 | `$3A` | Code | |
@@ -113,7 +114,7 @@ over all of it come out at a fixed value (`tools/disk/payload.ts`). The sum
 depends on the order of the data, so it also notices sectors that were loaded
 to the wrong place.
 
-The packed payload has two parts. The first one, 40 sectors with the unpacker and the loading
+The packed payload has two parts. The first one, 41 sectors with the unpacker and the loading
 screen, ends in a correction of its own and has the same sum. When it is there, the boot sector
 calls it, 4 bytes behind the load address. When everything is there, it jumps to the load
 address.
@@ -123,9 +124,10 @@ The unpacked demo:
 | Offset | Content |
 |---|---|
 | `$0` | Branch to the code, and the crash record |
-| `$E0` | The loading screen's 16 colours |
-| `$100` | The loading screen, 32,000 bytes |
-| `$7E00` | The code, and then all other data |
+| `$100` | What makes the loading screen move, `src/demo/loading.s` |
+| `$5E0` | The loading screen's 16 colours |
+| `$600` | The loading screen, 32,000 bytes. What is displayed is a copy of it, just below the ROM's screen. |
+| `$8300` | The code, and then all other data |
 
 The title effect shows the same picture with longer rays and more around it.
 
@@ -143,7 +145,7 @@ When the ROM calls the boot sector (measured):
 | Boot drive | `_bootdev` (`$446`) = 0 |
 | Interrupts | On, and served by the ROM. `Floprd` needs them. |
 
-When the payload is entered: as above, with the packed payload at `$6CF00` and, unpacked, the demo at
+When the payload is entered: as above, with the packed payload at `$6D400` and, unpacked, the demo at
 `$10000`. The demo
 then has:
 

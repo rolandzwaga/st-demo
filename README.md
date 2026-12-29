@@ -8,10 +8,11 @@ bootable floppy disk, the way it would have been in the late 1980s.
 
 ![The title: the logo of Spirits of Doom, and a text waving past below it, with all borders open](tests/golden/title.png)
 
-By Spirits of Doom, back from the grave after almost forty years. A loading screen, a logo
-in the manner of the great pixel artists with a text in the opened border, two flights
-through a textured tunnel, 2,048 stars with something in their way, and a plasma over the
-whole monitor, with 14 new colours in every line and a text that falls on it as a shadow. All of it to a dubstep track for the ST's sound chip.
+By Spirits of Doom, back from the grave after almost forty years. A loading screen that
+fills with blood, a logo in the manner of the great pixel artists with a text in the
+opened border, two flights through a textured tunnel, 2,048 stars with something in their
+way, and a plasma over the whole monitor, with 14 new colours in every line and a text
+that falls on it as a shadow. All of it to a dubstep track for the ST's sound chip.
 [docs/effects.md](docs/effects.md) tells how it works.
 
 > Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
