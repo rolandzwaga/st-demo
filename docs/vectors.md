@@ -7,20 +7,23 @@ project's machine profile. They are not proof of what a physical ST does.
 
 ## The result
 
-25 pictures a second on an ordinary screen of 320 x 200, with borders closed and without music.
-No picture is late in the whole movement of 1,024.
+50 pictures a second, a new one in every frame, on an ordinary screen of 320 x 200, with borders closed and
+without music. No picture is late in the whole movement of 2,048.
 
 | Step | Cycles, on average | |
 |---|---|---|
-| Turning the axes and the corners | 15,500 | 8% |
-| Erasing the picture before the last one | 26,600 | 14% |
-| Shades, and which faces are seen | 2,000 | 1% |
-| Setting up the edges | 23,100 | 12% |
-| Filling | 128,100 | 65% |
-| **Together** | **195,200** | of 320,512 in two frames |
+| Turning the axes and the corners | 15,500 | 11% |
+| Erasing an old picture | 20,000 | 14% |
+| Shades, and which faces are seen | 2,100 | 1% |
+| Setting up the edges | 32,400 | 23% |
+| Filling | 72,500 | 51% |
+| **Together** | **142,500** | of 160,256 in a frame |
 
-One of the heaviest pictures, with 553 lines to fill, takes 204,000. The program, its tables and the stack are
-12.8 KB. While it runs it needs 84 KiB more, for two screens and the tables for filling.
+One of the heaviest pictures takes 173,500, more than a frame. See *Working ahead*. The program, its tables and
+the stack are 19 KB. While it runs it needs 159 KiB more, for five screens and the tables for filling.
+
+The first version, on 29 December 2026, took 195,200 on average and 204,000 in one of its heaviest pictures. It
+showed 25 a second.
 
 ## How it works
 
@@ -40,18 +43,35 @@ or the back last: nothing can be in front of that.
 **Shared edges.** Where an arm meets the beam, the beam's faces have extra corners. So two faces that touch have
 exactly the same edge, and no gap can appear between them. A test looks for holes.
 
-**Filling.** For each line a table gives the bits of the first and of the last word. The words between are written
-whole, by code without a loop. There are two versions: 205 cycles for a line that only sets bits, 300 for one
-that has to clear what is behind it.
+**No hidden middle.** The part of the beam that an arm grows out of is hidden by that arm, so the wall there
+is left out. The front of the beam leaves it to the front of the arms. Only when neither the upper nor the
+lower side of the arm can be seen it is drawn: rounding would leave a gap of a pixel there.
+
+**Filling.** The words between the two ends of a line are written whole, by code without a loop. There is a loop
+for each number of words, so nothing has to be decided from line to line. The ends come in two ways:
+
+- *Steep edges* move by less than a pixel from line to line. The bits of the first and the last word stay in
+  registers. The fractions are added up in words, and only a carry says that an edge has moved. This is
+  three quarters of all lines.
+- *Any other edges* get their bits from tables for each line, by column.
+
+**One plane or two.** On an empty part of the screen the first two colours only need bits set in one plane. The
+other plane is cleared only where something can be behind a face: a comparison of the first and last lines.
+The third colour has all bits set, whatever was there.
+
+**Erasing** goes by two boxes: the beam above the arms, which is narrow, and the rest. It goes down column by
+column, so it has no loop over the lines.
+
+## Working ahead
+
+About one picture in seven takes longer than a frame: those in which the cross leans over far, and few
+edges are steep. They come in groups. But the average is well below a frame. So the program draws ahead, and uses up
+its lead in such a group.
+
+There are five screens. One is seen, and one has been chosen for the next frame: the video chip fetches the
+address before the vertical blank interrupt comes, so the choice is one frame early. The other three are ready or
+being drawn. With four, three frames of the movement came too late. By calculation from the time of each picture there is
+room for 6,000 more cycles per picture, for music for example, but not for 12,000.
 
 `tools/graphics/vectors.ts` is a model of all this with the same whole numbers.
 `tests/integration/vectors.test.ts` compares 48 captures from the whole movement with it, pixel by pixel.
-
-## What 50 pictures a second would need
-
-About a quarter less than now. Not tried yet:
-
-- Most edges are steep, and move by less than a pixel from line to line. The bits of the first and the last word
-  could stay in registers until they change.
-- The version that clears is needed only where faces overlap.
-- The edges' set-up reads its variables from far addresses.

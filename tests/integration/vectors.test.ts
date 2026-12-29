@@ -26,22 +26,22 @@ const expected = (picture: number): Frame => {
   return { width: 320, height: 200, rgb: Buffer.from([...pixels].flatMap((pixel) => palette[pixel] ?? [])) };
 };
 
-test('a solid cross turns at 25 pictures a second, and every pixel is where it should be', async () => {
+test('a solid cross turns at 50 pictures a second, and every pixel is where it should be', async () => {
   const { image } = await build({ outDir, payload: join(repoRoot, 'src', 'experiments', 'vectors_test.s') });
   const labels = await labelsOf(outDir);
   const read = (label: string, size: 'w' | 'l'): string => `e ($${labels.get(label)?.toString(16)}).${size}`;
-  // The whole movement is 1,024 pictures of two frames. Odd steps, so that both screens are seen.
-  const frames = Array.from({ length: 48 }, (_, index) => 100 + index * 45);
+  // The whole movement is 2,048 pictures. With these steps all five screens are seen.
+  const frames = Array.from({ length: 48 }, (_, index) => 100 + index * 46);
   const { ok, log, screenshots } = await runHatari(
     {
       media: { kind: 'floppy', image },
       display: 'headless',
-      frames: 2230,
+      frames: 2280,
       after: reaching(labels, 'interrupts_take'),
       actions: frames.map((frame) => ({
         frame,
         screenshot: `at-${frame}.png`,
-        debuggerCommands: [read('picture', 'w'), read('worst', 'l')],
+        debuggerCommands: [read('shown', 'w'), read('late', 'w')],
       })),
     },
     { outDir: join(outDir, 'run') },
@@ -49,17 +49,15 @@ test('a solid cross turns at 25 pictures a second, and every pixel is where it s
   assert.ok(ok, log);
   const values = debuggerValues(log);
   const pictures = frames.map((_, index) => values[index * 2] ?? NaN);
-  // No picture was late in more than a thousand.
+  // A new one in every frame, all through the movement.
   const first = pictures[0] ?? NaN;
-  pictures.forEach((picture, index) =>
-    assert.ok(Math.abs(picture - first - ((frames[index] ?? NaN) - 100) / 2) < 1, `frame ${frames[index]}`));
-  assert.ok((pictures.at(-1) ?? 0) - first > 1024);
-  assert.equal(values.at(-1), 1, 'frames that had begun when the slowest picture was ready');
+  assert.deepEqual(pictures.map((picture) => picture - first), frames.map((frame) => frame - 100));
+  assert.ok((pictures.at(-1) ?? 0) - first > 2048);
+  assert.equal(values.at(-1), 0, 'frames for which no new picture was ready');
 
   const captures = await Promise.all(screenshots.map((path) => readFile(path)));
   captures.forEach((capture, index) => {
-    // The one that is being drawn is not seen yet.
-    const shown = (pictures[index] ?? NaN) - 1;
+    const shown = pictures[index] ?? NaN;
     const middle = crop(decodePng(capture), { x: 48, y: 29, width: 320, height: 200 });
     assert.deepEqual(compareFrames(expected(shown), middle), { kind: 'same' }, `picture ${shown}`);
   });
