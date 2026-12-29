@@ -14,7 +14,8 @@ import {
   waves,
   waveTable,
 } from '../../tools/graphics/plasma.ts';
-import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
+import { encodeStrip, scrollText, scrollWave, stripColumns, stripHeight } from '../../tools/graphics/scroller.ts';
+import { changesPerFrame, crossProgram, crossScale, crossTimes, encodeProgram, isBehindCross, starsWithCross } from '../../tools/graphics/cross.ts';
 import { credits, creditsFont, encodeCredits, quarter, starsAt, starWays } from '../../tools/graphics/stars.ts';
 import { inTitle, loadingPicture, titleBorder, titleChanges, titlePicture } from '../../tools/graphics/title.ts';
 import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../../tools/graphics/tunnel.ts';
@@ -110,6 +111,44 @@ test('no star is in the first line, which has another width, or beyond the last'
     assert.equal(stars.length, 2048);
     assert.ok(stars.every(({ x, y }) => x >= 0 && x < 412 && y >= 1 && y <= 272));
   });
+});
+
+test('no star is ever seen behind the cross, and those it throws off stay on the screen', () => {
+  const program = crossProgram();
+  assert.equal(program.length, crossTimes.end - crossTimes.start);
+  const frames = Array.from({ length: Math.ceil(program.length / 5) + 4 }, (_, index) => crossTimes.start + index * 5);
+  frames.forEach((frame) => {
+    const stars = starsWithCross(frame, program);
+    assert.ok(stars.every((star) => !isBehindCross(star, crossScale(frame))), `frame ${frame}`);
+    assert.ok(stars.every(({ x, y }) => x >= 0 && x < 412 && y >= 1 && y <= 272), `frame ${frame}`);
+    assert.ok(stars.length > 1600, `frame ${frame}: ${stars.length}`);
+  });
+  assert.equal(starsWithCross(crossTimes.start - 1, program).length, 2048);
+  assert.equal(crossScale(crossTimes.start + crossTimes.growing), 1);
+});
+
+test('the cross never changes more than the effect has time for, and its data ends with a negative word', () => {
+  const program = crossProgram();
+  assert.ok(program.every(({ gone, moved }) => gone.length <= changesPerFrame.gone && moved.length <= changesPerFrame.moved));
+  // No star twice in one frame.
+  assert.ok(program.every(({ gone, moved }) => {
+    const all = [...gone, ...moved.map(({ star }) => star)];
+    return new Set(all).size === all.length;
+  }));
+  const words = signedWordsOf(encodeProgram(program));
+  const after = program.reduce((at) => {
+    const next = at + 1 + (words[at] ?? NaN);
+    return next + 1 + 2 * (words[next] ?? NaN);
+  }, 0);
+  assert.equal(after, words.length - 1);
+  assert.equal(words.at(-1), -1);
+});
+
+test('the different columns, in their order, make the whole text', () => {
+  const strip = encodeStrip(scrollText);
+  const { columns, order } = stripColumns(strip);
+  const size = stripHeight * 4;
+  assert.deepEqual(Buffer.concat(wordsOf(order).map((number) => columns.subarray(number * size, (number + 1) * size))), strip);
 });
 
 test('a page of credits is centred, ends with a negative word, and has a fixed size', () => {

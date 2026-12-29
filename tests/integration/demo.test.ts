@@ -17,10 +17,12 @@ import { compareFrames, crop } from '../../tools/frames/frame.ts';
 import type { Frame, Region } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
+import { crossProgram, crossTimes, starsWithCross } from '../../tools/graphics/cross.ts';
 import { faded, fullLevel, levelAt } from '../../tools/graphics/fade.ts';
 import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
 import { starColours, starsAt } from '../../tools/graphics/stars.ts';
+import type { Star } from '../../tools/graphics/stars.ts';
 import { loadingPicture, titlePicture } from '../../tools/graphics/title.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
 import { logoPalette } from '../../tools/graphics/uncial.ts';
@@ -40,15 +42,15 @@ const goldenOf = (name: string): string =>
 
 /**
  * When each part is looked at, in frames since power-on, in the first round. Boots differ:
- * the title begins at frame 1,180 or 8 frames earlier. So a picture is chosen
+ * the title begins at frame 1,216 or 8 frames earlier. So a picture is chosen
  * by the effect's own count of frames, out of as many captures as `span`.
  */
 const parts = {
-  title: { from: 1503, entry: 0, frame: 335 },
-  tunnel: { from: 2400, entry: 1, frame: 230 },
-  starTunnel: { from: 3100, entry: 2, frame: 247 },
-  stars: { from: 3963, entry: 3, frame: 426 },
-  plasma: { from: 4400, entry: 4, frame: 183 },
+  title: { from: 1539, entry: 0, frame: 335 },
+  tunnel: { from: 2436, entry: 1, frame: 230 },
+  starTunnel: { from: 3136, entry: 2, frame: 247 },
+  stars: { from: 3740, entry: 3, frame: 170 },
+  plasma: { from: 4436, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -194,6 +196,15 @@ const actionAt = (name: string, frame: number): FrameAction => ({
   debuggerCommands: stateCommands(),
 });
 
+const starFrame = (stars: readonly Star[]): Frame => {
+  const planes = stars.reduce((all, { x, y, isBright }) => {
+    const at = y * visible.width + x;
+    all[at] = (all[at] ?? 0) | (isBright ? 2 : 1);
+    return all;
+  }, new Uint8Array(visible.width * visible.height));
+  return { ...visible, rgb: Buffer.from([...planes].flatMap((colour) => rgbOf(starColours[colour] ?? 0))) };
+};
+
 test('all 2,048 stars are where they should be, up to the edges of the monitor', async () => {
   const { captures, states } = await run('stars', spanOf('stars').slice(0, 6).map((frame) => actionAt('stars', frame)));
   // The credits are in front of the stars in the middle. Around them nothing is.
@@ -208,16 +219,26 @@ test('all 2,048 stars are where they should be, up to the edges of the monitor',
     const [frame = NaN] = states[index] ?? [];
     const stars = starsAt(frame - 1);
     assert.equal(stars.length, 2048);
-    const planes = stars.reduce((all, { x, y, isBright }) => {
-      const at = y * visible.width + x;
-      all[at] = (all[at] ?? 0) | (isBright ? 2 : 1);
-      return all;
-    }, new Uint8Array(visible.width * visible.height));
-    const expected = { ...visible, rgb: Buffer.from([...planes].flatMap((colour) => rgbOf(starColours[colour] ?? 0))) };
+    const expected = starFrame(stars);
     const shown = decodePng(capture);
     around.forEach((region) =>
       assert.deepEqual(compareFrames(crop(expected, region), crop(shown, region)), { kind: 'same' }, `frame ${index}, ${region.x},${region.y}`),
     );
+  });
+});
+
+test('a cross grows that only the stars show, and each of them is where it should be', async () => {
+  const { start, end } = crossTimes;
+  // In frames of the effect, or up to 8 more, as boots differ. In the last ones nothing changes
+  // any more, and it does not fade out yet.
+  const moments = [start - 4, start + 40, start + 100, start + 150, start + 205, end - 9, end + 2];
+  const { captures, states } = await run('cross', moments.flatMap((moment) =>
+    [0, 1].map((later) => actionAt('stars', parts.stars.from - 158 + moment + later))));
+  const program = crossProgram();
+  captures.forEach((capture, index) => {
+    const [frame = NaN, missed] = states[index] ?? [];
+    assert.equal(missed, 0);
+    assert.deepEqual(compareFrames(starFrame(starsWithCross(frame - 1, program)), decodePng(capture)), { kind: 'same' }, `frame ${frame}`);
   });
 });
 
@@ -274,7 +295,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [1103, 2108, 2788, 3472, 4163, 5208];
+  const changes = [1139, 2144, 2824, 3508, 4199, 5244];
   const window = 105;
   const all = await Promise.all(
     changes.map((from) =>
@@ -307,6 +328,8 @@ test('every part comes out of the dark and goes back into it, in even steps', as
   const colours = (plasma?.captures ?? []).flatMap((capture, index) => {
     const [frame = 0, , entry = 0, next = 0, start = 0] = plasma?.states[index] ?? [];
     if ((entry - addressOf('sequence')) / 12 !== parts.plasma.entry || frame < 2 || frame % 3 !== 0) return [];
+    // While it prepares itself the count is still that of the part before it.
+    if (frame > window) return [];
     const level = levelAt(frame - 1, Infinity);
     const expected = plasmaFrame(pentagramField, frame, volumeOf(next, start), level);
     assert.deepEqual(compareFrames(expected, decodePng(capture)), { kind: 'same' }, `plasma frame ${frame}`);

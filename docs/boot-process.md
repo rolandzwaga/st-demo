@@ -24,8 +24,8 @@ with EmuTOS 1.4 UK under the project's machine profile.
 |---|---|
 | The ROM's own screen, white | until about 340, 7 seconds |
 | Black, then the loading screen | about 60 frames later |
-| The loading screen fades out | 1,139, 22 seconds, or 8 frames earlier; it differs from boot to boot |
-| The first effect | 41 frames later |
+| The loading screen fades out | about 1,160, 23 seconds |
+| The first effect | 1,216, or 8 frames earlier; it differs from boot to boot |
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.

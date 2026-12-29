@@ -11,8 +11,13 @@
 ; frames ago, 19 in each, and in 158 lines it draws the new ones, 13 in each. The lists
 ; have the numbers in the order in which movem.w wants them.
 ;
+; When the credits are over, a cross grows from the middle, upside down. Nothing draws it.
+; The stars behind it go, and others fly off its edge. stars_change does that: in every
+; frame it changes the lists of the picture that is drawn next, as tools/graphics/cross.ts
+; has worked out.
+;
 ; Parameter: not used
-; Memory:   STARS_MEMORY: two screens, the lists, the colours
+; Memory:   STARS_MEMORY: two screens, the lists, the colours, where in the lists each star is
 ; Screen:   all borders open, 230 bytes per line after the first. Stars in planes 0 and 1,
 ;           letters in 2 and 3
 ; Interrupt: stars_vbl, which takes the CPU until the last line is drawn
@@ -46,7 +51,9 @@ STARS_NEW       equ     STARS_DRAWING*STARS_DRAWN*4
 STARS_OLDS      equ     2*STARS_SCREEN
 STARS_NEWS      equ     STARS_OLDS+STARS_PICTURES*STARS_OLD
 STARS_SHADES    equ     STARS_NEWS+STARS_PICTURES*STARS_NEW
-STARS_ROOM      equ     STARS_SHADES+FADE_FULL*32
+STARS_BITS      equ     STARS_SHADES+FADE_FULL*32 ; for each star: its bit in a list for drawing
+STARS_PLACES    equ     STARS_BITS+STARS*2 ; and its place
+STARS_ROOM      equ     STARS_PLACES+STARS*2
 ; In that room, for stars_init: a way, twice, and tables for pixels and lines.
 STARS_WAY       equ     0
 STARS_X         equ     STARS_WAY+2*STARS_STEPS*4
@@ -54,13 +61,17 @@ STARS_Y         equ     STARS_X+2*STARS_RIGHT*4
 STARS_MEMORY    equ     STARS_ROOM+STARS_Y+4*STARS_DOWN*2
 
 ; The credits: frames per page, in the last ones of which its letters are wiped out.
-STARS_PAGES     equ     4
-STARS_PAGE      equ     160
+STARS_PAGES     equ     3
+STARS_PAGE      equ     130
 STARS_WIPE      equ     STARS_LETTERS/2
 STARS_LETTERS   equ     80              ; room for each page
+; The cross: its first frame, and how many stars it can change in a frame.
+STARS_CROSS     equ     392
+STARS_GONE      equ     64
+STARS_MOVED     equ     40
 ; How long stars_vbl waits before the top border, in turns of 12 cycles. In Hatari, in all
-; four wake-up states, two turns more or fewer than this work as well.
-STARS_DELAY     equ     TOP_DELAY-140
+; four wake-up states, two turns more and one fewer than this work as well.
+STARS_DELAY     equ     TOP_DELAY-935
 
 effect_stars:
         dc.l    stars_init
@@ -75,7 +86,7 @@ effect_stars:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a2-a4, a6
 ; Stack:    24 bytes beyond the return address
-; Takes:    5.1 million cycles, 32 frames, measured in Hatari
+; Takes:    5.2 million cycles, 33 frames, measured in Hatari
 stars_init:
 ; For every distance from the middle: which word of a line that is, and which bit.
         movea.l a5,a6
@@ -145,17 +156,38 @@ stars_init:
         move.l  a0,-(sp)
         lea     STARS_X(a6),a3
         lea     STARS_Y(a6),a4
-        bsr.s   stars_way
+        bsr.w   stars_way
         lea     STARS_RIGHT*4(a3),a3
-        bsr.s   stars_way
+        bsr.w   stars_way
         lea     2*STARS_DOWN*2(a4),a4
-        bsr.s   stars_way
+        bsr.w   stars_way
         lea     STARS_X(a6),a3
-        bsr.s   stars_way
+        bsr.w   stars_way
         movea.l (sp)+,a0
 
         move.w  (sp)+,d7
         dbra    d7,.way
+
+; Where the bit and the place of each star are in a list for drawing, for stars_change.
+        movea.l a5,a0
+        adda.l  #STARS_BITS,a0
+        movea.l a5,a1
+        adda.l  #STARS_PLACES,a1
+        moveq   #0,d1                   ; the line of the list
+        move.w  #STARS-1,d7
+.line:  lea     stars_order(pc),a2
+        moveq   #STARS_DRAWN-1,d2
+.star:  move.w  (a2)+,d0
+        add.w   d1,d0
+        move.w  d0,(a0)+
+        move.w  (a2)+,d0
+        add.w   d1,d0
+        move.w  d0,(a1)+
+        subq.w  #1,d7
+        dbmi    d2,.star
+        addi.w  #STARS_DRAWN*4,d1
+        tst.w   d7
+        bpl.s   .line
 
         lea     stars_colours,a1
         movea.l a5,a0
@@ -171,6 +203,9 @@ stars_init:
         move.l  a1,(a0)+
         move.l  a2,(a0)+
 
+        movea.l a5,a0
+        adda.l  #STARS_BITS,a0
+        move.l  a0,stars_tables
         moveq   #0,d0                   ; for the first two calls of stars_vbl
         move.w  #1,fade_level
         bsr.w   stars_prepare
@@ -265,7 +300,7 @@ stars_pixel:
 ; Stack:    8 bytes beyond the return address
 ; Memory:   the video base address; the variables of stars_vbl
 ; Interrupts: safe with them on. Has to be done before the next one: see borders.s
-; Takes:    up to 1,092 cycles, measured in Hatari. There are some 1,700 for it.
+; Takes:    up to 1,240 cycles, measured in Hatari. There are some 1,700 for it.
 stars_frame:
         move.w  d0,d2
         movea.l a5,a0
@@ -275,7 +310,7 @@ stars_frame:
 .shown: bsr.w   screen_address
         moveq   #0,d0
         move.w  d2,d0
-        bsr.s   stars_type
+        bsr.w   stars_type
         move.w  d2,d0
         ; fall through
 
@@ -297,6 +332,13 @@ stars_prepare:
         adda.l  #STARS_NEWS,a0
         adda.l  d1,a0
         move.l  a0,stars_new
+        moveq   #STARS_PICTURES-1,d1
+        and.w   d0,d1
+        mulu.w  #STARS_OLD,d1
+        movea.l a5,a0
+        adda.l  #STARS_OLDS,a0
+        adda.l  d1,a0
+        move.l  a0,stars_next
         subq.w  #2,d0
         moveq   #STARS_PICTURES-1,d1
         and.w   d0,d1
@@ -305,6 +347,17 @@ stars_prepare:
         adda.l  #STARS_OLDS,a0
         adda.l  d1,a0
         move.l  a0,stars_old
+        addq.w  #2,d0                   ; the cross: from its first frame until its data ends
+        cmpi.w  #STARS_CROSS,d0
+        bcs.s   .none
+        beq.s   .first
+        movea.l stars_cross_next(pc),a0
+        tst.w   (a0)
+        bpl.s   .cross
+.none:  lea     stars_no_cross(pc),a0
+        bra.s   .cross
+.first: lea     stars_cross_data,a0
+.cross: move.l  a0,stars_cross
         move.w  fade_level(pc),d1
         subq.w  #1,d1
         lsl.w   #5,d1
@@ -334,8 +387,6 @@ stars_type:
         bcs.s   .type
         subi.w  #STARS_PAGE-STARS_WIPE,d0
         bcs.w   stars_nothing
-        cmpi.w  #STARS_PAGES-1,d1       ; the last page stays
-        beq.w   stars_nothing
         lsl.w   #3,d0
         adda.w  d0,a0
         lea     stars_letters(pc),a1
@@ -369,8 +420,66 @@ stars_type:
 stars_shade:    ds.l    1               ; the palette
 stars_old:      ds.l    1               ; the list of stars to remove
 stars_new:      ds.l    1               ; and of those to draw
+stars_next:     ds.l    1               ; the list with which those are removed later
+stars_tables:   ds.l    1               ; STARS_BITS
 stars_middle:   ds.l    1               ; STARS_MIDDLE of the screen to draw in
+stars_cross:    ds.l    1               ; the next frame's part of stars_cross_data
+stars_cross_next: ds.l  1               ; and the one after that
+stars_no_cross: dc.w    0,0,-1          ; one in which nothing changes, and the end
 stars_letters:  ds.l    2*2             ; twice: a place on the first screen, a picture
+
+; stars_change: change the lists of the picture that is drawn next, as the data of the cross
+; says. The stars of that picture were removed 14 frames ago, so nothing is left behind.
+;
+; In:       d1.w = 0; a2.l  this frame's part of stars_cross_data
+;           a3.l, a4.l  STARS_BITS and STARS_PLACES
+;           a5.l, a6.l  the picture's lists for drawing and for removing
+; Out:      a2.l  the next frame's part
+; Changes:  d2-d7
+; Stack:    2 bytes beyond the return address
+; Memory:   both lists
+; Interrupts: only for the interrupt handler, or with it off: the lists must be complete
+; Takes:    9,424 cycles, always, measured in Hatari
+stars_change:
+        move.w  (a2)+,d7                ; stars that go: their bit is not drawn any more
+        moveq   #STARS_GONE,d6
+        sub.w   d7,d6
+        bra.s   .gone_next
+.gone:  move.w  (a2)+,d2                ; 8
+        move.w  (a3,d2.w),d2            ; 16
+        move.w  d1,(a5,d2.w)            ; 16
+.gone_next:
+        dbra    d7,.gone
+        bra.s   .idle_next              ; for the others the same time passes
+.idle:  wait_nops 10
+.idle_next:
+        dbra    d6,.idle
+
+        move.w  (a2)+,d7                ; stars that get another place
+        moveq   #STARS_MOVED,d6
+        sub.w   d7,d6
+        move.w  d6,-(sp)
+        bra.s   .moved_next
+.moved: move.w  (a2)+,d2                ; 8: twice its number, and its bit in the top four
+        move.w  d2,d4                   ; 4
+        rol.w   #4,d4                   ; 16
+        moveq   #0,d5                   ; 4
+        bset    d4,d5                   ; 8: bit 4 of d4 is 0, as d2 was even
+        andi.w  #$0fff,d2               ; 8
+        move.w  (a2)+,d3                ; 8: its place
+        move.w  (a3,d2.w),d6            ; 16
+        move.w  d5,(a5,d6.w)            ; 16
+        move.w  (a4,d2.w),d6            ; 16
+        move.w  d3,(a5,d6.w)            ; 16
+        move.w  d3,(a6,d2.w)            ; 16
+.moved_next:
+        dbra    d7,.moved
+        move.w  (sp)+,d6
+        bra.s   .wait_next
+.wait:  wait_nops 34
+.wait_next:
+        dbra    d6,.wait
+        rts
 
 ; stars_lines: d7 lines that draw 13 stars each.
 stars_lines macro
@@ -403,7 +512,7 @@ stars_lines macro
 ; borders and what this needs.
 ;
 ; Changes:  nothing
-; Stack:    64 bytes beyond the exception frame
+; Stack:    70 bytes beyond the exception frame
 ; Memory:   as borders_vbl, all of the palette, and both screens
 ; PAL:      as borders_vbl. It removes and draws while lines 35 to 303 are displayed.
 ; Takes:    until line 308; 512 cycles for every line
@@ -435,6 +544,14 @@ stars_row       set     stars_row+STARS_LINE
         lea     sync_mode.w,a1
         moveq   #2,d0                   ; high resolution, 50 Hz
         moveq   #0,d1                   ; low resolution, 60 Hz; and no star
+
+        movea.l stars_cross(pc),a2
+        movea.l stars_new(pc),a5
+        movea.l stars_next(pc),a6
+        movea.l stars_tables(pc),a3
+        lea     STARS_PLACES-STARS_BITS(a3),a4
+        bsr.w   stars_change
+        move.l  a2,stars_cross_next
 
         open_top STARS_DELAY
 

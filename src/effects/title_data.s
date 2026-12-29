@@ -7,6 +7,8 @@ title_changes:                          ; distance, value: words unlike the load
 title_changes_end:
 title_wave:                             ; 256 words, 0 to 12 lines
         incbin  "title.tab"
-title_strip:                            ; the text, 128 bytes per column of 8 pixels
+title_order:                            ; the text: for every 8 pixels the number of a column
         incbin  "title.txt"
-title_strip_end:
+title_order_end:
+title_columns:                          ; the different ones, 128 bytes each
+        incbin  "title.col"

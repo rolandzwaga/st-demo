@@ -15,8 +15,9 @@ import { fadeTable } from '../graphics/fade.ts';
 import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
 import { toColourWords, toPaletteWords, toPlanar } from '../graphics/planar.ts';
 import { pentagramField, plasmaColours, plasmaPicture, waves, waveTable } from '../graphics/plasma.ts';
+import { crossProgram, encodeProgram } from '../graphics/cross.ts';
 import { creditsFont, credits, encodeCredits, starColours, starWays } from '../graphics/stars.ts';
-import { encodeStrip, scrollText, scrollWave } from '../graphics/scroller.ts';
+import { encodeStrip, scrollText, scrollWave, stripColumns } from '../graphics/scroller.ts';
 import { sineTable } from '../graphics/tables.ts';
 import { loadingPicture, titleBorder, titleChanges } from '../graphics/title.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
@@ -54,14 +55,16 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'plasma1.tab': () => waveTable(waves[0]),
   'plasma2.tab': () => waveTable(waves[1]),
   'raster.pal': () => toColourWords(rasterColours),
+  'stars.crs': () => encodeProgram(crossProgram()),
   'stars.fnt': creditsFont,
   'stars.pal': () => toPaletteWords(starColours),
   'stars.txt': () => encodeCredits(credits),
   'stars.way': starWays,
   'title.brd': titleBorder,
   'title.chg': titleChanges,
+  'title.col': () => stripColumns(encodeStrip(scrollText)).columns,
   'title.tab': scrollWave,
-  'title.txt': () => encodeStrip(scrollText),
+  'title.txt': () => stripColumns(encodeStrip(scrollText)).order,
   'tunnel.pal': tunnelPalettes,
   'tunnel.tab': () => sineTable(256, 40),
   'tunnel.tex': tunnelTexture,
