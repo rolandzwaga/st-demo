@@ -9,11 +9,11 @@ over. It never returns to the ROM.
 
 ```text
 sequence:
-        dc.l    effect_title,960,0
-        dc.l    effect_tunnel,696,tunnel_view
+        dc.l    effect_title,932,0
+        dc.l    effect_tunnel,724,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,683,0
-        dc.l    effect_plasma,1061,0
+        dc.l    effect_stars,654,0
+        dc.l    effect_plasma,1090,0
         dc.l    0
 ```
 
@@ -56,7 +56,9 @@ The engine runs it like this:
 of brightness, `fade_level` 1 to 7, and three frames at each, so a fade takes 18 frames to or
 from full brightness. An ST component has eight values, so white takes even steps of one.
 Between the two fades the screen is black for as long as clearing the memory and `init`
-take: 35 to 63 frames.
+take: 35 to 63 frames, and longer before the drops: there the tune has samples as well, a voice. The handler
+between two effects, `black_vbl`, plays them, a line at a time, while `init` goes on at interrupt level 1. The next
+effect is not shown before the voice is through.
 
 `fade_level` follows from the frames an effect has had and has left. With `vbl_handler`, the
 engine sets the darker palette itself. That leaves two things to the effect:
@@ -103,7 +105,7 @@ next one. An effect that uses the end of RAM for itself has to clear `samples_re
 | Resolution, 50/60 Hz, vector `$70` | The engine, and `borders_vbl` within a frame. It resets them at the end. |
 | The sound chip | The music (`sound.md`). It plays on through every change. |
 | Other vectors, the MFP | An effect that changes them must put them back in `shutdown`. |
-| Interrupt level | The engine: 3, or 1 while samples are played. An effect must not change it. |
+| Interrupt level | The engine: 3, or 1 while samples are played, also in `init`. An effect must not change it. |
 | Vector `$68` | `samples.s`, while an effect has samples |
 | `_frclock` | Every vertical blank handler must count it, and call `music_tick`. |
 
@@ -121,15 +123,15 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | Addresses | Now | |
 |---|---|---|
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
-| `$800`-`$1C97` | 5 KiB | Was the ROM's; free |
-| `$1C98`-`$FFFF` | 57 KiB | The samples as they are on the disk, a byte each (`sound.md`) |
+| `$800`-`$E87` | 2 KiB | Was the ROM's; free |
+| `$E88`-`$FFFF` | 60 KiB | The samples and the voice as they are on the disk, a byte each (`sound.md`) |
 | `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
 | `main`-`data_start` | 17 KiB | Code |
 | `data_start`-`stack_end` | 275 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune`-`effect_memory` | 128 KiB | The tune as it is played. It is loaded here at half that size, with the samples behind it. |
 | `effect_memory` to the end of RAM | 506 KiB | The running effect's. The title needs the most and leaves 72 KiB. |
-| The last 114 KiB of that | | The samples as they are played, for the tunnels and the plasma. The plasma leaves 5.5 KiB in front of them. |
+| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The plasma leaves 35 KiB in front of them. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

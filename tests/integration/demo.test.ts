@@ -35,8 +35,8 @@ import { wakeUpStates } from '../../tools/hatari/plan.ts';
 import type { FrameAction, RunSpec } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
-import { dubstep } from '../../tools/sound/dubstep.ts';
-import { samplesPerFrame, tape } from '../../tools/sound/tapes.ts';
+import { dubstep, frameOfBar } from '../../tools/sound/dubstep.ts';
+import { samplesPerFrame, tape, voiceFrames, voiceTape } from '../../tools/sound/tapes.ts';
 import type { SoundFrame } from '../../tools/sound/tune.ts';
 import { labelsOf, reaching } from './moments.ts';
 
@@ -456,8 +456,8 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [898, 1594, 2285, 2969, 4027].map((after) => begin + after);
-  const window = 150;
+  const changes = [860, 1594, 2285, 2930, 4027].map((after) => begin + after);
+  const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
     Array.from({ length: window }, (_, index) => actionAt('fade', from + index));
   const all = await Promise.all([
@@ -540,7 +540,46 @@ test('a sample is played in every line, and they are those of the tape', async (
   }));
 });
 
-test('the tune has samples only while an effect plays them, and the tape stays as it is', async () => {
+test('the voice speaks in the dark before each drop, while the next part is prepared', async () => {
+  const [all, voiceLength] = [voiceTape(), voiceFrames * samplesPerFrame];
+  await Promise.all([12, 36].map(async (bar) => {
+    // The tune begins 18 or 19 frames after the interrupts are taken.
+    const [from, frames] = [frameOfBar(bar) - 64 + 16, voiceFrames + 8];
+    const result = await runHatari(
+      {
+        media: { kind: 'floppy', image },
+        display: 'headless',
+        frames: from + frames + 2,
+        after: reaching(labels, 'interrupts_take'),
+        actions: [
+          { frame: from, debuggerCommands: ['trace psg_write'] },
+          { frame: from + 30, screenshot: 'dark.png' },
+          { frame: from + frames, debuggerCommands: ['trace none'] },
+        ],
+      },
+      { outDir: join(dir, `voice-${bar}`) },
+    );
+    assert.ok(result.ok, result.log);
+    const written = Buffer.from([...result.log.matchAll(/data reg=0x([89]) val=0x([0-9a-f]+) /g)].map((match) =>
+      ((Number(match[1]) - 8) << 7) | Number.parseInt(match[2] ?? '', 16)));
+    // The first line of a frame may come too late or be there twice, so each frame is looked for by itself:
+    // behind the one before, as silence looks the same everywhere.
+    const places = Array.from({ length: voiceFrames }, (_, frame) => frame).reduce<readonly number[]>((found, frame) => [
+      ...found,
+      written.indexOf(
+        all.subarray(frame * samplesPerFrame + 1, (frame + 1) * samplesPerFrame - 1),
+        frame === 0 ? 0 : (found.at(-1) ?? 0) + samplesPerFrame - 1,
+      ),
+    ], []);
+    assert.ok(places.every((place) => place >= 0), `bar ${bar}: ${places}`);
+    const gaps = places.slice(1).map((place, frame) => place - (places[frame] ?? 0));
+    assert.ok(gaps.every((gap) => Math.abs(gap - samplesPerFrame) <= 1), `bar ${bar}: ${gaps}`);
+    assert.ok(Math.abs((places.at(-1) ?? 0) - (places[0] ?? 0) + samplesPerFrame - voiceLength) <= 2);
+    assert.equal(brightest(await readFile(result.screenshots[0] ?? '')), 0);
+  }));
+});
+
+test('the tune has samples only while somebody plays them, and the tape stays as it is', async () => {
   // Every third frame of a round, and the tape in the next round, after the title has had its memory.
   const looks = Array.from({ length: Math.floor((dubstep.frames.length + 100) / 3) }, (_, index) => begin + index * 3);
   const [room, end] = [0x100000 - 2 * tape().length, 0x100000];
@@ -568,7 +607,7 @@ test('the tune has samples only while an effect plays them, and the tape stays a
       expanded: await readFile(join(outDir, 'tape.bin')),
     };
   })();
-  const players = [addressOf('tunnel_vbl'), addressOf('plasma_vbl')];
+  const players = [addressOf('tunnel_vbl'), addressOf('plasma_vbl'), addressOf('samples_vbl')];
   const without = looks.filter((_, index) => {
     const [, , , next = NaN, start = NaN] = states[index] ?? [];
     return tuneFrameAt(next, start)?.samples !== undefined && !players.includes(vectors[index] ?? NaN);

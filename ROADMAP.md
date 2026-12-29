@@ -407,6 +407,7 @@ Work:
 - [x] Play a sample in every line, in the tunnels and in the plasma, with all borders open, without
       drawing less.
 - [x] Make the bass and the drums, and give the chip's voices what is left.
+- [x] A voice before each drop, made from nothing, while the next part is prepared.
 
 Exit criterion, met on 2026-12-29: in Hatari every frame of these effects has 313 samples, one per
 line, and they are those that were made. The pictures still equal their models, and no frame is lost in
@@ -426,7 +427,7 @@ The seven gaps of research section 13, and where each is settled:
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
 | 5 | Usable cycle budget for the first raster routine | Phase 3 | Measured: 158 of 512 cycles per scanline for one colour change |
 | 6 | Which YM2149 player | Phase 6 | Closed: our own, which plays prepared register values (`docs/sound.md`) |
-| 7 | Safest way to reclaim memory after boot | Phase 5 | Closed: the ROM's screen is taken, and its low memory from `$1C98` on (`docs/engine.md`) |
+| 7 | Safest way to reclaim memory after boot | Phase 5 | Closed: the ROM's screen is taken, and its low memory from `$E88` on (`docs/engine.md`) |
 
 Found while building the environment, and not in either document:
 

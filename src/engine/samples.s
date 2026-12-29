@@ -8,7 +8,7 @@
 ;
 ; The includer provides samples_tape and samples_tape_end, the tape as it is in the payload: a
 ; byte per sample, the voice in bit 7 and the volume in bits 0 to 3; and samples_room, where it
-; is made ready, at the end of RAM.
+; is made ready, at the end of RAM. What comes behind samples_tape_end only samples_vbl plays.
 
 SAMPLES_FRAME   equ     313             ; samples per frame, one per line
 SAMPLES_COUNT   equ     samples_tape_end-samples_tape ; a multiple of 4
@@ -26,7 +26,7 @@ PLAY_SAMPLED    equ     16              ; not 8 if the frame has samples
 ; Memory:   samples_room to the end of RAM; samples_ready, which an effect that needs that
 ;           memory for itself has to clear
 ; Interrupts: safe
-; Takes:    34 cycles per sample, measured in Hatari: 12 frames for the tape of the demo
+; Takes:    34 cycles per sample, measured in Hatari: 9 frames for the tape of the demo
 samples_expand:
         tst.w   samples_ready
         bne.s   .done
@@ -53,23 +53,88 @@ samples_expand:
 ; samples_begin: get ready for an effect with samples. For its init routine.
 ;
 ; Changes:  as samples_expand
-; Memory:   samples_first, samples_vector, vector $68, and what samples_expand writes
-; Needs supervisor mode. The interrupt level has to be 2 or more.
+; Memory:   samples_first, and what samples_expand writes. samples_vbl has seen to vector $68.
 samples_begin:
-        move.l  hbl_vector.w,samples_vector
-        move.l  #samples_hbl,hbl_vector.w
         move.l  #samples_room,samples_first ; silence
         bra.s   samples_expand
 
-; samples_end: put back what samples_begin has changed. For its shutdown routine.
+; samples_end: the shutdown routine of an effect with samples. There is nothing to undo, but the
+; build knows by it that the end of RAM is not the effect's.
 ;
 ; Changes:  nothing
-; Stack:    none beyond the return address
-; Memory:   vector $68
-; Needs supervisor mode. The interrupt level has to be 2 or more.
 samples_end:
-        move.l  samples_vector(pc),hbl_vector.w
         rts
+
+; samples_vbl: interrupt handler, level 4, for the time between two effects. Counts the frame and
+; plays the music, as vbl_handler does. If the tune has samples there, samples_black plays them
+; from the tape as it is, one per line, while the program goes on at interrupt level 1.
+;
+; Changes:  nothing
+; Stack:    22 bytes beyond the exception frame, and samples_black on top
+; Memory:   _frclock, vector $68, samples_on, samples_awake, samples_next, what music_tick changes
+samples_vbl:
+        addq.l  #1,_frclock.w
+        movem.l d0/a0-a1,-(sp)
+        movea.l music_next(pc),a0       ; what music_tick is about to play
+        cmpi.b  #8,PLAY_SAMPLED(a0)
+        beq.s   .none
+        moveq   #0,d0
+        movep.w PLAY_SAMPLE(a0),d0
+        addi.l  #samples_tape,d0
+        move.l  d0,samples_next
+        move.l  #samples_black,hbl_vector.w
+        move.w  #1,samples_on
+        move.w  #1,samples_awake
+        move.b  #$21,3*4(sp)            ; the program's status register: level 1
+        move.w  #$2100,sr               ; the lines do not wait for music_tick either
+.tick:  bsr.w   music_tick
+        movem.l (sp)+,d0/a0-a1
+        rte
+.none:  move.l  #samples_hbl,hbl_vector.w ; for the next effect
+        tst.w   samples_on
+        beq.s   .quiet
+        move.l  #samples_over,hbl_vector.w ; not yet: this is the first frame without
+        clr.w   samples_on
+.quiet: move.w  #1,samples_awake
+        move.b  #$23,3*4(sp)
+        bra.s   .tick
+
+; samples_over: level 2 interrupt handler for a line that comes after the last sample, if the
+; frame began just when another line was about to be served. From then on there are none.
+;
+; Changes, stack, memory: nothing
+samples_over:
+        move.b  #$23,(sp)
+        rte
+
+; samples_black: level 2 interrupt handler: the next sample of the tape.
+;
+; In the first line of a frame samples_vbl wants to begin right after it. It has to wait: both use
+; the user stack pointer and samples_next.
+;
+; Changes:  nothing
+; Stack:    4 bytes beyond the exception frame
+; Memory:   samples_next; the user stack pointer; the sound chip. Between two instructions of
+;           music_tick is no harm: each of them selects its registers itself.
+; Takes:    156 cycles for the first voice, 180 for the second, measured in Hatari, and the way into it
+samples_black:
+        move.w  #$2700,sr
+        move.l  a0,usp
+        move.l  d0,-(sp)
+        movea.l samples_next(pc),a0
+        move.b  (a0)+,d0
+        bmi.s   .second
+        move.b  #8,psg_select.w
+        move.b  d0,psg_data.w
+.next:  move.l  a0,samples_next
+        move.l  (sp)+,d0
+        move.l  usp,a0
+        rte
+.second:
+        move.b  #9,psg_select.w
+        andi.b  #15,d0
+        move.b  d0,psg_data.w
+        bra.s   .next
 
 ; samples_hbl: level 2 interrupt handler: one sample in each line that is left of a frame.
 ;
@@ -95,7 +160,6 @@ samples_hbl:
 .last:  stop    #$2300
         rte
 
-samples_vector: ds.l    1               ; what was in vector $68
 samples_ready:  ds.w    1               ; whether the tape is at samples_room
 samples_first:  ds.l    1               ; the first sample of the next frame
 samples_next:   ds.l    1               ; the next one for samples_hbl

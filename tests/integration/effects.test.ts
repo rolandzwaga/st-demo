@@ -207,6 +207,7 @@ const payloadWith = async (
         (file) => `        include "${file}.s"`,
       ),
       '        even',
+      'black_vbl equ   vbl_handler',
       'colours: ds.w   16',
       '        ds.b    1024',
       'stack_top:',

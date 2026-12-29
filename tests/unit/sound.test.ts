@@ -11,7 +11,8 @@ import {
 import { registerTest } from '../../tools/sound/register-test.ts';
 import { levelOf, toWrites, wantedLevel } from '../../tools/sound/levels.ts';
 import {
-  bassAt, bassNotes, drumAt, samplesPerFrame, silenceAt, tape, tapeLength, tapeSound, waveLength, wobbleStates,
+  bassAt, bassNotes, bassStates, drumAt, samplesPerFrame, silenceAt, tape, tapeLength, tapeSound, voiceAt,
+  voiceFrames, voiceTape, waveLength,
 } from '../../tools/sound/tapes.ts';
 import type { Timbre } from '../../tools/sound/tapes.ts';
 import { encodeTune, framesPerSecond, tonePeriod, tuneBytes } from '../../tools/sound/tune.ts';
@@ -72,10 +73,13 @@ test('the dubstep track is 48 bars, and three bars are 256 whole frames', () => 
   assert.deepEqual([0, 3, 12, 48].map(frameOfBar), [0, 256, 1024, 4096]);
 });
 
-test('before each drop there is half a bar of silence', () => {
+test('before each drop there are three beats of silence, in which only the voice speaks', () => {
   [12, 36].forEach((drop) => {
-    const silence = dubstep.frames.slice(frameOfBar(drop) - 42, frameOfBar(drop));
+    const silence = dubstep.frames.slice(frameOfBar(drop) - 64, frameOfBar(drop));
     silence.forEach(({ registers }) => assert.deepEqual(registers.slice(8, 11), [0, 0, 0]));
+    assert.deepEqual(
+      silence.map(({ samples }) => samples?.from),
+      Array.from({ length: 64 }, (_, frame) => (frame < voiceFrames ? voiceAt(frame) : undefined)));
     const first = dubstep.frames[frameOfBar(drop)];
     assert.equal(first?.samples?.from, drumAt('kick', 0));
   });
@@ -173,7 +177,7 @@ test('a frame with samples says where on the tape they are, and how far the bass
 
 test('the waves of the bass go on where the last frame ended', () => {
   const starts = dubstep.frames.map(({ samples }) => samples?.from);
-  assert.ok(starts.every((from) => from === undefined || from + samplesPerFrame <= tapeLength));
+  assert.ok(starts.every((from) => from === undefined || from + samplesPerFrame <= tapeLength + voiceFrames * samplesPerFrame));
   const wave = waveLength(0);
   const [state, next] = [4, 5];
   const into = 300;
@@ -190,9 +194,9 @@ test('any state of the bass can go on in the next one, without a click', () => {
   const sound = tapeSound();
   const jumpsOf = (timbre: Timbre): readonly number[] =>
     bassNotes.flatMap((note) =>
-      Array.from({ length: wobbleStates * waveLength(note) }, (_, index) => {
+      Array.from({ length: (bassStates - 1) * waveLength(note) }, (_, index) => {
         const [state, into] = [Math.floor(index / waveLength(note)), index % waveLength(note)];
-        const [now, next] = [state, (state + 1) % wobbleStates].map((each) => sound[bassAt(timbre, note, each, into)] ?? NaN);
+        const [now, next] = [state, state + 1].map((each) => sound[bassAt(timbre, note, each, into)] ?? NaN);
         return (next ?? NaN) - (now ?? NaN);
       }));
   (['wobble', 'growl'] as const).forEach((timbre) => {
@@ -200,6 +204,20 @@ test('any state of the bass can go on in the next one, without a click', () => {
     const rms = Math.sqrt(jumps.reduce((sum, jump) => sum + jump ** 2, 0) / jumps.length);
     assert.ok(rms < 0.22, `${timbre} ${rms}`);
   });
+});
+
+test('the bass goes on without a click from one frame of the track to the next', () => {
+  const sound = tapeSound();
+  const isBass = (from: number | undefined): from is number =>
+    from !== undefined && from >= bassAt('wobble', 0, 0, 0) && from < tapeLength;
+  const jumps = dubstep.frames.flatMap(({ samples }, frame) => {
+    const before = dubstep.frames[frame - 1]?.samples?.from;
+    return isBass(samples?.from) && isBass(before)
+      ? [(sound[before + samplesPerFrame] ?? NaN) - (sound[samples.from] ?? NaN)]
+      : [];
+  });
+  const rms = Math.sqrt(jumps.reduce((sum, jump) => sum + jump ** 2, 0) / jumps.length);
+  assert.ok(jumps.length > 1000 && rms < 0.12, String(rms));
 });
 
 test('the bass is silent for one frame before every drum of the drops', () => {
@@ -234,5 +252,7 @@ test('the tape is one byte per sample', () => {
   assert.equal(bytes.length, tapeLength);
   assert.equal(bytes.length % 4, 0);
   assert.ok(bytes.every((byte) => (byte & 0x70) === 0));
+  assert.equal(voiceTape().length, voiceFrames * samplesPerFrame);
+  assert.ok(voiceTape().every((byte) => (byte & 0x70) === 0));
   assert.ok(bytes.subarray(0, samplesPerFrame).every((byte) => (byte & 15) === 0), 'it begins with nothing');
 });

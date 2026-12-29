@@ -2,7 +2,8 @@
 ; engine and an effect; this is the engine's side of it.
 ;
 ; The includer provides the label effect_memory, on a 256-byte boundary: from there
-; up to the end of RAM the memory belongs to the effect that is running.
+; up to the end of RAM the memory belongs to the effect that is running. And black_vbl, the
+; interrupt handler for the time between two effects: vbl_handler, or samples_vbl.
 
 ; An effect is described by five longs:
 EFFECT_INIT     equ     0               ; routine: prepare
@@ -98,6 +99,12 @@ effect_run:
         move.l  a1,effect_palette
         move.w  #1,fade_level
 
+; If a voice is speaking, let it finish.
+.voice: tst.w   samples_on
+        beq.s   .change
+        bsr.w   frame_sleep
+        bra.s   .voice
+.change:
 ; Change over behind a black palette. The hardware takes the new address at the
 ; start of the next frame. The effect's handler serves the one after that, so
 ; borders it opens are open before there is anything to see. (The raster of
@@ -181,7 +188,7 @@ effect_colours:
         rts
 
 ; display_black: the state in which one effect hands over to the next: a black
-; palette, low resolution, 50 Hz, borders closed, vbl_handler counting frames.
+; palette, low resolution, 50 Hz, borders closed, black_vbl counting frames.
 ;
 ; Changes:  d0, d1, a1
 ; Stack:    4 bytes beyond the return address
@@ -191,7 +198,7 @@ effect_colours:
 display_black:
         moveq   #0,d0
         bsr.w   palette_fill
-        move.l  #vbl_handler,vbl_vector.w
+        move.l  #black_vbl,vbl_vector.w
         clr.w   samples_on              ; now that the handler that sets it is gone
         move.b  #SYNC_50HZ,sync_mode.w
         move.b  #SHIFT_LOW,shift_mode.w

@@ -10,19 +10,21 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 960 | 50 | all of it, from the first line to the last | 434 KiB |
-| Tunnel | 696 | 25 | two frames, both from before the first line to the last | 328 KiB |
+| Title | 932 | 50 | all of it, from the first line to the last | 434 KiB |
+| Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
 | Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
-| Stars, credits and a cross | 683 | 50 | all of it, from the first line to the last | 329 KiB |
-| Plasma and a shadow | 1,061 | 50 | all of it, from before the first line to the last | 387 KiB |
+| Stars, credits and a cross | 654 | 50 | all of it, from the first line to the last | 329 KiB |
+| Plasma and a shadow | 1,090 | 50 | all of it, from before the first line to the last | 387 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
-(`sound.md`), and need 114 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
+(`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
 Preparing a part takes 35 to 63 frames in black. The tunnels, the stars and the plasma
-therefore start that much before their bar of the tune, and fade in as it begins.
+therefore start that much before their bar of the tune, and fade in as it begins. Before the two
+drops a voice says the name of the group meanwhile (`sound.md`). That takes a third of the processor, and
+the dark lasts 89 and 66 frames.
 
 Where the time goes: cycles of a frame in which the processor waits, out of 160,256, over 20
 frames of each part.
