@@ -8,13 +8,14 @@
 
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { assemble } from '../../tools/asm/assemble.ts';
 import { machineProfile, runHatari } from '../../tools/hatari/run.ts';
 import type { RunResult } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
+import { toolchainPaths, toolchainRoot } from '../../tools/toolchain/paths.ts';
 import { pins } from '../../tools/toolchain/pins.ts';
 import { notYetRejected } from './later-cpu.ts';
 
@@ -63,6 +64,33 @@ test('the machine is a PAL ST in low resolution', async () => {
   // Sync mode register: bit 1 set is 50 Hz. Shifter resolution 0 is 320x200.
   assert.match(result.log, /^ {2}value at \(\$ff820a\)\.b = \$2$/m);
   assert.match(result.log, /^= %0 \(bin\), #0 \(dec\), \$0 \(hex\)$/m);
+});
+
+test('ST_TOS_ROM names the TOS image to run with', async () => {
+  // EmuTOS for a country with 60 Hz: bit 0 of os_conf, at $1C in the ROM's header, is PAL.
+  const { tosRom } = toolchainPaths(toolchainRoot(process.env, homedir()), pins);
+  const ntsc = Buffer.from(await readFile(tosRom));
+  ntsc.writeUInt16BE(ntsc.readUInt16BE(0x1c) & ~1, 0x1c);
+  const own = join(dir, 'own.img');
+  await writeFile(own, ntsc);
+
+  const before = process.env['ST_TOS_ROM'];
+  const restore = (): void => {
+    if (before === undefined) delete process.env['ST_TOS_ROM'];
+    else process.env['ST_TOS_ROM'] = before;
+  };
+  try {
+    process.env['ST_TOS_ROM'] = own;
+    const result = await bootRom('own');
+    assert.match(result.log, /^Refresh rate : 60 Hz$/m);
+    const record = JSON.parse(await readFile(join(dir, 'own', 'run.json'), 'utf8'));
+    assert.deepEqual(record.tosRomDigest, digestOf(ntsc));
+
+    process.env['ST_TOS_ROM'] = join(dir, 'missing.img');
+    await assert.rejects(bootRom('missing'), /No such TOS image/);
+  } finally {
+    restore();
+  }
 });
 
 test('a capture is the whole PAL overscan area at one pixel per ST pixel', async () => {

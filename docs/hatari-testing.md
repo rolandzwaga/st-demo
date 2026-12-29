@@ -81,6 +81,23 @@ after 3,000 frames and captures two frames on the way.
 From TypeScript, `runHatari` in `tools/hatari/run.ts` does the same and also
 takes debugger commands for any frame. The tests use it that way.
 
+### With a TOS image of your own
+
+EmuTOS is the ROM everything is developed and accepted with. To see what an original
+TOS does, give the path of an image you have, such as one dumped from your own ST:
+
+```bash
+ST_TOS_ROM=~/roms/tos.img npm run test:integration
+```
+
+`npm run hatari` and `npm run measure` follow the variable too. The web page does not: it
+always has EmuTOS. A run's record names the digest of the image that was used.
+
+Use an image of 192 KB for PAL, TOS 1.02 or 1.04. TOS is copyrighted, so the project does not
+download it, and `.gitignore` keeps `*.img` out of the repository. This has not been tried with an
+original TOS yet. Expect tests to fail that go by EmuTOS's own timing and addresses: those are to be
+looked at, not taken for errors of the demo.
+
 ### Headless and window runs are the same machine
 
 A headless run differs only on the host side: SDL's dummy video and audio
@@ -106,7 +123,7 @@ In the output directory:
 |---|---|
 | `hatari.cfg` | A copy of the machine profile, which is what Hatari was actually given. |
 | `hatari.log` | Everything Hatari and its debugger printed. The first line names the Hatari version. |
-| `run.json` | What was asked for, the checksum of the floppy image or program, the exact command line, the toolchain pins, and the outcome. |
+| `run.json` | What was asked for, the checksums of the floppy image or program and of the TOS image, the exact command line, the toolchain pins, and the outcome. |
 | `frame-001500.png` | A capture, here of frame 1500. |
 | `debugger.ini`, `frame-1500.ini` | The generated debugger scripts: one that sets a breakpoint per frame, and one per frame with its commands. |
 | `home/` | The empty home directory of a headless run. |
