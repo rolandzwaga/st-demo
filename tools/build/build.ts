@@ -12,16 +12,16 @@ import { bootOffsets, firstDataSector, loadingScreen, sectorBytes } from '../dis
 import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealPayload } from '../disk/payload.ts';
 import { fadeTable } from '../graphics/fade.ts';
-import { logo } from '../graphics/logo.ts';
 import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
 import { toColourWords, toPaletteWords, toPlanar } from '../graphics/planar.ts';
 import { pentagramField, plasmaColours, plasmaPicture, waves, waveTable } from '../graphics/plasma.ts';
 import { creditsFont, credits, encodeCredits, starColours, starWays } from '../graphics/stars.ts';
 import { encodeStrip, scrollText, scrollWave } from '../graphics/scroller.ts';
 import { sineTable } from '../graphics/tables.ts';
+import { loadingPicture, titleBorder } from '../graphics/title.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
 import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../graphics/tunnel.ts';
-import { goldPalette } from '../graphics/uncial.ts';
+import { logoPalette } from '../graphics/uncial.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
 import { dubstep } from '../sound/dubstep.ts';
@@ -43,8 +43,8 @@ const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot,
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'fade.tab': fadeTable,
-  'logo.pal': () => toPaletteWords(goldPalette),
-  'logo.scr': () => toPlanar(logo()),
+  'logo.pal': () => toPaletteWords(logoPalette),
+  'logo.scr': () => toPlanar(loadingPicture()),
   'overscan.pal': () => toPaletteWords(testPalette),
   'overscan.scr': () => toOverscanMemory(overscanPattern, allOpen),
   'sound-test.tun': () => encodeTune(registerTest),
@@ -58,6 +58,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'stars.pal': () => toPaletteWords(starColours),
   'stars.txt': () => encodeCredits(credits),
   'stars.way': starWays,
+  'title.brd': titleBorder,
   'title.tab': scrollWave,
   'title.txt': () => encodeStrip(scrollText),
   'tunnel.pal': tunnelPalettes,

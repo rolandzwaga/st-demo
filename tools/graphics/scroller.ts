@@ -1,13 +1,17 @@
 /** The data of src/effects/title.s: its text as a picture, and its wave. Pure. */
 
-import { gild } from './ribbon.ts';
+import { allOpen, lineBytes } from './overscan.ts';
+import { polish } from './ribbon.ts';
 import { encodeTable } from './tables.ts';
-import { gold, letter, uncials } from './uncial.ts';
+import { scarlet, letter, uncials } from './uncial.ts';
 
 /** A strip of text is this high. It is stored in columns of 8 pixels. */
 export const stripHeight = 32;
 const columnPixels = 8;
-const screenColumns = 40;
+/** The screen without borders, from edge to edge. */
+const screenColumns = 52;
+/** Of these, as many are empty before the text begins: it is there when the title is. */
+const emptyColumns = 41;
 const scale = 0.4;
 const margin = 6;
 
@@ -23,8 +27,8 @@ const glyph = (character: string): Glyph => {
   const width = Math.ceil(uncial.width * scale) + 2 * margin;
   return {
     width,
-    pixels: gild(letter(character, { left: margin, top: 3, scaleX: scale, scaleY: scale }), {
-      width, height: stripHeight, ramp: gold, outline: 0, edge: 1.35, bands: 47 * scale,
+    pixels: polish(letter(character, { left: margin, top: 3, scaleX: scale, scaleY: scale }), {
+      width, height: stripHeight, ramp: scarlet, outline: 0, edge: 1.35, bands: 47 * scale,
     }),
   };
 };
@@ -33,14 +37,14 @@ const glyph = (character: string): Glyph => {
 const gap = 3;
 
 /**
- * An empty screen, the text and another empty screen. Column by column, each line of a
+ * Most of an empty screen, the text and another empty screen. Column by column, each line of a
  * column four bytes, one per plane.
  */
 export const encodeStrip = (text: string): Buffer => {
   const glyphs = [...text].map(glyph);
   const pitch = ({ width, pixels }: Glyph): number =>
     pixels === undefined ? width : width - 2 * margin + gap;
-  const before = columnPixels * (screenColumns + 1);
+  const before = columnPixels * emptyColumns;
   const { placed, end } = glyphs.reduce<{ placed: readonly (Glyph & { left: number })[]; end: number }>(
     (line, each) => ({
       placed: [...line.placed, { ...each, left: line.end - margin }],
@@ -63,10 +67,10 @@ export const encodeStrip = (text: string): Buffer => {
   return strip;
 };
 
-/** How far down the text is, in lines of 160 bytes. */
+/** How far down the text is, in lines of a screen with open borders. */
 export const scrollWave = (): Buffer =>
   encodeTable({
     entry: 'word',
     length: 256,
-    valueAt: (index) => 160 * Math.round(6 + 6 * Math.sin((2 * Math.PI * index) / 256)),
+    valueAt: (index) => lineBytes(allOpen) * Math.round(6 + 6 * Math.sin((2 * Math.PI * index) / 256)),
   });

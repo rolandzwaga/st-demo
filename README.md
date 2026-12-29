@@ -6,11 +6,11 @@ bootable floppy disk, the way it would have been in the late 1980s.
 **[Run it in the browser](https://rolandzwaga.github.io/st-demo/)** or
 **[download the floppy image](https://github.com/rolandzwaga/st-demo/releases)**
 
-![The title: the logo of Spirits of Doom, and a text waving past in the lower border](tests/golden/title.png)
+![The title: the logo of Spirits of Doom, and a text waving past below it, with all borders open](tests/golden/title.png)
 
 By Spirits of Doom, back from the grave after almost forty years. A loading screen, a logo
 in the manner of the great pixel artists with a text in the opened border, two flights
-through a textured tunnel, 1,536 stars, and a plasma over the whole monitor with 15 new
+through a textured tunnel, 2,048 stars, and a plasma over the whole monitor with 15 new
 colours in every line. All of it to a dubstep track for the ST's sound chip.
 [docs/effects.md](docs/effects.md) tells how it works.
 

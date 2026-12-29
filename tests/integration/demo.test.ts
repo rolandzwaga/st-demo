@@ -18,11 +18,12 @@ import type { Frame, Region } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
 import { faded, fullLevel, levelAt } from '../../tools/graphics/fade.ts';
-import { logo } from '../../tools/graphics/logo.ts';
-import { normal } from '../../tools/graphics/overscan.ts';
+import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
+import { starColours, starsAt } from '../../tools/graphics/stars.ts';
+import { loadingPicture, titlePicture } from '../../tools/graphics/title.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
-import { goldPalette } from '../../tools/graphics/uncial.ts';
+import { logoPalette } from '../../tools/graphics/uncial.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { wakeUpStates } from '../../tools/hatari/plan.ts';
 import type { FrameAction, WakeUpState } from '../../tools/hatari/plan.ts';
@@ -39,15 +40,15 @@ const goldenOf = (name: string): string =>
 
 /**
  * When each part is looked at, in frames since power-on, in the first round. Boots differ:
- * the title begins at frame 1,097 or 8 frames earlier. So a picture is chosen
+ * the title begins at frame 1,172 or 8 frames earlier. So a picture is chosen
  * by the effect's own count of frames, out of as many captures as `span`.
  */
 const parts = {
-  title: { from: 1424, entry: 0, frame: 335 },
-  tunnel: { from: 2324, entry: 1, frame: 230 },
-  starTunnel: { from: 3024, entry: 2, frame: 247 },
-  stars: { from: 3880, entry: 3, frame: 426 },
-  plasma: { from: 4324, entry: 4, frame: 183 },
+  title: { from: 1495, entry: 0, frame: 335 },
+  tunnel: { from: 2392, entry: 1, frame: 230 },
+  starTunnel: { from: 3092, entry: 2, frame: 247 },
+  stars: { from: 3955, entry: 3, frame: 426 },
+  plasma: { from: 4392, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -110,11 +111,11 @@ const run = async (name: string, actions: readonly FrameAction[], wakeUpState?: 
 const rgbOf = (colour: number): readonly number[] =>
   [colour >> 8, (colour >> 4) & 7, colour & 7].map((component) => component * 0x22);
 
-/** The logo as the ordinary screen shows it, at this brightness and with the goat's eyes in this colour. */
-const logoFrame = (level = fullLevel, eyes = faded(goldPalette[15] ?? 0, level)): Frame => ({
+/** The loading screen as the ordinary screen shows it. */
+const loadingFrameOf = (): Frame => ({
   width: normal.width,
   height: normal.height,
-  rgb: Buffer.from(logo().pixels.flatMap((index) => rgbOf(index === 15 ? eyes : faded(goldPalette[index] ?? 0, level)))),
+  rgb: Buffer.from(loadingPicture().pixels.flatMap((index) => rgbOf(logoPalette[index] ?? 0))),
 });
 
 const screenOf = (capture: Buffer): Frame => crop(decodePng(capture), ordinary);
@@ -122,49 +123,61 @@ const screenOf = (capture: Buffer): Frame => crop(decodePng(capture), ordinary);
 test('the logo is on the screen while the rest is still loading', async () => {
   const { captures } = await run('loading', [{ frame: loadingFrame, screenshot: 'loading.png' }]);
   const [capture = Buffer.alloc(0)] = captures;
-  assert.deepEqual(compareFrames(logoFrame(), screenOf(capture)), { kind: 'same' });
+  assert.deepEqual(compareFrames(loadingFrameOf(), screenOf(capture)), { kind: 'same' });
 });
 
-/** The text in the lower border as title_frame draws it for this frame: the lines from 200 on. */
-const textFrame = (frame: number, height: number): Frame => {
+const picture = titlePicture();
+
+/** The whole monitor as title_vbl draws it in this frame, shown at this brightness, with eyes of this colour. */
+const titleFrame = (frame: number, level: number, eyes: number): Frame => {
   const [strip, wave] = [encodeStrip(scrollText), scrollWave()];
-  const colourAt = (x: number, y: number): number => {
-    const column = Math.floor(x / 8);
-    const down = wave.readInt16BE(2 * ((5 * frame + 6 * column) & 0xff)) / 160;
-    const line = y - 2 - down;
+  const [bytes, textTop, highest] = [lineBytes(allOpen), normal.top + normal.height, 231];
+  const palette = logoPalette.map((colour, index) => (index === 15 ? eyes : faded(colour, level)));
+  const textAt = (column: number, y: number): number => {
+    const down = wave.readInt16BE(2 * ((5 * frame + 6 * Math.floor(column / 8)) & 0xff)) / bytes;
+    const line = y - highest - down;
     if (line < 0 || line >= stripHeight) return 0;
-    const at = 4 * frame + x;
+    const at = 4 * frame + column;
     const byte = (Math.floor(at / 8) * stripHeight + line) * 4;
     return [0, 1, 2, 3].reduce(
       (colour, plane) => colour | ((((strip[byte + plane] ?? 0) >> (7 - (at % 8))) & 1) << plane),
       0,
     );
   };
+  const colourAt = (x: number, y: number): number => {
+    const { start, end } = displayedColumns(allOpen, y);
+    if (x < start || x >= end || y >= displayedLines(allOpen).end) return 0;
+    // With the left border open the picture is 4 pixels further left.
+    return y < textTop ? (picture.pixels[y * visible.width + x] ?? 0) : textAt(x + 4, y);
+  };
   return {
-    width: normal.width,
-    height,
+    ...visible,
     rgb: Buffer.from(
-      Array.from({ length: normal.width * height }, (_, index) =>
-        rgbOf(goldPalette[colourAt(index % normal.width, Math.floor(index / normal.width))] ?? 0),
+      Array.from({ length: visible.width * visible.height }, (_, index) =>
+        rgbOf(palette[colourAt(index % visible.width, Math.floor(index / visible.width))] ?? 0),
       ).flat(),
     ),
   };
 };
 
-test('the text waves past below the logo, in the lower border, in every frame', async () => {
+/** The colour of the first pixel of the goat's eyes in a capture of the title. */
+const eyesIn = ({ rgb }: Frame): number => {
+  const at = 3 * picture.pixels.indexOf(15);
+  return [0, 1, 2].reduce((word, part) => (word << 4) | ((rgb[at + part] ?? 0) / 0x22), 0);
+};
+
+test('the title fills the whole monitor, and its text waves past from edge to edge, in every frame', async () => {
   const frames = Array.from({ length: 12 }, (_, index) => parts.title.from + index);
   const { captures, states } = await run(
     'title',
     frames.map((frame) => ({ frame, screenshot: `f${frame}.png`, debuggerCommands: stateCommands() })),
   );
   captures.forEach((capture, index) => {
-    const picture = decodePng(capture);
-    const height = 44;
-    const text = crop(picture, { ...ordinary, y: ordinary.y + ordinary.height, height });
+    const shown = decodePng(capture);
     // The debugger stops as a new frame begins. The capture is the one before it, and
     // showed what had been drawn in the frame before that.
     const [frame = NaN] = states[index] ?? [];
-    assert.deepEqual(compareFrames(textFrame(frame - 1, height), text), { kind: 'same' }, `frame ${index}`);
+    assert.deepEqual(compareFrames(titleFrame(frame - 1, fullLevel, eyesIn(shown)), shown), { kind: 'same' }, `frame ${index}`);
   });
 });
 
@@ -179,6 +192,33 @@ const actionAt = (name: string, frame: number): FrameAction => ({
   frame,
   screenshot: `${name}-${frame}.png`,
   debuggerCommands: stateCommands(),
+});
+
+test('all 2,048 stars are where they should be, up to the edges of the monitor', async () => {
+  const { captures, states } = await run('stars', spanOf('stars').slice(0, 6).map((frame) => actionAt('stars', frame)));
+  // The credits are in front of the stars in the middle. Around them nothing is.
+  const [top, bottom] = [normal.top + 30, normal.top + 30 + 6 * 24];
+  const around: readonly Region[] = [
+    { x: 0, y: 0, width: visible.width, height: top },
+    { x: 0, y: bottom, width: visible.width, height: visible.height - bottom },
+    { x: 0, y: top, width: 44, height: bottom - top },
+    { x: 364, y: top, width: visible.width - 364, height: bottom - top },
+  ];
+  captures.forEach((capture, index) => {
+    const [frame = NaN] = states[index] ?? [];
+    const stars = starsAt(frame - 1);
+    assert.equal(stars.length, 2048);
+    const planes = stars.reduce((all, { x, y, isBright }) => {
+      const at = y * visible.width + x;
+      all[at] = (all[at] ?? 0) | (isBright ? 2 : 1);
+      return all;
+    }, new Uint8Array(visible.width * visible.height));
+    const expected = { ...visible, rgb: Buffer.from([...planes].flatMap((colour) => rgbOf(starColours[colour] ?? 0))) };
+    const shown = decodePng(capture);
+    around.forEach((region) =>
+      assert.deepEqual(compareFrames(crop(expected, region), crop(shown, region)), { kind: 'same' }, `frame ${index}, ${region.x},${region.y}`),
+    );
+  });
 });
 
 /** Where in a run that began with the spans of all parts the chosen picture of this one is. */
@@ -227,12 +267,6 @@ test('for more than ten minutes every part looks the same in every round, and no
   );
 });
 
-/** The colour of the first pixel of the goat's eyes in a picture of the logo. */
-const eyesIn = ({ rgb }: Frame): number => {
-  const at = 3 * logo().pixels.indexOf(15);
-  return [0, 1, 2].reduce((word, part) => (word << 4) | ((rgb[at + part] ?? 0) / 0x22), 0);
-};
-
 /** The brightest component in a capture, 0 to 7. */
 const brightest = (capture: Buffer): number =>
   decodePng(capture).rgb.reduce((most, value) => Math.max(most, value), 0) / 0x22;
@@ -240,7 +274,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [1040, 2036, 2716, 3398, 4096, 5140];
+  const changes = [1095, 2100, 2780, 3464, 4155, 5200];
   const window = 105;
   const all = await Promise.all(
     changes.map((from) =>
@@ -255,20 +289,20 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     assert.equal(states.at(-1)?.[1], 0, 'no frame is missed');
   });
 
-  // The title of the first round: the whole logo, in each step.
+  // The title and the plasma have their own interrupt handlers, which see to their colours
+  // themselves. Their brightness is that of the frame before.
   const title = all[0];
   const seen = (title?.captures ?? []).flatMap((capture, index) => {
     const [frame = 0, , entry] = title?.states[index] ?? [];
     if (entry !== addressOf('sequence') || frame < 2) return [];
-    // The engine sets the palette as a frame begins, so the count is that of the picture.
-    const level = levelAt(frame, Infinity);
-    const picture = screenOf(capture);
-    assert.deepEqual(compareFrames(logoFrame(level, eyesIn(picture)), picture), { kind: 'same' }, `frame ${frame}`);
+    const level = levelAt(frame - 1, Infinity);
+    const shown = decodePng(capture);
+    assert.deepEqual(compareFrames(titleFrame(frame - 1, level, eyesIn(shown)), shown), { kind: 'same' }, `frame ${frame}`);
     return [level];
   });
   assert.equal(new Set(seen).size, fullLevel);
 
-  // The plasma, which has a palette per line. Its brightness is that of the frame before.
+  // The plasma has a palette per line.
   const plasma = all[4];
   const colours = (plasma?.captures ?? []).flatMap((capture, index) => {
     const [frame = 0, , entry = 0, next = 0, start = 0] = plasma?.states[index] ?? [];

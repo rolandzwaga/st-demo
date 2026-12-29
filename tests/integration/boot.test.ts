@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build, defaultLoadAddress, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { bootChecksum, bootOffsets, sectorBytes, wordSum } from '../../tools/disk/format.ts';
-import { goldPalette } from '../../tools/graphics/uncial.ts';
+import { logoPalette } from '../../tools/graphics/uncial.ts';
 import { testPalette } from '../../tools/graphics/test-pattern.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
@@ -83,7 +83,7 @@ const assertRuns = (result: RunResult, palette: readonly number[]): void =>
   assert.deepEqual(debuggerValues(result.log).slice(0, palette.length), palette, result.log);
 
 /** That of the title; the last colour goes with the beat. */
-const titlePalette = goldPalette.slice(0, 15);
+const titlePalette = logoPalette.slice(0, 15);
 
 const capturesOf = (result: RunResult): Promise<readonly Buffer[]> =>
   Promise.all(result.screenshots.map((path) => readFile(path)));

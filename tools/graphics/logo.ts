@@ -1,5 +1,5 @@
 /**
- * The logo of Spirits of Doom: uncial letters of twisted gold ribbon before an engraved
+ * The logo of Spirits of Doom: uncial letters of twisted scarlet metal before an engraved
  * seal in cold violet, the pentagram with the goat. Drawn for this project in homage to
  * the logos of Tanis of The Carebears, above all the one of the Flashback demo; nothing
  * is taken from them but the manner. Pure.
@@ -7,8 +7,8 @@
 
 import { lowRes } from './planar.ts';
 import type { Indexed } from './planar.ts';
-import { gild } from './ribbon.ts';
-import { gilding, red, violet, word } from './uncial.ts';
+import { polish } from './ribbon.ts';
+import { polishing, red, violet, word } from './uncial.ts';
 import type { Word } from './uncial.ts';
 
 const words: readonly Word[] = [
@@ -18,13 +18,13 @@ const words: readonly Word[] = [
   { text: 'F', middle: 231, top: 82, scale: 0.55, gap: 0 },
 ];
 
-const { width, height } = lowRes;
-const centre = { x: 160, y: 100 };
+export const centre = { x: 160, y: 100 };
 const radius = 97;
+const { width, height } = lowRes;
 
-type Line = { readonly points: readonly (readonly [number, number])[]; readonly weight: number; readonly strength: number };
+export type Line = { readonly points: readonly (readonly [number, number])[]; readonly weight: number; readonly strength: number };
 
-const circle = (size: number, weight: number, strength: number): Line => ({
+export const circle = (size: number, weight: number, strength: number): Line => ({
   points: Array.from({ length: 91 }, (_, index) => {
     const angle = (2 * Math.PI * index) / 90;
     return [centre.x + size * Math.cos(angle), centre.y + size * Math.sin(angle)] as const;
@@ -48,16 +48,17 @@ const signs = [
   '-0.8,-0.7 0.7,-0.9 -0.5,0.3 0.8,0.8', '0.7,-0.8 -0.4,-0.9 -0.8,0 -0.3,0.9 0.8,0.7/-0.2,0 0.7,-0.1', '-0.7,-0.9 -0.7,0.9/0.7,-0.9 0.7,0.9/-0.7,0.3 0.7,-0.3',
   '0,0.95 0,-0.2/-0.7,-0.9 0,-0.2 0.7,-0.9/-0.6,0.5 0.6,0.5', '-0.8,0.4 -0.2,-0.9 0.2,0.8 0.8,-0.5',
 ] as const;
-const sign = (index: number, count: number): readonly Line[] => {
+/** One of `count` signs in a ring that is `size` pixels from the centre at its outer edge. */
+export const sign = (index: number, count: number, size: number, scale = 1): readonly Line[] => {
   const angle = (2 * Math.PI * (index + 0.5)) / count;
   const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
   return (signs[(index * 5 + (index >> 3)) % signs.length] ?? '').split('/').map((stroke) => ({
     points: stroke.split(' ').map((point) => {
       const [across = 0, down = 0] = point.split(',').map(Number);
-      const away = radius - 12 - down * 5;
-      return [centre.x + ux * away - uy * across * 5.4, centre.y + uy * away + ux * across * 5.4] as const;
+      const away = size - (12 + down * 5) * scale;
+      return [centre.x + ux * away - uy * across * 5.4 * scale, centre.y + uy * away + ux * across * 5.4 * scale] as const;
     }),
-    weight: 0.9,
+    weight: 0.9 * scale,
     strength: 0.62,
   }));
 };
@@ -97,13 +98,15 @@ const goatLines: readonly Line[] = goat.flatMap(([weight, strength, points]) =>
 
 const seal: readonly Line[] = [
   circle(radius, 2.1, 1), circle(radius - 4.5, 0.8, 0.5), circle(radius - 20, 1.3, 0.8), circle(radius - 23, 0.7, 0.4),
-  ...Array.from({ length: 40 }, (_, index) => sign(index, 40)).flat(),
+  ...Array.from({ length: 40 }, (_, index) => sign(index, 40, radius)).flat(),
   star(radius - 21, 1.9, 0.85),
   star(radius - 29, 0.7, 0.4),
 ];
 
+type Size = { readonly width: number; readonly height: number };
+
 /** Engraved lines: how bright each pixel is, worn unevenly. */
-const engrave = (lines: readonly Line[]): Float32Array => {
+export const engrave = (lines: readonly Line[], { width, height }: Size = lowRes): Float32Array => {
   const light = new Float32Array(width * height);
   lines.forEach(({ points, weight, strength }) =>
     points.slice(1).forEach((to, index) => {
@@ -128,8 +131,9 @@ const engrave = (lines: readonly Line[]): Float32Array => {
   return light;
 };
 
-export const logo = (): Indexed => {
-  const letters = words.map((each) => gild(word(each), gilding(each.scale)));
+/** The logo, before something else in violet: how bright that is at each place, 0 to 1. */
+export const logo = (backdrop: (x: number, y: number) => number): Indexed => {
+  const letters = words.map((each) => polish(word(each), polishing(each.scale)));
   const [ground, head] = [engrave(seal), engrave(goatLines)];
   /** The face, with the light from the left: hatched like an etching. Below 0 is outside. */
   const face = (x: number, y: number): number => {
@@ -155,7 +159,7 @@ export const logo = (): Indexed => {
       if (letter !== undefined) return letter;
       if (eye(x, y)) return pupil(x, y) ? 0 : red;
       const skin = face(x, y);
-      const behind = skin < 0 ? (ground[index] ?? 0) * 0.85 : skin;
+      const behind = skin < 0 ? Math.max((ground[index] ?? 0) * 0.85, backdrop(x, y)) : skin;
       return violet[Math.round(Math.max(behind, head[index] ?? 0) * (violet.length - 1))] ?? 0;
     }),
   };

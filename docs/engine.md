@@ -37,7 +37,7 @@ Five longs:
 | `init` | Prepares everything. Returns the screen in `a0` and the palette in `a1`. |
 | `frame` | Called once per frame, right after the vertical blank interrupt. |
 | `shutdown` | Undoes whatever the engine does not know about. |
-| Interrupt handler | Serves the vertical blank while the effect is shown: `vbl_handler`, `borders_vbl` for open borders, or one of its own, such as `plasma_vbl`. |
+| Interrupt handler | Serves the vertical blank while the effect is shown: `vbl_handler`, `borders_vbl` for open borders, or one of its own, such as `plasma_vbl`, that also does the effect's work. |
 | Memory | Bytes it needs, a multiple of 4. |
 
 The engine runs it like this:
@@ -56,14 +56,15 @@ The engine runs it like this:
 of brightness, `fade_level` 1 to 7, and three frames at each, so a fade takes 18 frames to or
 from full brightness. An ST component has eight values, so white takes even steps of one.
 Between the two fades the screen is black for as long as clearing the memory and `init`
-take: 18 to 40 frames.
+take: 18 to 41 frames.
 
 `fade_level` follows from the frames an effect has had and has left. With `vbl_handler`, the
 engine sets the darker palette itself. That leaves two things to the effect:
 
 - What it writes to the palette has to go through `fade_colour` or `fade_palette`.
 - With an interrupt handler of its own it gets its palette once, at full brightness, and has
-  to follow `fade_level` itself. `plasma.s` does. `borders_vbl` does not fade.
+  to follow `fade_level` itself. `plasma.s`, `title.s` and `stars.s` do: `fade_shades` makes
+  their colours at every level beforehand. `borders_vbl` does not fade.
 
 ## The contract
 
@@ -113,11 +114,11 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
 | `$800`-`$FFFF` | 62 KiB | The ROM's memory, and free memory below the load address |
 | `$10000`-`loading_end` | 32 KiB | The loading screen (`boot-process.md`) |
-| `main`-`data_start` | 6 KiB | Code |
-| `data_start`-`stack_end` | 243 KiB | Data: pictures, tables, the tune |
+| `main`-`data_start` | 10 KiB | Code |
+| `data_start`-`stack_end` | 269 KiB | Data: pictures, tables, the tune |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune_room`-`effect_memory` | 128 KiB | The tune as it is played (`sound.md`) |
-| `effect_memory` to the end of RAM | 551 KiB | The running effect's. The tunnel needs the most and leaves 56 KiB. |
+| `effect_memory` to the end of RAM | 520 KiB | The running effect's. The tunnel needs the most and leaves 27 KiB. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

@@ -103,7 +103,13 @@ raster bar uses 20 of them.
 Before the first line some 17,000 cycles are spent waiting. The music is played
 there, in 348 (`sound.md`); the rest is free for other code that always takes the
 same time. `TOP_DELAY` has to make up for it. After the last line only about three lines are left before the
-next frame.
+next frame. The last two of the displayed lines are in the vertical blank. An effect that
+leaves them out has five.
+
+Three effects use the free pieces: `plasma.s`, `title.s` and `stars.s` (`effects.md`). For
+that, `borders.s` has macros for lines in which nothing else happens. A warning for such code:
+on the ST every access to memory waits for a multiple of 4 cycles. So `lea (a5,d2.w),a4` takes 16
+cycles, not the 12 of the 68000's tables. `npm run measure` shows it.
 
 ## The picture in memory
 
