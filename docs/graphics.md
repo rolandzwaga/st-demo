@@ -82,5 +82,6 @@ image files: its logo, letters, textures and tables are all drawn by code (`effe
 | `title.ts`, `scroller.ts`, `stars.ts`, `tunnel.ts`, `plasma.ts` | The data of the effect of that name; `scroller.ts` is the title's text |
 | `loading.ts` | The waves on the blood in the loading screen, and a model of it |
 | `lights.ts` | The two lights that move over the title |
+| `beam.ts` | How its letters come, and what the seal is like behind them |
 | `shadow.ts` | The text that falls on the plasma as a shadow |
 | `cross.ts` | The cross that grows in the starfield: which stars change in which frame |

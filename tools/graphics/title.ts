@@ -69,9 +69,10 @@ const shortRays = (x: number, y: number): number => {
 
 export const loadingPicture = (): Indexed => logo(shortRays);
 
-export const titlePicture = (): Indexed => {
+/** The title without its text, or also without the letters of the logo. */
+export const titlePicture = (hasLetters = true): Indexed => {
   const behind = surroundings();
-  const inner = logo((x, y) => behind(x + inTitle.left, y + inTitle.top));
+  const inner = logo((x, y) => behind(x + inTitle.left, y + inTitle.top), hasLetters);
   return drawIndexed(visible.width, visible.height, (x, y) => {
     const [column, line] = [x - inTitle.left, y - inTitle.top];
     return column >= 0 && column < inner.width && line >= 0 && line < inner.height

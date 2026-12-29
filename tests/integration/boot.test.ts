@@ -178,8 +178,8 @@ test('each side of the disk is read in one turn', async () => {
   const { image } = await build({ outDir });
   const labels = await labelsOf(outDir);
   const valueOf = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).l`;
-  // 28 sides after the first part. A turn is 10 frames, and unpacking the loading screen takes 9.
-  const frame = 330;
+  // 30 sides after the first part. A turn is 10 frames, and unpacking the loading screen takes 9.
+  const frame = 350;
   const result = await runHatari(
     {
       media: { kind: 'floppy', image },

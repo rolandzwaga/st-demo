@@ -8,10 +8,10 @@ import { scarlet, letter, uncials } from './uncial.ts';
 /** A strip of text is this high. It is stored in columns of 8 pixels. */
 export const stripHeight = 32;
 const columnPixels = 8;
-/** The screen without borders, from edge to edge. */
-const screenColumns = 52;
-/** Of these, as many are empty before the text begins: it is there when the title is. */
+/** Of the 52 on the screen, as many are empty before the text begins: it is there when the title is. */
 const emptyColumns = 41;
+/** And behind it as many as the title's time needs: when it ends, the text is still there. */
+const endColumns = 24;
 const scale = 0.4;
 const margin = 6;
 
@@ -37,7 +37,7 @@ const glyph = (character: string): Glyph => {
 const gap = 3;
 
 /**
- * Most of an empty screen, the text and another empty screen. Column by column, each line of a
+ * Most of an empty screen, the text and a part of an empty screen. Column by column, each line of a
  * column four bytes, one per plane.
  */
 export const encodeStrip = (text: string): Buffer => {
@@ -52,7 +52,7 @@ export const encodeStrip = (text: string): Buffer => {
     }),
     { placed: [], end: before },
   );
-  const columns = Math.ceil(end / columnPixels) + screenColumns + 2;
+  const columns = Math.ceil(end / columnPixels) + endColumns;
   const strip = Buffer.alloc(columns * stripHeight * 4);
   placed.forEach(({ left, width, pixels }) =>
     pixels?.forEach((colour, index) => {

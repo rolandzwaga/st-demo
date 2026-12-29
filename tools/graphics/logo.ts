@@ -131,9 +131,12 @@ export const engrave = (lines: readonly Line[], { width, height }: Size = lowRes
   return light;
 };
 
-/** The logo, before something else in violet: how bright that is at each place, 0 to 1. */
-export const logo = (backdrop: (x: number, y: number) => number): Indexed => {
-  const letters = words.map((each) => polish(word(each), polishing(each.scale)));
+/**
+ * The logo, before something else in violet: how bright that is at each place, 0 to 1. Or only
+ * what is behind its letters.
+ */
+export const logo = (backdrop: (x: number, y: number) => number, hasLetters = true): Indexed => {
+  const letters = (hasLetters ? words : []).map((each) => polish(word(each), polishing(each.scale)));
   const [ground, head] = [engrave(seal), engrave(goatLines)];
   /** The face, with the light from the left: hatched like an etching. Below 0 is outside. */
   const face = (x: number, y: number): number => {
