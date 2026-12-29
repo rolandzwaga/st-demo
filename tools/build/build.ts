@@ -8,12 +8,19 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assemble } from '../asm/assemble.ts';
 import type { AssemblySpec } from '../asm/plan.ts';
-import { bootOffsets, firstDataSector, sectorBytes } from '../disk/format.ts';
+import { bootOffsets, firstDataSector, loadingScreen, sectorBytes } from '../disk/format.ts';
 import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealPayload } from '../disk/payload.ts';
+import { logo } from '../graphics/logo.ts';
 import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
-import { toColourWords, toPaletteWords } from '../graphics/planar.ts';
+import { toColourWords, toPaletteWords, toPlanar } from '../graphics/planar.ts';
+import { pentagramField, plasmaColours, plasmaPicture, waves, waveTable } from '../graphics/plasma.ts';
+import { creditsFont, credits, encodeCredits, starColours, starWays } from '../graphics/stars.ts';
+import { encodeStrip, scrollText, scrollWave } from '../graphics/scroller.ts';
+import { sineTable } from '../graphics/tables.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
+import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../graphics/tunnel.ts';
+import { goldPalette } from '../graphics/uncial.ts';
 import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
 import { dubstep } from '../sound/dubstep.ts';
@@ -21,22 +28,41 @@ import { registerTest } from '../sound/register-test.ts';
 import { encodeTune } from '../sound/tune.ts';
 import { parseListing } from '../measure/listing.ts';
 import { pins } from '../toolchain/pins.ts';
-import { memoryUse } from './memory.ts';
+import { labelAddresses, memoryUse } from './memory.ts';
 import type { MemoryUse } from './memory.ts';
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export const bootSource = join(repoRoot, 'src', 'boot', 'bootsector.s');
 export const payloadSource = join(repoRoot, 'src', 'demo', 'main.s');
+/** The picture and the box, with the demo's engine and music: src/experiments/engine_test.s. */
+export const engineTestSource = join(repoRoot, 'src', 'experiments', 'engine_test.s');
 const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot, 'src', name));
 
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
+  'logo.pal': () => toPaletteWords(goldPalette),
+  'logo.scr': () => toPlanar(logo()),
   'overscan.pal': () => toPaletteWords(testPalette),
   'overscan.scr': () => toOverscanMemory(overscanPattern, allOpen),
   'sound-test.tun': () => encodeTune(registerTest),
   'dubstep.tun': () => encodeTune(dubstep),
+  'plasma.pal': plasmaColours,
+  'plasma.scr': () => plasmaPicture(pentagramField),
+  'plasma1.tab': () => waveTable(waves[0]),
+  'plasma2.tab': () => waveTable(waves[1]),
   'raster.pal': () => toColourWords(rasterColours),
+  'stars.fnt': creditsFont,
+  'stars.pal': () => toPaletteWords(starColours),
+  'stars.txt': () => encodeCredits(credits),
+  'stars.way': starWays,
+  'title.tab': scrollWave,
+  'title.txt': () => encodeStrip(scrollText),
+  'tunnel.pal': tunnelPalettes,
+  'tunnel.tab': () => sineTable(256, 40),
+  'tunnel.tex': tunnelTexture,
+  'tunnel.viw': () => encodeView(tunnelView),
+  'tunnel2.viw': () => encodeView(starTunnelView),
 };
 
 /**
@@ -123,16 +149,22 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
   ]);
 
   const payload = sealPayload(code);
-  const disk = buildImage({ bootSector, payload, loadAddress });
+  const listing = parseListing(await readFile(out('payload.lst'), 'utf8'));
+  const picture = labelAddresses(listing).get('loading_picture');
+  if (picture !== undefined && picture !== loadAddress + loadingScreen.picture) {
+    throw new Error(`loading_picture is at ${hex(picture)}, not where the boot sector looks for it`);
+  }
+  const disk = buildImage({
+    bootSector,
+    payload,
+    loadAddress,
+    hasLoadingScreen: picture !== undefined,
+  });
   const problems = imageProblems(disk);
   if (problems.length > 0) throw new Error(`The image is not valid:\n  ${problems.join('\n  ')}`);
   await writeFile(image, disk);
 
-  const memory = memoryUse(
-    parseListing(await readFile(out('payload.lst'), 'utf8')),
-    code,
-    loadAddress,
-  );
+  const memory = memoryUse(listing, code, loadAddress);
   if (memory !== undefined && memory.freeBytes < 0) {
     throw new Error(`The effects need ${kib(-memory.freeBytes)} more than the machine has`);
   }

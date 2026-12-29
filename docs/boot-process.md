@@ -9,19 +9,28 @@ with EmuTOS 1.4 UK under the project's machine profile.
 
 1. The ROM starts, reads the floppy's first sector into a buffer of its own and
    adds up its 256 words. If the sum is `$1234`, it calls the sector.
-2. The boot sector (`src/boot/bootsector.s`) checks that the range the payload
-   will be loaded to is free memory, reads the payload with the ROM's `Floprd`
-   call, one side of one track at a time and with up to three attempts each,
-   and checks the payload's sum.
+2. The boot sector (`src/boot/bootsector.s`) makes the screen black and checks that
+   the range the payload will be loaded to is free memory. It reads the payload with
+   the ROM's `Floprd` call, one side of one track at a time and with up to three
+   attempts each, and checks the payload's sum. As soon as the loading screen is in
+   memory, it shows that.
 3. It jumps to the payload's first instruction (`src/demo/main.s`). From here
    on nothing returns to the ROM.
 4. The demo takes a stack and the CPU's error exceptions for itself, waits for
    the drive to stop, takes the interrupts and starts its sequence of effects
-   (`engine.md`). The first picture is there by frame 719 (measured), about fourteen
-   seconds after power-on.
+   (`engine.md`).
 
-There is no second-stage loader. Loading, error handling and payload validation
-fit into the boot sector with more than half of it to spare.
+| Measured, in frames since power-on | |
+|---|---|
+| The ROM's own screen, white | until about 340, 7 seconds |
+| Black, then the loading screen | about 60 frames later |
+| The first effect | 1,071, 21 seconds, or 8 frames earlier; it differs from boot to boot |
+
+The white screen is not ours to change. Until the ROM calls the boot sector, none of our
+code is in the machine. On a real ST it is the ROM that shows it too.
+
+There is no second-stage loader. Loading, the loading screen, error handling and
+payload validation fit into the boot sector, with 210 bytes to spare.
 
 The ROM does not load anything beyond the boot sector, and it does not look at
 the conventional "Loader" fields in it. Those fields only have the meaning that
@@ -69,7 +78,8 @@ The boot sector:
 | `$22` | `ssect`, first sector | 18 |
 | `$24` | `sectcnt`, number of sectors | |
 | `$26` | `ldaddr`, load address | `$10000` |
-| `$2A`, `$2E` | `fatbuf`, `fname` | 0, unused |
+| `$2A` | `fatbuf` | 0, unused |
+| `$2E` | `fname`; only we use it for this | After how many sectors the loading screen is complete, 0 if there is none |
 | `$3A` | Code | |
 | `$1FE` | Correction that makes the sum `$1234` | |
 
@@ -94,11 +104,19 @@ over all of it come out at a fixed value (`tools/disk/payload.ts`). The sum
 depends on the order of the data, so it also notices sectors that were loaded
 to the wrong place.
 
-The diagnostic picture is in the payload too, on a 256-byte boundary, and is
-displayed where it was loaded. The boot sector has checked that this memory is
-free, so no fixed screen address is assumed. Its data comes from
-`tools/graphics/overscan.ts` and `tools/graphics/test-pattern.ts`, which also say
-what each part of the pattern is there to reveal.
+**The loading screen** is at the front, so that it is loaded first:
+
+| Offset | Content |
+|---|---|
+| `$0` | Branch to the code, and the crash record |
+| `$E0` | The picture's 16 colours |
+| `$100` | The picture, 32,000 bytes |
+| `$7E00` | The code, and then all other data |
+
+It is displayed where it was loaded; the boot sector only sets the video address and
+the palette. The title effect goes on with the same picture. A payload that has the label
+`loading_picture` gets a loading screen. The build fails if the picture is not at this
+place. Experiments have none, and load behind a black screen.
 
 ## State of the machine
 
@@ -160,7 +178,7 @@ instead and the record stays empty.
 | `demo.st` | The floppy image. The same sources always give the same bytes. |
 | `demo.json` | Manifest: checksums, sizes, sector range, load and entry address, tool versions, source revision |
 | `bootsector.lst`, `payload.lst` | Listings with addresses, bytes and nominal cycle counts |
-| `overscan.scr`, `overscan.pal`, `raster.pal` | The picture as bitplanes, its palette, and the raster's colours |
+| `*.scr`, `*.pal`, `*.tab` and others | The pictures, palettes and tables made from code, listed in `generatedFiles` in `tools/build/build.ts` |
 | `bootsector.bin`, `payload.bin` | As assembled, before the disk tool completes them |
 
 The build fails, and leaves no image, if a tool is missing, a source does not

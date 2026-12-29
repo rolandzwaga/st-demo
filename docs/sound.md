@@ -106,7 +106,7 @@ repository's history, in the version of phase 7.
 
 ## Where music can come from
 
-- **Code.** `tools/sound/dubstep.ts` has the tune of the demo so far, written for this
+- **Code.** `tools/sound/dubstep.ts` has the tune of the demo, written for this
   project. `tools/sound/voices.ts` turns voices (tone, noise, volume) into registers.
 - **YM files.** `readYm` in `tools/sound/ym.ts` reads YM3! and YM3b, which are not
   packed. Hatari can record any program's music as such a file (F12, "Sound"). The
@@ -166,7 +166,7 @@ pitch and loudness, and can write a WAV file.
 
 - runs `src/experiments/sound_test.s`, which does nothing but sound, and measures
   each voice's pitch (within 1%), the noise, a falling envelope, and silence;
-- compares the chip's registers with the tune at ten moments of the demo, under both
-  effects.
+- compares the chip's registers with the tune at ten moments of the engine's test
+  program (`engine.md`), under both of its effects.
 
 Hatari's sound is a model of the chip. How a real one sounds was not tested.

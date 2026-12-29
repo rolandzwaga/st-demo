@@ -4,6 +4,9 @@
 ; Registers and system variables: The Concise Atari ST Reference Guide,
 ; appendix A ($466) and appendix B ($FF8201 to $FF8260).
 
+SCREEN_BYTES    equ     32000           ; a multiple of 256
+SCREEN_LINE     equ     160
+
 ; screen_show: display a picture that is already in memory.
 ;
 ; The display is black while it changes over, so nothing half-set is seen.

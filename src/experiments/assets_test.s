@@ -9,7 +9,6 @@
 
 TEXT_COLUMN     equ     3               ; in characters
 TEXT_ANGLE      equ     32              ; of 256
-SCREEN_LINE     equ     160
 FONT_TABLE      equ     96              ; bytes before the font's tiles
 
         org     LOAD_ADDRESS

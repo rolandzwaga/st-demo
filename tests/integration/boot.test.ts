@@ -11,8 +11,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { build, defaultLoadAddress, payloadSource, repoRoot } from '../../tools/build/build.ts';
+import { build, defaultLoadAddress, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { bootChecksum, bootOffsets, sectorBytes, wordSum } from '../../tools/disk/format.ts';
+import { goldPalette } from '../../tools/graphics/uncial.ts';
 import { testPalette } from '../../tools/graphics/test-pattern.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
@@ -77,9 +78,12 @@ const boot = async (
 const assertScreenIs = (result: RunResult, colour: number): void =>
   assert.deepEqual(debuggerValues(result.log).slice(0, 16), Array(16).fill(colour), result.log);
 
-/** The demo's own palette is set, which it does last of all. */
-const assertDemoRuns = (result: RunResult): void =>
-  assert.deepEqual(debuggerValues(result.log).slice(0, 16), testPalette, result.log);
+/** The payload's own palette is set, which it does last of all. */
+const assertRuns = (result: RunResult, palette: readonly number[]): void =>
+  assert.deepEqual(debuggerValues(result.log).slice(0, palette.length), palette, result.log);
+
+/** That of the title; the last colour goes with the beat. */
+const titlePalette = goldPalette.slice(0, 15);
 
 const capturesOf = (result: RunResult): Promise<readonly Buffer[]> =>
   Promise.all(result.screenshots.map((path) => readFile(path)));
@@ -124,12 +128,12 @@ test('two builds from the same sources give the same image, and the manifest des
 
 test('a cold boot reaches the demo without any input, the same way every time', async () => {
   const { image } = await build({ outDir: join(dir, 'demo') });
-  const captures = [100, 200, 300, 400, 500, 650];
+  const captures = [100, 200, 300, 400, 500, 650, 1000];
   const runs = await Promise.all(
     [1, 2, 3].map((run) => boot(`cold${run}`, image, { captures, commands: ['e ($10004).w'] })),
   );
   runs.forEach((run) => {
-    assertDemoRuns(run);
+    assertRuns(run, titlePalette);
     assert.equal(debuggerValues(run.log)[16], 0, 'no crash is recorded');
   });
   const [first, ...others] = await Promise.all(runs.map(capturesOf));
@@ -145,11 +149,11 @@ test('a payload that spans both sides of several tracks is loaded completely', a
   );
   await writeFile(
     source,
-    `        include "${payloadSource}"\n        incbin  "${filler}"\n`,
+    `        include "${engineTestSource}"\n        incbin  "${filler}"\n`,
   );
   const { image, report } = await build({ outDir: join(dir, 'large'), payload: source });
   assert.match(report.join('\n'), / in [3-9]\d\d sectors /);
-  assertDemoRuns(await boot('large-run', image));
+  assertRuns(await boot('large-run', image), testPalette);
 });
 
 test('the loader stops with a colour of its own for each thing that can go wrong', async () => {

@@ -11,6 +11,7 @@ _frclock        equ     $466            ; .l  vertical blanks since power-on
 
 video_base_high equ     $ffff8201       ; .b  screen address, bits 16 to 23
 video_base_low  equ     $ffff8203       ; .b  screen address, bits 8 to 15
+video_count_mid equ     $ffff8207       ; .b  read only: address being displayed, bits 8 to 15
 video_count_low equ     $ffff8209       ; .b  read only: address being displayed, bits 0 to 7
 sync_mode       equ     $ffff820a       ; .b  bit 1: 50 Hz, bit 0: external sync
 SYNC_50HZ       equ     2
@@ -42,3 +43,8 @@ COLOUR_NO_ROOM  equ     $0077           ; cyan:    not enough free memory
 COLOUR_NO_READ  equ     $0770           ; yellow:  the disk could not be read
 COLOUR_BAD_DATA equ     $0707           ; magenta: payload checksum is wrong
 COLOUR_BAD_EFFECT equ   $0730           ; orange:  an effect wrote beyond its memory
+
+; Where the boot sector looks for a loading screen, from the load address on: 16
+; colours and 32000 bytes for 320 x 200. tools/disk/format.ts has the same numbers.
+LOADING_COLOURS equ     $e0
+LOADING_PICTURE equ     $100

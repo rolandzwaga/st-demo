@@ -1,0 +1,121 @@
+/** The pictures and tables of the demo's own effects: what the 68000 code relies on. */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { logo } from '../../tools/graphics/logo.ts';
+import { allOpen, lineBytes } from '../../tools/graphics/overscan.ts';
+import {
+  cycle,
+  pentagramField,
+  plasmaColour,
+  plasmaColours,
+  plasmaPalette,
+  steps,
+  waves,
+  waveTable,
+} from '../../tools/graphics/plasma.ts';
+import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
+import { credits, creditsFont, encodeCredits, starWays } from '../../tools/graphics/stars.ts';
+import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../../tools/graphics/tunnel.ts';
+import { fontOrder, fontSheet, goldPalette, smallFont, uncials } from '../../tools/graphics/uncial.ts';
+
+const wordsOf = (table: Buffer): readonly number[] =>
+  Array.from({ length: table.length / 2 }, (_, index) => table.readUInt16BE(index * 2));
+const signedWordsOf = (table: Buffer): readonly number[] =>
+  Array.from({ length: table.length / 2 }, (_, index) => table.readInt16BE(index * 2));
+const isStColour = (colour: number): boolean => (colour & ~0x777) === 0;
+
+test('the logo fills the ordinary screen, with every colour of an ST palette', () => {
+  const { width, height, pixels } = logo();
+  assert.deepEqual([width, height, pixels.length], [320, 200, 64_000]);
+  assert.equal(new Set(pixels).size, 16);
+  assert.ok(goldPalette.length === 16 && goldPalette.every(isStColour));
+  assert.equal(goldPalette[0], 0, 'the border is black');
+});
+
+test('every character of the font can be told from the others', () => {
+  const sheet = fontSheet(smallFont);
+  const cells = [...fontOrder].map((_, index) =>
+    Array.from({ length: 256 }, (_unused, at) => sheet.pixels[(at >> 4) * sheet.width + index * 16 + (at & 15)] ?? 0),
+  );
+  assert.equal(new Set(cells.map((cell) => cell.map((colour) => (colour > 0 ? 1 : 0)).join(''))).size, fontOrder.length);
+  assert.equal(creditsFont().length, fontOrder.length * 64);
+});
+
+test('all that the demo writes can be written in its font', () => {
+  const written = new Set([...scrollText, ...credits.flat().join('')].filter((character) => character !== ' '));
+  assert.deepEqual([...written].filter((character) => uncials[character] === undefined), []);
+});
+
+test('the text comes from beyond the right edge and leaves the screen completely', () => {
+  const columnBytes = stripHeight * 4;
+  const strip = encodeStrip('A');
+  const columns = strip.length / columnBytes;
+  const lit = Array.from({ length: columns }, (_, column) => column).filter((column) =>
+    strip.subarray(column * columnBytes, (column + 1) * columnBytes).some((byte) => byte !== 0),
+  );
+  assert.ok((lit[0] ?? 0) >= 40, 'a screen of nothing first');
+  assert.ok((lit.at(-1) ?? columns) < columns - 40, 'and last');
+});
+
+test('the wave keeps the text within the lower border', () => {
+  const rows = signedWordsOf(scrollWave()).map((offset) => offset / 160);
+  assert.ok(rows.every((row) => Number.isInteger(row) && row >= 0 && row <= 12));
+});
+
+test('the stars stay on the screen and never turn back', () => {
+  const ways = starWays();
+  assert.equal(ways.length, 48 * 128 * 2);
+  Array.from({ length: ways.length / 2 }, (_, index) => index).forEach((index) => {
+    const [x = 0, y = 0] = ways.subarray(index * 2, index * 2 + 2);
+    assert.ok(x < 160 && y < 100);
+    if (index % 128 === 0) return;
+    assert.ok(x >= (ways[index * 2 - 2] ?? 0) && y >= (ways[index * 2 - 1] ?? 0), `step ${index % 128}`);
+  });
+});
+
+test('a page of credits is centred, ends with a negative word, and has a fixed size', () => {
+  const words = signedWordsOf(encodeCredits([['', 'AB']]));
+  assert.equal(words.length, 160);
+  const place = (30 + 24) * 160 + 9 * 8 + 4;
+  const [a = NaN, b = NaN] = ['A', 'B'].map((character) => fontOrder.indexOf(character) * 64);
+  assert.deepEqual(words.slice(0, 5), [place, a, place + 8, b, -1]);
+  assert.throws(() => encodeCredits([['THIS LINE IS MUCH TOO LONG']]), /longer than 20/);
+  assert.throws(() => encodeCredits([['~']]), /no "~"/);
+  assert.throws(() => encodeCredits([Array<string>(7).fill('A')]), /7 lines/);
+  assert.throws(() => encodeCredits([Array<string>(6).fill('A'.repeat(20))]), /120 characters/);
+});
+
+test('both tunnels look only at the texture, in one of three shades', () => {
+  [tunnelView, starTunnelView].map(encodeView).forEach((view) => {
+    const words = wordsOf(view);
+    assert.equal(words.length, 80 * 50);
+    assert.ok(words.every((word) => word >> 14 < 3 && (word & 0x3fff) < 64 * 128 && (word & 127) < 64));
+    assert.equal(new Set(words.map((word) => word >> 14)).size, 3);
+  });
+  assert.ok(tunnelTexture().every((level) => level < 5));
+  assert.ok(wordsOf(tunnelPalettes()).every(isStColour));
+});
+
+test('the plasma has 15 colours in every cycle, and black for the border', () => {
+  const colours = new Set(
+    Array.from({ length: 416 * 276 }, (_, index) => plasmaColour(pentagramField, index % 416, Math.floor(index / 416))),
+  );
+  assert.deepEqual([...colours].sort((a, b) => a - b), Array.from({ length: steps }, (_, index) => index + 1));
+  const palettes = Array.from({ length: cycle }, (_, position) => plasmaPalette(position));
+  assert.ok(palettes.every((palette) => palette.length === 16 && palette[0] === 0 && palette.every(isStColour)));
+  assert.deepEqual(plasmaPalette(cycle), plasmaPalette(0));
+});
+
+test('no line of the plasma can ask for a palette that is not in the table', () => {
+  const furthest = waves.reduce((sum, wave) => {
+    const words = signedWordsOf(waveTable(wave));
+    assert.ok(words.every((offset) => offset >= 0 && offset % 32 === 0));
+    // The effect starts reading up to 255 words into it, and reads one for each line.
+    assert.ok(words.length >= 256 + 275);
+    return sum + Math.max(...words);
+  }, (cycle - 1) * 32);
+  assert.ok(furthest + 32 <= plasmaColours().length);
+  assert.ok(plasmaColours().length <= 32_768, 'the offsets are signed words');
+  assert.equal(lineBytes(allOpen), 230);
+});

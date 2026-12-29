@@ -10,7 +10,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { build, repoRoot } from '../../tools/build/build.ts';
+import { build, engineTestSource, repoRoot } from '../../tools/build/build.ts';
 import { labelAddresses } from '../../tools/build/memory.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
@@ -90,7 +90,7 @@ test('every voice, the noise and the envelope sound as they should', async () =>
 
 test('the chip holds what the tune says for the frame, under both effects', async () => {
   const outDir = join(dir, 'demo');
-  const { image } = await build({ outDir });
+  const { image } = await build({ outDir, payload: engineTestSource });
   const labels = await labelsOf(outDir);
   const long = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).l`;
   const frames = [800, 801, 850, 900, 1300, 1500, 1777, 2000, 2170, 2600];

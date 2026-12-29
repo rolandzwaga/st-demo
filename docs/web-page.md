@@ -73,5 +73,7 @@ Limits:
   notes name recent versions of both as working.
 - The page has no sound, although the demo has music now. NeoST hands its sound to
   the page, and ours does nothing with it.
+- The findings above are for the test picture. The finished demo was looked at on
+  2026-12-29, one round of it: every part appears as in Hatari, with the same borders open.
 - No automatic test opens the page in a browser. The tests check that the site
   is complete and carries the right floppy image.

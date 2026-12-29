@@ -9,18 +9,27 @@
 
         include "atari.i"
 
-; For borders.s: one set of open borders, used by effect_picture.
+; For borders.s, whose macros effect_plasma uses: one set of open borders.
 OPEN_TOP        equ     1
 OPEN_BOTTOM     equ     1
 OPEN_LEFT       equ     1
 OPEN_RIGHT      equ     1
-RASTER          equ     1
+RASTER          equ     0
 
 STACK_SIZE      equ     1024
 
         org     LOAD_ADDRESS
         bra.w   main
         include "crash_record.s"
+
+; The loading screen, where the boot sector looks for it.
+        ds.b    LOAD_ADDRESS+LOADING_COLOURS-*
+loading_start:
+loading_colours:
+        incbin  "logo.pal"
+loading_picture:
+        incbin  "logo.scr"
+loading_end:
 
 main:
         lea     stack_top,sp
@@ -37,13 +46,14 @@ main:
         lea     sequence,a0
         bra.w   sequence_run
 
-; What the demo consists of: effect, frames, parameter. The box comes with the drops
-; of the tune: bars 12 to 28 and 36 to 48, at 85 1/3 frames per bar.
+; What the demo consists of: effect, frames, parameter. It follows the tune, at 85 1/3
+; frames per bar: the first drop is bars 12 to 28, the second one bars 36 to 48.
 sequence:
-        dc.l    effect_picture,1024,0
-        dc.l    effect_box,1366,1
-        dc.l    effect_picture,682,0
-        dc.l    effect_box,1024,1
+        dc.l    effect_title,1024,0
+        dc.l    effect_tunnel,683,tunnel_view
+        dc.l    effect_tunnel,683,tunnel_star
+        dc.l    effect_stars,682,0
+        dc.l    effect_plasma,1024,0
         dc.l    0
 
         include "borders.s"
@@ -55,13 +65,18 @@ sequence:
         include "palette.s"
         include "screen.s"
 
-        include "box.s"
-        include "picture.s"
+        include "plasma.s"
+        include "stars.s"
+        include "title.s"
+        include "tunnel.s"
 
 ; The build's memory report goes by the labels from here on.
         even
 data_start:
-        include "picture_data.s"
+        include "plasma_data.s"
+        include "stars_data.s"
+        include "title_data.s"
+        include "tunnel_data.s"
         even
 tune:
         incbin  "dubstep.tun"

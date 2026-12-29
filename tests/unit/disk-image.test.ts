@@ -46,6 +46,14 @@ test('the loader fields say what to load and where, in 68000 byte order', () => 
   assert.equal(image.readUInt16BE(0x22), 18);
   assert.equal(image.readUInt16BE(0x24), 6);
   assert.equal(image.readUInt32BE(0x26), 0x10000);
+  assert.equal(image.readUInt16BE(0x2e), 0, 'and that there is no loading screen');
+});
+
+test('with a loading screen, the boot sector is told after how many sectors it is complete', () => {
+  const payload = sealPayload(Buffer.alloc(40_000));
+  // A picture of 32,000 bytes from $100 on.
+  assert.equal(buildImage({ ...parts, payload, hasLoadingScreen: true }).readUInt16BE(0x2e), 63);
+  assert.throws(() => buildImage({ ...parts, hasLoadingScreen: true }), /too short for the loading screen/);
 });
 
 test('the payload is stored at the start of the data area', () => {
