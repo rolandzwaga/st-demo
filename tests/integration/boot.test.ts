@@ -58,17 +58,20 @@ const boot = async (
     readonly captures?: readonly number[];
     readonly commands?: readonly string[];
     readonly after?: string;
+    /** The frame to look at the palette in. */
+    readonly settled?: number;
   } = {},
 ): Promise<RunResult> => {
+  const settled = options.settled ?? settledFrame;
   const result = await runHatari(
     {
       media: { kind: 'floppy', image },
       display: 'headless',
-      frames: settledFrame + 100,
+      frames: settled + 100,
       actions: [
         ...(options.captures ?? []).map((frame) => ({ frame, screenshot: `at-${frame}.png` })),
         {
-          frame: settledFrame,
+          frame: settled,
           screenshot: 'settled.png',
           debuggerCommands: [...paletteCommands, ...(options.commands ?? [])],
         },
@@ -143,8 +146,12 @@ test('two builds from the same sources give the same image, and the manifest des
 test('a cold boot reaches the demo without any input, the same way every time', async () => {
   const outDir = join(dir, 'demo');
   const { image } = await build({ outDir });
-  const bootsAlike = async (name: string, captures: readonly number[], after?: string): Promise<void> => {
-    const options = { captures, commands: ['e ($10004).w'], ...(after === undefined ? {} : { after }) };
+  const bootsAlike = async (
+    name: string,
+    captures: readonly number[],
+    from: { readonly after?: string; readonly settled?: number } = {},
+  ): Promise<void> => {
+    const options = { captures, commands: ['e ($10004).w'], ...from };
     const runs = await Promise.all([1, 2, 3].map((run) => boot(`${name}${run}`, image, options)));
     runs.forEach((run) => {
       assertTitleRuns(run);
@@ -157,7 +164,8 @@ test('a cold boot reaches the demo without any input, the same way every time', 
   // frames. When it begins depends on the ROM, and boots differ by up to 8 frames.
   await Promise.all([
     bootsAlike('cold', [100, 200]),
-    bootsAlike('black', [1, 5], reaching(await labelsOf(outDir, 'packed.lst'), 'show')),
+    // The title is there from 400 to 650 frames after that, for 900.
+    bootsAlike('black', [1, 5], { after: reaching(await labelsOf(outDir, 'packed.lst'), 'show'), settled: 900 }),
   ]);
 });
 
@@ -175,7 +183,8 @@ test('a payload that spans both sides of several tracks is loaded completely', a
   const outDir = join(dir, 'large');
   const { image, report } = await build({ outDir, payload: source });
   assert.match(report.join('\n'), / in [3-9]\d\d sectors /);
-  assertRuns(await boot('large-run', image, { after: await takeover(outDir) }), testPalette);
+  // While the first effect, the picture, is there.
+  assertRuns(await boot('large-run', image, { after: await takeover(outDir), settled: 80 }), testPalette);
 });
 
 test('the loader stops with a colour of its own for each thing that can go wrong', async () => {

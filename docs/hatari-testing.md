@@ -96,11 +96,14 @@ always has EmuTOS. A run's record names the digest of the image that was used.
 Use an image of 192 KB for PAL. TOS is copyrighted, so the project does not download it, and
 `.gitignore` keeps `*.img` out of the repository.
 
-Tried with TOS 1.00 UK (1985; SHA-256 `5771f9fd1391...`), in Hatari as everything here. The
-integration tests pass, but for three that are skipped: they have the ROM start a program, and
-Hatari can do that with EmuTOS or from TOS 1.04 on only. No other TOS has been tried.
+Tried with two, in Hatari as everything here:
 
-The two ROMs differ in how long they take to reach the demo (`boot-process.md`). From the frame in
+| ROM | SHA-256 | Integration tests |
+|---|---|---|
+| TOS 1.00 UK, 1985 | `5771f9fd1391...` | Pass, but for three that are skipped: they have the ROM start a program, and Hatari can do that with EmuTOS or from TOS 1.04 on only |
+| TOS 1.04 UK, 1989 | `c005b0ae8ccd...` | Pass, all of them |
+
+The ROMs differ in how long they take to reach the demo (`boot-process.md`). From the frame in
 which the demo takes the interrupts, there is no difference. So tests count from there.
 
 ### Headless and window runs are the same machine
@@ -167,7 +170,8 @@ first, so an old file can never pass for a new one.
   with no status bar or overlay. It is never rescaled. The window may be
   larger; that is host-side scaling and does not reach the capture.
 - With the pinned ROM, the desktop is up by frame 1500, and a program given
-  with `--program` is running by frame 800.
+  with `--program` is running by frame 800. With TOS 1.04 and no disk it is up at about
+  3000, and a program is running by 1750.
 
 - The 320 x 200 display starts at (48, 29) in a capture. A colour component of
   the ST palette, 0 to 7, becomes that value times 34.

@@ -19,9 +19,12 @@ import { toolchainPaths, toolchainRoot } from '../../tools/toolchain/paths.ts';
 import { pins } from '../../tools/toolchain/pins.ts';
 import { notYetRejected } from './later-cpu.ts';
 
-/** By this frame the ROM has reached its desktop, or started the program it was given. */
-const settledFrame = 1500;
-const frames = 1600;
+/**
+ * By this frame the ROM has reached its desktop, or started the program it was given. Without a
+ * disk EmuTOS is there before 1500, but TOS 1.04 only at about 3000.
+ */
+const settledFrame = 3200;
+const frames = 3300;
 
 /** Why a test is left out that has the ROM start a program, or false. */
 const noPrograms = (await romStartsPrograms())
