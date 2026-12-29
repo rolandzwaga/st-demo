@@ -35,14 +35,14 @@ main:
         lea     stack_top,sp
         bsr.w   exceptions_install
         lea     tape,a0                 ; now, as the drives take two seconds to stop
-        lea     samples_room,a1
+        lea     effect_memory,a1        ; the loading screen is further up
         bsr.s   tape_copy
         lea     tune,a0
         bsr.w   music_expand
         bsr.w   drives_wait_off
         jsr     loading_end_wait
         bsr.w   interrupts_take
-        lea     samples_room,a0         ; now, as the ROM does not need its memory any more
+        lea     effect_memory,a0        ; now, as the ROM does not need its memory any more
         lea     samples_tape,a1
         bsr.s   tape_copy
 ; The loading screen goes the way of every part: darker, level by level.
