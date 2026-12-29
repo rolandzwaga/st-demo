@@ -1,16 +1,16 @@
 # Packing
 
 The demo is packed on the disk. The loading screen is 32,000 bytes, and 19,234 when packed.
-Everything else is 325,888 bytes, and 118,893 when packed. The demo starts more than 8 seconds
+Everything else is 348,416 bytes, and 115,594 when packed. The demo starts more than 8 seconds
 earlier for it. All times are from Hatari. The unpacked ones are from before the tunnels filled
-the whole monitor; the demo would have 700 sectors now.
+the whole monitor; the demo would have 744 sectors now.
 
 | | Unpacked | Packed |
 |---|---|---|
-| Sectors to load | 660 | 272 |
+| Sectors to load | 660 | 265 |
 | The loading screen appears, in frames since power-on | 405 or 413 | 392 or 400 |
-| Last sector in memory | about 1,070 | about 655 |
-| The title begins | 1,216 | 784 or 792 |
+| Last sector in memory | about 1,070 | about 650 |
+| The title begins | 1,216 | 776 to 784 |
 
 ## What is worth how much
 
@@ -74,7 +74,7 @@ adds them up again in 6 frames:
 | The ways of the stars | 16,384 | 13,346 | 3,176 |
 | The two tunnels | 28,288 | 24,639 | 8,658 |
 
-Without them all of it would be 152,966 bytes instead of 118,893, without the loading screen.
+Without them all of it would be 149,671 bytes instead of 115,594, without the loading screen.
 
 The tunnel's drawing order is 8,137 bytes, and only 467 when packed, as it repeats itself.
 

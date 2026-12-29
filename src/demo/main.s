@@ -63,8 +63,8 @@ sequence:
         dc.l    effect_title,977,0
         dc.l    effect_tunnel,683,tunnel_view
         dc.l    effect_tunnel,692,tunnel_star
-        dc.l    effect_stars,700,0
-        dc.l    effect_plasma,1044,0
+        dc.l    effect_stars,685,0
+        dc.l    effect_plasma,1059,0
         dc.l    0
 
         include "borders.s"

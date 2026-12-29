@@ -14,6 +14,16 @@ import {
   waves,
   waveTable,
 } from '../../tools/graphics/plasma.ts';
+import {
+  isInShadow,
+  shadowBend,
+  shadowLast,
+  shadowRows,
+  shadowStride,
+  shadowStrip,
+  shadowTop,
+  shadowWords,
+} from '../../tools/graphics/shadow.ts';
 import { encodeStrip, scrollText, scrollWave, stripColumns, stripHeight } from '../../tools/graphics/scroller.ts';
 import { changesPerFrame, crossProgram, crossScale, crossTimes, encodeProgram, isBehindCross, starsWithCross } from '../../tools/graphics/cross.ts';
 import { credits, creditsFont, encodeCredits, quarter, starsAt, starWays } from '../../tools/graphics/stars.ts';
@@ -239,7 +249,7 @@ test('the program of the tunnel draws every group, and has its switches at the r
   assert.equal(programBytes(tunnelProgram()), 33_148);
 });
 
-test('the plasma has 15 colours in every cycle, and black for the border', () => {
+test('the plasma has 7 colours in every cycle, as many darker ones, and black for the border', () => {
   const colours = new Set(
     Array.from({ length: 416 * 276 }, (_, index) => plasmaColour(pentagramField, index % 416, Math.floor(index / 416))),
   );
@@ -247,6 +257,26 @@ test('the plasma has 15 colours in every cycle, and black for the border', () =>
   const palettes = Array.from({ length: cycle }, (_, position) => plasmaPalette(position));
   assert.ok(palettes.every((palette) => palette.length === 16 && palette[0] === 0 && palette.every(isStColour)));
   assert.deepEqual(plasmaPalette(cycle), plasmaPalette(0));
+  const brightness = (colour: number): number => (colour >> 8) + ((colour >> 4) & 7) + (colour & 7);
+  palettes.forEach((palette) =>
+    palette.slice(1, 8).forEach((colour, index) =>
+      assert.ok(brightness(palette[index + 9] ?? NaN) <= brightness(colour) / 2, 'the shadow can be seen')));
+});
+
+test('the shadow is there before the line it falls on, and gone before the plasma is', () => {
+  const bends = signedWordsOf(shadowBend());
+  assert.equal(bends.length, 256 + shadowRows);
+  assert.ok(bends.every((pixels) => pixels >= 0 && pixels <= 16));
+  // Two lines of the monitor, from the second one on, for each of the text.
+  assert.ok(Array.from({ length: shadowRows }, (_, row) => row).every((row) => 2 * row + 2 < shadowTop + row));
+
+  const strip = shadowStrip();
+  assert.equal(strip.length % 32, 0);
+  const furthest = (shadowRows - 1) * shadowStride + ((shadowLast + 16) >> 4) * 2 + 2 * shadowWords;
+  assert.ok(furthest <= strip.length);
+  const seen = (moved: number): boolean =>
+    Array.from({ length: 412 * 276 }, (_, index) => isInShadow(index % 412, Math.floor(index / 412), moved, index % 256)).includes(true);
+  assert.deepEqual([0, 300, shadowLast].map(seen), [false, true, false]);
 });
 
 test('no line of the plasma can ask for a palette that is not in the table', () => {
@@ -259,5 +289,7 @@ test('no line of the plasma can ask for a palette that is not in the table', () 
   }, (cycle - 1) * 32);
   assert.ok(furthest + 32 <= plasmaColours().length);
   assert.ok(plasmaColours().length <= 32_768, 'the offsets are signed words');
+  // plasma_init only works out the first of them.
+  assert.deepEqual(plasmaColours().subarray(cycle * 32), plasmaColours().subarray(0, plasmaColours().length - cycle * 32));
   assert.equal(lineBytes(allOpen), 230);
 });

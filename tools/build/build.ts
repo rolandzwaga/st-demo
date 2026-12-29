@@ -18,6 +18,7 @@ import { pentagramField, plasmaColours, plasmaPicture, waves, waveTable } from '
 import { crossProgram, encodeProgram } from '../graphics/cross.ts';
 import { creditsFont, credits, encodeCredits, starColours, starWays } from '../graphics/stars.ts';
 import { pack, toDifferences, unpack } from '../pack/pack.ts';
+import { shadowBend, shadowStrip } from '../graphics/shadow.ts';
 import { encodeStrip, scrollText, scrollWave, stripColumns } from '../graphics/scroller.ts';
 import { sineTable } from '../graphics/tables.ts';
 import { loadingPicture, titleBorder, titleChanges } from '../graphics/title.ts';
@@ -66,6 +67,8 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'plasma.scr': () => plasmaPicture(pentagramField),
   'plasma1.tab': () => waveTable(waves[0]),
   'plasma2.tab': () => waveTable(waves[1]),
+  'plasma3.tab': shadowBend,
+  'plasma.txt': shadowStrip,
   'raster.pal': () => toColourWords(rasterColours),
   'stars.crs': () => encodeProgram(crossProgram()),
   'stars.fnt': creditsFont,
