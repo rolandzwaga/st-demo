@@ -61,7 +61,7 @@ TITLE_BLANK     equ     40              ; as many columns of the text are empty 
 ; The beam. The numbers have to be those of tools/graphics/beam.ts.
 BEAM_START      equ     25              ; the frame in which the first pair sets out
 BEAM_FLIGHT     equ     16              ; frames
-BEAM_PAIRS      equ     471
+BEAM_PAIRS      equ     505
 BEAM_LINES      equ     2*BEAM_PAIRS
 BEAM_LINE       equ     4*8             ; bytes of a line of a letter: four words of all planes
 BEAM_COPY       equ     40              ; bytes of a line of plane 2

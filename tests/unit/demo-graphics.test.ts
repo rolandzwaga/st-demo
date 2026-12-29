@@ -67,9 +67,8 @@ test('nothing on the loading screen is cut off by the edge, so its border does n
   const colours = (isThere: (x: number, y: number) => boolean): readonly number[] =>
     pixels.filter((_, index) => isThere(index % 320, Math.floor(index / 320)));
   assert.ok(colours((x) => x < 8 || x >= 312).every((colour) => colour === 0), 'left and right');
-  // The circle of the seal closes just within the screen: this is its soft outer edge. The
-  // one brighter pixel is the tip of the T.
-  assert.equal(colours((_, y) => y === 0 || y === 199).filter((colour) => colour > 2).length, 1, 'above and below');
+  // The circle of the seal closes just within the screen: this is its soft outer edge.
+  assert.ok(colours((_, y) => y === 0 || y === 199).every((colour) => colour <= 2), 'above and below');
 });
 
 test('the loading screen, the changes and the border make the title, on a boundary of 16 pixels', () => {
@@ -103,7 +102,7 @@ test('the beam takes every letter to its place, and what the letters hide is sto
     assert.ok(behind < 7 && (colour === 0 || (colour >= 7 && colour < 15)), `pixel ${index}`);
   });
   // BEAM_PAIRS and BEAM_CELL in title.s
-  assert.equal(pairs.length, 471);
+  assert.equal(pairs.length, 505);
   assert.equal(beamCells().length, cells.length * 28);
   const wordsThere = [...hiddenBits()].reduce(
     (sum, byte) => sum + [...byte.toString(2)].filter((bit) => bit === '1').length, 0);

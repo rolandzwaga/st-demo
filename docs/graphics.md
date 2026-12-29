@@ -75,8 +75,9 @@ image files: its logo, letters, textures and tables are all drawn by code (`effe
 
 | Module | What it makes |
 |---|---|
-| `ribbon.ts` | Letters as ribbons of polished metal |
-| `uncial.ts` | The alphabet, words, the small font, and the palette of logo and letters |
+| `folded.ts` | The letters of the logo, folded from a strip of steel |
+| `ribbon.ts` | Letters of the text, as ribbons of polished metal |
+| `uncial.ts` | The alphabet of the text, the small font, and the palette of logo and letters |
 | `blades.ts` | Tapered strokes with relief, for engravings and the plasma's pentagram |
 | `logo.ts` | The logo, which is also the loading screen |
 | `title.ts`, `scroller.ts`, `stars.ts`, `tunnel.ts`, `plasma.ts` | The data of the effect of that name; `scroller.ts` is the title's text |

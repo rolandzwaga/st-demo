@@ -1,9 +1,8 @@
 /**
- * The letters of Spirits of Doom: uncials of twisted scarlet metal (ribbon.ts), for the logo
- * and for the fonts, and the colours of both. Pure.
+ * The alphabet of the scroll text and of the small font: uncials of twisted scarlet metal
+ * (ribbon.ts). And the colours of these and of the logo. Pure.
  */
 
-import { lowRes } from './planar.ts';
 import type { Indexed } from './planar.ts';
 import { polish, knots, ribbon } from './ribbon.ts';
 import type { Ribbon } from './ribbon.ts';
@@ -94,34 +93,6 @@ export const letter = (character: string, { left, top, scaleX, scaleY }: Placing
         }))),
       );
 };
-
-export type Word = {
-  readonly text: string;
-  readonly middle: number;
-  readonly top: number;
-  readonly scale: number;
-  /** Between the letters, before scaling. */
-  readonly gap: number;
-};
-
-export const word = ({ text, middle, top, scale, gap }: Word): readonly Ribbon[] => {
-  const widths = [...text].map((character) => (uncials[character]?.width ?? 20) + gap);
-  const width = widths.reduce((sum, each) => sum + each, -gap);
-  return [...text].flatMap((character, index) => {
-    const before = widths.slice(0, index).reduce((sum, each) => sum + each, 0);
-    const left = middle + (before - width / 2) * scale;
-    return letter(character, { left, top, scaleX: scale, scaleY: scale });
-  });
-};
-
-/** How a word of this scale is polished on a screen. */
-export const polishing = (scale: number) => ({
-  ...lowRes,
-  ramp: scarlet,
-  outline: 0,
-  edge: scale > 0.6 ? 1.75 : 1.3,
-  bands: 47 * scale ** 0.95,
-});
 
 /** The characters of a font, in the order of the sheet. */
 export const fontOrder = ` ${Object.keys(uncials).join('')}`;
