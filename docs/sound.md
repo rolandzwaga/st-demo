@@ -108,7 +108,7 @@ Measured, with loading the address and `rts`, for 14 registers:
 The rest was moving on to the next record and looking for the end of the tune. With
 the address of the next record in every record there is no end to look for: 28 cycles.
 
-The price is memory: 128 KiB for the present tune. The wide
+The price is memory: 144 KiB for the present tune. The wide
 records are made on the ST and not on the host, because on the disk they would add
 to the loading time. If memory gets short, the old player is in the repository's history, in
 the version of phase 7.
@@ -200,7 +200,7 @@ there twice.
 ## The dubstep track
 
 The question of roadmap phase 7: can the chip do a style that lives on deep, moving
-bass and heavy drums? 48 bars in F minor, 82 seconds, 64 KB. A sixteenth note is
+bass and heavy drums? 54 bars in F minor, 92 seconds, 72 KB. A sixteenth note is
 5 1/3 frames, which makes 140.6 beats a minute, and 256 frames for three bars.
 
 In the drops, voices A and B are the samples:

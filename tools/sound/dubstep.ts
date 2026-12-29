@@ -1,6 +1,6 @@
 /**
  * An original dubstep track for the YM2149: F minor, 140.6 beats a minute, drums in
- * half time, 48 bars, 82 seconds. docs/sound.md says how the sounds are made. Pure.
+ * half time, 54 bars, 92 seconds. docs/sound.md says how the sounds are made. Pure.
  */
 
 import {
@@ -122,7 +122,13 @@ const bars: readonly Bar[] = [
   bar('break', 'ab', sparse),
   bar('break', 'eb', hats),
   bar('break', 'f', sparse),
+  bar('break', 'db', hats),
+  bar('break', 'ab', sparse),
+  bar('break', 'eb', hats),
+  bar('break', 'f', sparse),
   bar('break', 'db', sparse),
+  bar('break', 'ab', sparse),
+  bar('break', 'eb', sparse),
   bar('build', 'ab', 'r.r.r.r.r.r.r.r.'),
   bar('build', 'eb', 'rrrr............'),
   ...growling(verse),

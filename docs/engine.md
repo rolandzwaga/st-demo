@@ -12,7 +12,7 @@ sequence:
         dc.l    effect_title,932,0
         dc.l    effect_tunnel,724,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,654,0
+        dc.l    effect_stars,1166,0
         dc.l    effect_plasma,1090,0
         dc.l    0
 ```
@@ -129,9 +129,9 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `main`-`data_start` | 17 KiB | Code |
 | `data_start`-`stack_end` | 275 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
-| `tune`-`effect_memory` | 128 KiB | The tune as it is played. It is loaded here at half that size, with the samples behind it. |
-| `effect_memory` to the end of RAM | 506 KiB | The running effect's. The title needs the most and leaves 73 KiB. |
-| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The plasma leaves 35 KiB in front of them. |
+| `tune`-`effect_memory` | 144 KiB | The tune as it is played. It is loaded here at half that size, with the samples behind it. |
+| `effect_memory` to the end of RAM | 490 KiB | The running effect's. The title needs the most and leaves 57 KiB. |
+| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The plasma leaves 23 KiB in front of them. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more
