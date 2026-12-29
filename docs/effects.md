@@ -13,8 +13,8 @@ as its tune, and then starts again.
 | Title | 977 | 50 | all of it, from the first line to the last | 269 KiB |
 | Tunnel | 683 | 25 | two frames, both from the first line to the last | 319 KiB |
 | Tunnel in the shape of a star | 692 | 25 | the same | 319 KiB |
-| Stars, credits and a cross | 700 | 50 | all of it, from the first line to the last | 329 KiB |
-| Plasma | 1,044 | 50 | all of it, from the first line to the last | 44 KiB |
+| Stars, credits and a cross | 685 | 50 | all of it, from the first line to the last | 329 KiB |
+| Plasma and a shadow | 1,059 | 50 | all of it, from the first line to the last | 386 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
@@ -31,9 +31,9 @@ frames of each part.
 | Title | 74,661 | 47% |
 | Tunnels | 19,087 | 12% |
 | Stars | 26,474 | 17% |
-| Plasma | 86,711 | 54% |
+| Plasma and a shadow | 46,799 | 29% |
 
-Before the first line everything waits, for some 16,400 cycles in most parts.
+Before the first line most parts wait, for some 16,400 cycles.
 
 Colours pulse on the beat, 2.3 times a second. That is below the three flashes a second
 that accessibility guidelines name as the limit. Keep it so.
@@ -175,20 +175,39 @@ there are few stars, at the ends of the beams, so these get twice as many.
 
 ## Plasma
 
-`src/effects/plasma.s`. All four borders open and all 16 colours rewritten in every line.
+`src/effects/plasma.s`. All four borders open, all 16 colours rewritten in every line, and a
+text that falls on it as a shadow.
 
-The picture never changes. Each pixel is one of 15 steps in a cycle of colours, and the
-steps grow outwards from a pentagram. Each line gets the 15 colours of its own place in
+The picture never changes. Each pixel is one of 7 steps in a cycle of colours, dithered, and the
+steps grow outwards from a pentagram. Each line gets the 7 colours of its own place in
 the cycle: the sum of two waves that move against each other, and of the time. The wobble of
 the bass pushes one of the waves.
 
-So nothing is drawn, but every line has 15 colours to set, a border to open at each side
-and the Shifter to stabilise:
+**The shadow.** The picture is in planes 0 to 2. Plane 3 is the text, and nothing else. A pixel
+with its bit set has a colour from 9 to 15 instead of 1 to 7, and these are the same colours at a
+quarter of the brightness, new in every line as well. So the plasma goes on below the letters,
+and drawing them does not have to know anything about it.
+
+- It takes one word for 16 pixels. The text is 68 lines high and as wide as the monitor, 1,768
+  words. All of them are written again in every frame, 13 in each line.
+- Each line of the text bends with the wave that moves the plasma, so it can begin at any
+  pixel. Shifting takes too long. So the text is in memory 16 times, each time one pixel
+  further to the left, 364 KiB in all. `plasma_init` makes 15 of them in 17 frames, with `addx.l`,
+  which shifts 32 pixels in 8 cycles.
+- There is only one screen. The text is written while lines 35 to 170 are displayed, and falls on
+  lines 137 to 204, so each line is there before the beam is.
+- No register is free to say where each half of a line comes from and goes to. The stack
+  pointer does it: it goes through a list that is worked out before the first line.
+
+The plasma had 15 steps before it had a shadow, and was black in places. Now it has 7, and no
+black, on which a shadow could not be seen.
+
+Every line has its colours to set, a border to open at each side and the Shifter to stabilise:
 
 | Cycle | |
 |---|---|
 | 508 | Opens the left border |
-| 16 | 256 cycles in which nothing may go wrong, but nothing has to be done. 36 are the loop's. |
+| 16 | 256 cycles: 13 words of the text, 236, and 16 for the loop. Below the text they are free |
 | 272 | Adds up the waves and fetches the line's colours |
 | 372 | Opens the right border |
 | 396 | Writes colours 0 to 7 |
@@ -220,7 +239,8 @@ this, and a test compares it with a capture, pixel by pixel.
   while the cross grows;
 - for more than ten minutes, eight rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
-- the plasma equals its model, and the other parts their golden frames;
+- the plasma with its shadow and both tunnels equal their models, and the title and the stars
+  their golden frames;
 - at every change the brightness goes down to black and up again one level at a time, without
   a missed frame, and the darker pictures of the title and the plasma have the right colours;
 - all of it is the same in each of the four wake-up states.

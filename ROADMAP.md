@@ -312,7 +312,7 @@ Work:
 
 - [x] Choose effects from the candidate lists (spec section 17): a title with a
       sine scroller, two tunnels, a starfield with a cross in it, and a plasma with a new
-      palette in every line. All have all borders open. Each was measured
+      palette in every line and a text as its shadow. All have all borders open. Each was measured
       before it went in.
 - [x] Graphics, fonts, music, transitions, final sequencing. The sequence follows the
       tune of phase 7. The parts fade out and in.

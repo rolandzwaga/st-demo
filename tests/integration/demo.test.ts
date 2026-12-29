@@ -44,7 +44,7 @@ const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
 /** When the title begins, in frames since power-on, or 8 frames earlier: boots differ. */
-const begin = 792;
+const begin = 784;
 
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
@@ -313,6 +313,17 @@ test('for more than ten minutes every part looks the same in every round, and no
     compareFrames(plasmaFrame(pentagramField, frame, volumeOf(next, start)), decodePng(captures[at] ?? Buffer.alloc(0))),
     { kind: 'same' },
   );
+});
+
+test('the shadow of the text goes by over the plasma, bent by its waves, until it is gone', async () => {
+  const moments = [60, 400, 720, 940].flatMap((frame) => [0, 1].map((later) => parts.plasma.from - 175 + frame + later));
+  const { captures, states } = await run('shadow', moments.map((frame) => actionAt('plasma', frame)));
+  captures.forEach((capture, index) => {
+    const [frame = NaN, missed, , next = NaN, start = NaN] = states[index] ?? [];
+    assert.equal(missed, 0);
+    const expected = plasmaFrame(pentagramField, frame, volumeOf(next, start));
+    assert.deepEqual(compareFrames(expected, decodePng(capture)), { kind: 'same' }, `frame ${frame}`);
+  });
 });
 
 /** For comparing captures: Node runs out of memory when it describes how two pictures differ. */
