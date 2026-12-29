@@ -207,6 +207,15 @@ test('blood rises through the letters of the logo as the disk is read, and is at
   assert.deepEqual(seen.at(-1), { part: 1, lines: 204 });
 });
 
+test('the loading screen stays whole until it fades out', async () => {
+  // main moves the samples and the tune about meanwhile, and the screen is in memory it may use.
+  const { captures } = await run('loading-end', [{ frame: 1, screenshot: 'loading-end.png' }], {
+    after: reaching(labels, 'interrupts_take'),
+  });
+  const full = loadingFrameOf(Array.from({ length: 40 }, () => normal.height));
+  assert.deepEqual(captures.map((capture) => compareFrames(full, screenOf(capture))), [{ kind: 'same' }]);
+});
+
 const picture = beamed(beamSteps);
 
 /**
