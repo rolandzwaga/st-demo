@@ -75,5 +75,6 @@ stack_top:
 tune:
         incbin  "dubstep.tun"
 tune_end:
+black_vbl       equ     vbl_handler     ; no samples here
 TUNE_ROOM_BYTES equ     (tune_end-tune-TUNE_RECORDS)/TUNE_BYTES*PLAY_BYTES
 effect_memory   equ     tune+(TUNE_ROOM_BYTES+255)/256*256

@@ -3,12 +3,15 @@
  * here, one sample for each line of the screen. docs/sound.md has the reasons. Pure.
  *
  * All of it is one long tape. In every frame the ST plays the next 313 samples from the place the
- * tune gives it. A bass note is on it as one whole wobble: 16 states, each exactly one wave of
+ * tune gives it. A bass note is on it in 11 states, from closed to open, each exactly one wave of
  * the note long. So a frame can go on in any state, at the place in the wave where the last one
  * ended, and the wave never breaks.
+ *
+ * The voice before the drops is at the end, on its own: see samples_vbl in src/engine/samples.s.
  */
 
-import { toWrites } from './levels.ts';
+import { bottom, toWrites } from './levels.ts';
+import { speech } from './speech.ts';
 
 /** One per line of the screen, 50 Hz. */
 export const samplesPerFrame = 313;
@@ -18,7 +21,8 @@ export const sampleRate = 8_021_248 / 512;
 /** The lowest notes of the chords, in semitones above F1. */
 export const bassNotes = [0, -4, 3, -2] as const;
 export type BassNote = (typeof bassNotes)[number];
-export const wobbleStates = 16;
+/** From closed to open. The way back is the same. */
+export const bassStates = 11;
 
 /** The bass has two sounds. */
 export type Timbre = 'wobble' | 'growl';
@@ -32,6 +36,8 @@ export const waveLength = (note: BassNote): number =>
 /** The frames a drum has on the tape. Then the bass comes back in. */
 export const drumFrames = { kick: 9, snare: 12 } as const;
 export type Drum = keyof typeof drumFrames;
+
+export const voiceFrames = 60;
 
 const sine = (turns: number): number => Math.sin(2 * Math.PI * turns);
 
@@ -74,19 +80,18 @@ const overtones: Readonly<Record<Timbre, (open: number) => (frequency: number, n
 const highest = 5000;
 
 /**
- * One whole wobble of a note, as a sum of sines. Their phases never change, only how loud they
+ * All states of a note, as sums of sines. Their phases never change, only how loud they
  * are. So any two states that are not too far apart fit together, wherever in the wave. A filter
  * would shift the phases as it opens, and every jump from one state to the next would click.
  */
 const bassSound = (note: BassNote, timbre: Timbre): Float64Array => {
   const wave = waveLength(note);
-  const round = wave * wobbleStates;
   const sines = Float64Array.from({ length: wave }, (_, index) => sine(index / wave));
   const numbers = Array.from({ length: Math.floor((highest * wave) / sampleRate) }, (_, index) => index + 1)
     .slice(1);
-  return Float64Array.from({ length: round }, (_, index) => {
+  return Float64Array.from({ length: wave * bassStates }, (_, index) => {
     // How far it is open.
-    const open = 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / round);
+    const open = Math.floor(index / wave) / (bassStates - 1);
     const loudness = overtones[timbre](open);
     const above = numbers.reduce(
       (sum, number) => sum + loudness((number * sampleRate) / wave, number) * (sines[(index * number) % wave] ?? 0),
@@ -133,10 +138,11 @@ const lowest = -2;
 
 const bassPiece = (note: BassNote, timbre: Timbre): Piece => {
   const sound = finished(bassSound(note, timbre), 1.12);
-  // A frame that begins in the last wave goes on in the first ones.
+  // A frame that begins in the last wave goes on in the same one.
+  const last = (bassStates - 1) * waveLength(note);
   return {
     name: `${timbre} ${note}`,
-    sound: Float64Array.from([...sound, ...sound.subarray(0, samplesPerFrame)]),
+    sound: Float64Array.from([...sound, ...sound.subarray(last, last + samplesPerFrame)]),
   };
 };
 
@@ -170,14 +176,26 @@ export const drumAt = (drum: Drum, frame: number): number => startOf(drum) + fra
 export const bassAt = (timbre: Timbre, note: BassNote, state: number, intoWave: number): number =>
   startOf(`${timbre} ${note}`) + state * waveLength(note) + intoWave;
 
+/** The voice comes behind all that, out of reach of the effects. */
+export const voiceAt = (frame: number): number => tapeLength + frame * samplesPerFrame;
+
+/** It begins and ends where the output is when nobody plays samples, so that it does not click. */
+const voiceSound = (): Float64Array => {
+  const length = voiceFrames * samplesPerFrame;
+  const ramp = 200;
+  return speech(sampleRate, length, noise(length)).map((sample, index) => {
+    const part = Math.min(1, index / ramp, (length - 1 - index) / ramp);
+    return Math.tanh(2.5 * sample) * part + (1 - part) * bottom;
+  });
+};
+
 /** The whole tape as it was meant, -1 to 1, but for the first frame: for tests and for listening. */
 export const tapeSound = (): Float64Array =>
   Float64Array.from(pieces.flatMap(({ sound }) => [...sound]));
 
 /** For the payload: a byte per sample, the voice in bit 7 and the volume in bits 0 to 3. */
-export const tape = (): Buffer =>
-  Buffer.concat(
-    pieces.map(({ sound }) =>
-      Buffer.from(toWrites(sound).map(({ voice, volume }) => (voice << 7) | volume))),
-    tapeLength,
-  );
+const bytesOf = (sound: Float64Array): Buffer =>
+  Buffer.from(toWrites(sound).map(({ voice, volume }) => (voice << 7) | volume));
+
+export const tape = (): Buffer => Buffer.concat(pieces.map(({ sound }) => bytesOf(sound)), tapeLength);
+export const voiceTape = (): Buffer => bytesOf(voiceSound());

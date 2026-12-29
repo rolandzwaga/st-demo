@@ -41,7 +41,7 @@ import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
 import { dubstep } from '../sound/dubstep.ts';
 import { registerTest } from '../sound/register-test.ts';
-import { tape } from '../sound/tapes.ts';
+import { tape, voiceTape } from '../sound/tapes.ts';
 import { encodeTune } from '../sound/tune.ts';
 import { parseListing } from '../measure/listing.ts';
 import { pins } from '../toolchain/pins.ts';
@@ -69,6 +69,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'sound-test.tun': () => encodeTune(registerTest),
   'dubstep.tun': () => encodeTune(dubstep),
   'samples.tap': tape,
+  'voice.tap': voiceTape,
   'plasma.pal': plasmaColours,
   'plasma.scr': () => plasmaPicture(pentagramField),
   'plasma1.tab': () => waveTable(waves[0]),

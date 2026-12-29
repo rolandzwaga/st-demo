@@ -69,21 +69,21 @@ main:
 ; Stack:    none beyond the return address
 ; Interrupts: safe
 tape_copy:
-        move.w  #(tape_end-tape)/4-1,d0
+        move.w  #(voice_end-tape)/4-1,d0
 .next:  move.l  (a0)+,(a1)+
         dbra    d0,.next
         rts
 
 ; What the demo consists of: effect, frames, parameter. It follows the tune, at 85 1/3
 ; frames per bar: the first drop is bars 12 to 28, the second one bars 36 to 48. An effect
-; starts 35 to 47 frames before its bar, the time it needs to prepare itself, and is there
-; when the bar begins.
+; starts so much before its bar as it needs to prepare itself, and is there when the bar begins.
+; Before the drops that is longer, as a voice speaks meanwhile (samples_vbl).
 sequence:
-        dc.l    effect_title,960,0
-        dc.l    effect_tunnel,696,tunnel_view
+        dc.l    effect_title,932,0
+        dc.l    effect_tunnel,724,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,683,0
-        dc.l    effect_plasma,1061,0
+        dc.l    effect_stars,654,0
+        dc.l    effect_plasma,1090,0
         dc.l    0
 
         include "borders.s"
@@ -126,10 +126,14 @@ tune_end:
 tape:                                   ; a byte per sample
         incbin  "samples.tap"
 tape_end:
+        incbin  "voice.tap"             ; what the effects do not play: samples_vbl
+voice_end:
 TUNE_ROOM_BYTES equ     (tune_end-tune-TUNE_RECORDS)/TUNE_BYTES*PLAY_BYTES
 effect_memory   equ     tune+(TUNE_ROOM_BYTES+255)/256*256
 RAM_END         equ     $100000
 samples_room    equ     RAM_END-2*(tape_end-tape)
 ; Where the tape stays: right below the demo, in what was the ROM's own memory.
-samples_tape    equ     LOAD_ADDRESS-(tape_end-tape)
-samples_tape_end equ    LOAD_ADDRESS
+samples_tape    equ     LOAD_ADDRESS-(voice_end-tape)
+samples_tape_end equ    samples_tape+(tape_end-tape)
+; Who counts the frames between two effects:
+black_vbl       equ     samples_vbl

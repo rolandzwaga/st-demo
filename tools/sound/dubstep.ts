@@ -3,8 +3,11 @@
  * half time, 48 bars, 82 seconds. docs/sound.md says how the sounds are made. Pure.
  */
 
-import { bassAt, drumAt as drumOnTape, drumFrames, samplesPerFrame, silenceAt, waveLength, wobbleStates } from './tapes.ts';
-import type { BassNote, Drum } from './tapes.ts';
+import {
+  bassAt, bassStates, drumAt as drumOnTape, drumFrames, samplesPerFrame, silenceAt, tapeSound, voiceAt,
+  voiceFrames, waveLength,
+} from './tapes.ts';
+import type { BassNote, Drum, Timbre } from './tapes.ts';
 import type { SoundFrame, Tune } from './tune.ts';
 import { envelope, envelopeFrequency, envelopePeriod, mix, shapes, silent } from './voices.ts';
 import type { Shared, Voice } from './voices.ts';
@@ -109,7 +112,7 @@ const bars: readonly Bar[] = [
   bar('build', 'f', 'r...r...r...r...'),
   bar('build', 'db', 'r...r...r...r...'),
   bar('build', 'ab', 'r.r.r.r.r.r.r.r.'),
-  bar('build', 'eb', 'rrrrrrrr........'),
+  bar('build', 'eb', 'rrrr............'),
   ...verse,
   ...answer,
   ...growling(verse),
@@ -121,7 +124,7 @@ const bars: readonly Bar[] = [
   bar('break', 'f', sparse),
   bar('break', 'db', sparse),
   bar('build', 'ab', 'r.r.r.r.r.r.r.r.'),
-  bar('build', 'eb', 'rrrrrrrr........'),
+  bar('build', 'eb', 'rrrr............'),
   ...growling(verse),
   ...answer,
   ...growling(answer),
@@ -212,7 +215,14 @@ export const withoutSamples = [
 ] as const;
 
 /** What the tape plays: a place on it for each frame, and how far the bass is open. */
-type OnTape = NonNullable<SoundFrame['samples']>;
+type OnTape = NonNullable<SoundFrame['samples']> & { readonly bass?: BassPlace };
+/** A place in the wave of a bass note, in one of its states. */
+type BassPlace = {
+  readonly timbre: Timbre;
+  readonly note: BassNote;
+  readonly state: number;
+  readonly into: number;
+};
 
 const sampledDrums: Readonly<Record<string, Drum>> = { k: 'kick', s: 'snare' };
 
@@ -243,22 +253,54 @@ const tapeAt = (moment: Moment, now: Bar): OnTape => {
   const age = struck === undefined ? Infinity : moment.frame - frameOfStep(struck);
   const back = drum === undefined ? 1 : Math.min(1, Math.max(0, age - drumFrames[drum] + 1) / recovery);
   const round = wobble === 'rest' ? 0 : held(roundOf(moment, wobble), back);
-  const level = Math.round(15 * (0.5 - 0.5 * Math.cos(2 * Math.PI * round)));
+  const open = 0.5 - 0.5 * Math.cos(2 * Math.PI * round);
+  const level = Math.round(15 * open);
   if (drum !== undefined && age < drumFrames[drum]) return { from: drumOnTape(drum, age), wobble: level };
   // A gap of one frame before each drum: the ear hears the hit after it as harder.
   const nextStep = Math.floor((moment.frame + 1) / stepFrames);
   const isGap = nextStep !== step && sampledDrums[drumAt(nextStep)] !== undefined;
   if (isGap) return { from: silenceAt, wobble: level };
   if (wobble === 'rest' && moment.sinceBeat > 6) return { from: silenceAt, wobble: 0 };
-  return {
-    from: bassAt(
-      now.growl === true || wobble === 'scream' ? 'growl' : 'wobble',
-      root,
-      Math.floor(round * wobbleStates) % wobbleStates,
-      (moment.frame * samplesPerFrame) % waveLength(root),
-    ),
-    wobble: level,
-  };
+  return onBass({
+    timbre: now.growl === true || wobble === 'scream' ? 'growl' : 'wobble',
+    note: root,
+    state: Math.round(open * (bassStates - 1)),
+    into: (moment.frame * samplesPerFrame) % waveLength(root),
+  }, level);
+};
+
+const onBass = (bass: BassPlace, wobble: number): OnTape => ({
+  from: bassAt(bass.timbre, bass.note, bass.state, bass.into),
+  wobble,
+  bass,
+});
+
+/** How many states a frame of the bass may be off, and how bad one of them is against a jump. */
+const [mostOff, offCost] = [2, 0.02];
+
+/**
+ * In a fast wobble the bass skips several states from one frame to the next. Where the two waves
+ * are far apart just there, that clicks. A state nearby may fit much better, and nobody hears
+ * that the bass is a little more open or closed.
+ */
+const joined = (frames: readonly (OnTape | undefined)[]): readonly (OnTape | undefined)[] => {
+  const sound = tapeSound();
+  return frames.reduce<(OnTape | undefined)[]>((done, now) => {
+    const before = done.at(-1);
+    const bass = now?.bass;
+    if (now === undefined || bass === undefined || before?.bass === undefined) return [...done, now];
+    const ended = sound[before.from + samplesPerFrame] ?? 0;
+    const [best = now] = Array.from({ length: bassStates }, (_, state) => state)
+      .filter((state) => Math.abs(state - bass.state) <= mostOff)
+      .map((state) => onBass({ ...bass, state }, now.wobble))
+      .map((place) => ({
+        place,
+        cost: (ended - (sound[place.from] ?? 0)) ** 2 + offCost * ((place.bass?.state ?? 0) - bass.state) ** 2,
+      }))
+      .toSorted((one, other) => one.cost - other.cost)
+      .map(({ place }) => place);
+    return [...done, best];
+  }, []);
 };
 
 /** Above the tape there is one voice left: hats, a crack on the snare, and screams or plucks in between. */
@@ -370,9 +412,16 @@ const layersAt = (moment: Moment, now: Bar): Layers => {
     }
     case 'build': {
       const shared: Shared = { noisePeriod: drum?.noisePeriod ?? 3 };
-      // The last half bar before a drop is silent.
+      // The last three beats before a drop are silent, but for somebody who has had enough.
       const isLast = bars[moment.bar + 1]?.section === 'drop';
-      if (isLast && moment.step >= 8) return { voices: [silent, silent, silent], shared };
+      if (isLast && moment.step >= stepsPerBeat) {
+        const said = moment.frame - frameOfStep(moment.bar * stepsPerBar + stepsPerBeat);
+        return {
+          voices: [silent, silent, silent],
+          shared,
+          ...(said < voiceFrames ? { samples: { from: voiceAt(said), wobble: 0 } } : {}),
+        };
+      }
       const first = 1 + bars.findLastIndex(
         ({ section }, index) => index < moment.bar && section !== 'build',
       );
@@ -416,13 +465,15 @@ const soundFrames = (): readonly SoundFrame[] => {
     if (now === undefined) throw new Error(`no bar ${moment.bar}`);
     return layersAt(moment, now);
   });
+  const samples = joined(layers.map((each) => each.samples));
   // Starting the envelope clicks, so it is done only where it was not in use.
   return layers.map((now, frame) => {
     const before = layers[frame - 1];
+    const played = samples[frame];
     const starts = usesEnvelope(now) && (before === undefined || !usesEnvelope(before));
     return {
       ...mix(now.voices, { ...now.shared, ...(starts ? { shape: shapes.triangle } : {}) }),
-      ...(now.samples === undefined ? {} : { samples: now.samples }),
+      ...(played === undefined ? {} : { samples: { from: played.from, wobble: played.wobble } }),
     };
   });
 };

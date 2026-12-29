@@ -37,6 +37,9 @@ const levels = Float64Array.from({ length: 256 }, (_, pair) => levelOf(pair >> 4
 export const middle = 0.42;
 const reach = 0.48;
 
+/** The sample that has no output at all: both volumes at 0. */
+export const bottom = -middle / reach;
+
 /** The output for a sample from -1 to 1. */
 export const wantedLevel = (sample: number): number =>
   Math.min(1, Math.max(0, middle + reach * sample));

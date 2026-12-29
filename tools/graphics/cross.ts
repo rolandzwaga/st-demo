@@ -13,7 +13,7 @@ import type { Star } from './stars.ts';
 import { encodeTable } from './tables.ts';
 
 /** In frames of the effect: when it begins to grow, for how long, and the last one with changes. */
-export const crossTimes = { start: 392, growing: 210, end: 614 } as const;
+export const crossTimes = { start: 362, growing: 210, end: 584 } as const;
 /** Changes in a frame: stars that go, and stars that get another place. */
 export const changesPerFrame = { gone: 64, moved: 40 } as const;
 const starsPerTurn = 60;

@@ -140,12 +140,11 @@ These are computed for the first version of the sounds, with the levels that gwE
 Hatari has, which comes from an STF, it is 24 to 25 dB: the two differ a little. So another
 chip may be a little noisier, but not wrong.
 
-**The tape.** `tools/sound/tapes.ts` makes the sounds and puts them one behind the other: 58,216
-samples. In every frame the tune says from which one on the next 313 are played. The ST
+**The tape.** `tools/sound/tapes.ts` makes the sounds and puts them one behind the other: 43,036
+samples, and 18,780 more for the voice. In every frame the tune says from which one on the next 313 are played. The ST
 does nothing but that.
 
-- A bass note is one whole wobble, from closed to open and back, in 16 states. Each state is
-  exactly one wave long. So the tune can go through the states at any speed, forwards or
+- A bass note is there in 11 states, from closed to open. Each state is exactly one wave long. So the tune can go through the states at any speed, forwards or
   backwards, and always go on at the place in the wave where the last frame ended. There are
   four notes, each in two sounds.
 - The bass is a sum of sines, and only their loudness changes as it opens, never their phase. In the *wobble*
@@ -156,22 +155,37 @@ does nothing but that.
 
 **Why sines.** The first version had sawtooths through a filter that was worked out sample by sample. Such
 a filter shifts the phases, by another amount in each state. So the wave jumped where a frame went on in another
-state: by more than half of its height in one of ten frames, which is a crackle at 50 Hz. Now it is an eighth.
+state: by 0.56 on average, of a height of 2, which is a crackle at 50 Hz. With the sines it is 0.22. And the
+tune may take a state that is up to two steps off if the wave joins better there (`joined` in
+`tools/sound/dubstep.ts`): 0.10.
 
 **The parts of it.** `src/engine/samples.s`:
 
 | | |
 |---|---|
-| In memory | A byte per sample below the demo, where the ROM's memory was. From there `samples_begin` makes the form that is played, a register number and a volume, 116 KB at the end of RAM. That takes 12 frames, and only when the title has used that memory for itself. |
+| In memory | A byte per sample below the demo, where the ROM's memory was. From there `samples_begin` makes the form that is played, a register number and a volume, 86 KB at the end of RAM. That takes 9 frames, and only when the title has used that memory for itself. |
 | `samples_open` | The first thing in an effect's vertical blank handler: the first sample |
 | `samples_play`, or `movep.w` | One in each line, by the effect |
 | `samples_follow` | What the next frame plays |
 | `samples_close` | The last thing. It leaves the last 5 lines to `samples_hbl`. |
+| `samples_vbl`, `samples_black` | The two interrupts between two effects, for the voice |
 | `samples_hbl` | The horizontal blank interrupt. The last one sleeps until the next frame begins, so open borders find the CPU in `stop`, whatever it was doing. |
 
 The tunnels and the plasma play samples. The title and the stars do not: where they are, the
 music has none. From one tunnel to the next nobody plays them either, so the track has a bar for the chip
 alone there (`withoutSamples` in `tools/sound/dubstep.ts`).
+
+**The voice.** "Get out of my fridge!" It comes in the last three beats before each drop, when all else is
+silent and the screen is black. `tools/sound/speech.ts` makes it from nothing, as the talking programs of the
+eighties did: a buzz like that of the vocal cords, moving resonances for the mouth, and noise for the
+consonants. The vowels' resonances are the textbook ones, the rest was tried out. A speech recogniser
+(PocketSphinx) was the listener. Out of 14 sentences that sound alike it chose the right one, both times it comes,
+in Hatari's recording of the demo. Without a list to choose from it made "get out of life lived" of it.
+
+No border has to be opened in the dark, so a line interrupt is good enough there. It takes the samples from
+the tape as it is, in 156 or 180 cycles each, measured in Hatari, and the way into it. They come up to half a
+line late, when the program's instruction is done. At the beginning of a frame one may be missing or be
+there twice.
 
 ## Where music can come from
 
