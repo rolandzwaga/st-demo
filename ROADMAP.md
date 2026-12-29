@@ -314,7 +314,7 @@ Work:
       lower border, two tunnels, a starfield, and a plasma with all borders open and a
       new palette in every line. Each was measured before it went in.
 - [x] Graphics, fonts, music, transitions, final sequencing. The sequence follows the
-      tune of phase 7. Transitions are cuts to black.
+      tune of phase 7. The parts fade out and in.
 - [x] A loading screen, shown by the boot sector while the rest loads.
 - [x] A logo and a font for Spirits of Doom, in a style learnt from Tanis of The
       Carebears, drawn by code.

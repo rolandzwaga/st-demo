@@ -199,7 +199,7 @@ const payloadWith = async (
       'frame:',
       ...frameRoutine.map((line) => `        ${line}`),
       '        rts',
-      ...['drives', 'effects', 'exceptions', 'interrupts', 'music', 'palette', 'screen'].map(
+      ...['drives', 'effects', 'exceptions', 'fade', 'interrupts', 'music', 'palette', 'screen'].map(
         (file) => `        include "${file}.s"`,
       ),
       '        even',

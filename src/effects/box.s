@@ -54,7 +54,7 @@ box_shutdown:
 ;
 ; In:       a5.l  its memory; d0.l  frame
 ; Changes:  d0-d7, a0-a2, a4
-; Stack:    4 bytes beyond the return address
+; Stack:    8 bytes beyond the return address
 ; Memory:   its own; the video base address; colour 0
 ; Interrupts: safe with them on
 ; Takes:    about 6,220 cycles, 4% of a PAL frame, measured in Hatari
@@ -66,7 +66,9 @@ box_frame:
         moveq   #BOX_GLOW,d1
 .glow:  add.w   d1,d1
         lea     box_glow(pc),a0
-        move.w  (a0,d1.w),palette.w
+        move.w  (a0,d1.w),d1
+        bsr.w   fade_colour
+        move.w  d1,palette.w
 
         move.l  d0,d1
         divu.w  #BOX_X_MAX,d0           ; 2 pixels per frame to the right, then back

@@ -50,6 +50,7 @@ sequence:
         include "drives.s"
         include "effects.s"
         include "exceptions.s"
+        include "fade.s"
         include "interrupts.s"
         include "music.s"
         include "palette.s"

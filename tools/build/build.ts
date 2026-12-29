@@ -11,6 +11,7 @@ import type { AssemblySpec } from '../asm/plan.ts';
 import { bootOffsets, firstDataSector, loadingScreen, sectorBytes } from '../disk/format.ts';
 import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealPayload } from '../disk/payload.ts';
+import { fadeTable } from '../graphics/fade.ts';
 import { logo } from '../graphics/logo.ts';
 import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
 import { toColourWords, toPaletteWords, toPlanar } from '../graphics/planar.ts';
@@ -41,6 +42,7 @@ const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot,
 
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
+  'fade.tab': fadeTable,
   'logo.pal': () => toPaletteWords(goldPalette),
   'logo.scr': () => toPlanar(logo()),
   'overscan.pal': () => toPaletteWords(testPalette),

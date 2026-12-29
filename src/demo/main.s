@@ -39,6 +39,16 @@ main:
         bsr.w   music_expand
         bsr.w   drives_wait_off
         bsr.w   interrupts_take
+; The loading screen goes the way of every part: darker, level by level.
+        moveq   #FADE_FULL-1,d7
+.fade:  move.w  d7,fade_level
+        lea     loading_colours,a1
+        bsr.w   fade_palette
+        moveq   #FADE_FRAMES-1,d6
+.hold:  bsr.w   frame_sleep
+        dbra    d6,.hold
+        subq.w  #1,d7
+        bne.s   .fade
 ; The tune and the sequence start in the same frame and are equally long.
         bsr.w   frame_sleep
         lea     tune_room,a0
@@ -47,19 +57,22 @@ main:
         bra.w   sequence_run
 
 ; What the demo consists of: effect, frames, parameter. It follows the tune, at 85 1/3
-; frames per bar: the first drop is bars 12 to 28, the second one bars 36 to 48.
+; frames per bar: the first drop is bars 12 to 28, the second one bars 36 to 48. An effect
+; starts 20 to 38 frames before its bar, the time it needs to prepare itself, and is there
+; when the bar begins.
 sequence:
-        dc.l    effect_title,1024,0
+        dc.l    effect_title,990,0
         dc.l    effect_tunnel,683,tunnel_view
-        dc.l    effect_tunnel,683,tunnel_star
-        dc.l    effect_stars,682,0
-        dc.l    effect_plasma,1024,0
+        dc.l    effect_tunnel,679,tunnel_star
+        dc.l    effect_stars,700,0
+        dc.l    effect_plasma,1044,0
         dc.l    0
 
         include "borders.s"
         include "drives.s"
         include "effects.s"
         include "exceptions.s"
+        include "fade.s"
         include "interrupts.s"
         include "music.s"
         include "palette.s"

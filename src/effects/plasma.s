@@ -16,26 +16,65 @@
 ;               460  colours 8 to 15
 ;
 ; Parameter: not used
-; Memory:   none
+; Memory:   PLASMA_MEMORY: its colours at the 6 darker levels of a fade
 ; Screen:   all borders open, 230 bytes per line after the first
 ; Interrupt: plasma_vbl, which takes the CPU until the last line is drawn
 ; PSG:      not used; follows the volume of voice B, the wobble
-; Per frame: nothing outside the interrupt
+; Per frame: next to nothing outside the interrupt
 ; Can be ended at any frame.
+PLASMA_COLOURS  equ     plasma_colours_end-plasma_colours ; bytes
+PLASMA_MEMORY   equ     (FADE_FULL-1)*PLASMA_COLOURS
+
 effect_plasma:
         dc.l    plasma_init
-        dc.l    plasma_nothing
+        dc.l    plasma_frame
         dc.l    plasma_nothing
         dc.l    plasma_vbl
-        dc.l    0
+        dc.l    PLASMA_MEMORY
 
+; plasma_init
+;
+; In:       a5.l  its memory
 ; Out:      a0, a1  as the contract says
-; Changes:  nothing else
+; Changes:  d0-d3, a2
+; Stack:    4 bytes beyond the return address
+; Takes:    2.6 million cycles, 16 frames, measured in Hatari
 plasma_init:
+        move.l  a5,plasma_shades        ; the darkest first
+        movea.l a5,a0
+        moveq   #1,d3
+.level: move.w  d3,d0
+        bsr.w   fade_table_of
+        lea     plasma_colours,a1
+        move.w  #PLASMA_COLOURS/2-1,d2
+        bsr.w   fade_words
+        addq.w  #1,d3
+        cmpi.w  #FADE_FULL,d3
+        bne.s   .level
         lea     plasma_screen,a0
         lea     plasma_colours,a1
 plasma_nothing:
         rts
+
+; plasma_frame: the brightness of the next picture.
+;
+; In:       a5.l  its memory
+; Changes:  d0, a5
+; Stack:    none beyond the return address
+; Interrupts: safe with them on. Has to be done before the next one: see borders.s
+plasma_frame:
+        move.w  fade_level(pc),d0
+        cmpi.w  #FADE_FULL,d0
+        beq.s   .full
+        subq.w  #1,d0
+        mulu.w  #PLASMA_COLOURS,d0
+        adda.l  d0,a5
+        move.l  a5,plasma_shades
+        rts
+.full:  move.l  #plasma_colours,plasma_shades
+        rts
+
+plasma_shades:  ds.l    1               ; the colours at the present brightness
 
 ; Cycles are measured from TOP_DELAY of borders_vbl: this handler does 432 more
 ; before the delay, 36 turns of its loop.
@@ -88,8 +127,6 @@ plasma_vbl:
         moveq   #0,d3
         move.b  PLAY_VOLUME_B(a2),d3    ; 12
         add.w   d3,d3                   ; 2 lines per step of the volume
-        nop
-        nop
         lea     plasma_wave1,a2         ; 3 lines per frame
         add.w   d2,d3
         add.w   d2,d3
@@ -104,7 +141,7 @@ plasma_vbl:
         andi.w  #$ff,d3
         add.w   d3,d3
         adda.w  d3,a3
-        lea     plasma_colours,a4       ; 2 of 128 positions per frame
+        movea.l plasma_shades,a4        ; 2 of 128 positions per frame
         move.w  d2,d3
         add.w   d3,d3
         andi.w  #$7f,d3

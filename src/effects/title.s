@@ -76,7 +76,7 @@ title_nothing:
 ;
 ; In:       a5.l  its memory; d0.l  frame
 ; Changes:  d0-d7, a0-a4
-; Stack:    4 bytes beyond the return address
+; Stack:    8 bytes beyond the return address
 ; Memory:   its own; colour 15; the video base address; sync_mode, which is 50 Hz again
 ;           when it returns
 ; Interrupts: must be off or late enough: the vertical blank has just been
@@ -91,7 +91,9 @@ title_frame:
         moveq   #TITLE_GLOW-1,d1
 .glow:  add.w   d1,d1
         lea     title_eyes(pc),a0
-        move.w  (a0,d1.w),palette+30.w
+        move.w  (a0,d1.w),d1
+        bsr.w   fade_colour
+        move.w  d1,palette+30.w
 
         move.l  d0,d1                   ; 4 pixels per frame:
         lsr.l   #1,d1                   ; the first column

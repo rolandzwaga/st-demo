@@ -152,7 +152,7 @@ tunnel_push:    dc.w    0               ; how far the wobble moves this picture,
 ;
 ; In:       a5.l  its memory; d0.l  frame
 ; Changes:  d0-d3, a0-a6
-; Stack:    12 bytes beyond the return address
+; Stack:    16 bytes beyond the return address
 ; Memory:   its own; the palette; the video base address
 ; Interrupts: safe with them on
 ; Takes:    132,700 cycles, 83% of a PAL frame, measured in Hatari
@@ -165,12 +165,9 @@ tunnel_frame:
 .glow:  lsl.w   #5,d1
         lea     tunnel_palettes,a1
         adda.w  d1,a1
-        lea     palette.w,a0
-        rept    8
-        move.l  (a1)+,(a0)+
-        endr
-
         move.l  d0,d3
+        bsr.w   fade_palette
+        move.l  d3,d0
         lsr.l   #1,d0                   ; number of the picture
 
 ; Where the texture starts: forwards all the time, further when the wobble opens, and
