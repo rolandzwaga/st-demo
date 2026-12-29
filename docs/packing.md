@@ -10,7 +10,7 @@ the whole monitor; the demo would have 750 sectors now.
 | Sectors to load | 660 | 269 |
 | The loading screen appears, in frames since power-on | 405 or 413 | 392 or 400 |
 | Last sector in memory | about 1,070 | about 650 |
-| The title begins | 1,216 | 790 to 798 |
+| The title begins | 1,216 | 790 to 800 |
 
 ## What is worth how much
 

@@ -45,19 +45,19 @@ const failureDir = join(repoRoot, 'build', 'golden-failures');
 const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
-/** When the title begins, in frames since power-on, or 8 frames earlier: boots differ. */
-const begin = 796;
+/** When the title begins, in frames since power-on, give or take 5: boots differ. */
+const begin = 795;
 
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
- * count of frames, out of as many captures as `span`.
+ * count of frames, out of as many captures as `span`: 8 before it is expected, and 8 after.
  */
 const parts = {
-  title: { from: begin + 323, entry: 0, frame: 335 },
-  tunnel: { from: begin + 1208, entry: 1, frame: 230 },
-  starTunnel: { from: begin + 1908, entry: 2, frame: 247 },
-  stars: { from: begin + 2512, entry: 3, frame: 170 },
-  plasma: { from: begin + 3208, entry: 4, frame: 183 },
+  title: { from: begin + 327, entry: 0, frame: 335 },
+  tunnel: { from: begin + 1211, entry: 1, frame: 230 },
+  starTunnel: { from: begin + 1911, entry: 2, frame: 247 },
+  stars: { from: begin + 2519, entry: 3, frame: 170 },
+  plasma: { from: begin + 3212, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -138,7 +138,7 @@ test('blood rises through the letters of the logo as the disk is read, and is at
   ];
   const { captures, values } = await run(
     'loading',
-    [420, 500, 580, 640, 700, 728].map((frame) => ({ frame, screenshot: `loading${frame}.png`, debuggerCommands })),
+    [420, 500, 580, 640, 700, 730].map((frame) => ({ frame, screenshot: `loading${frame}.png`, debuggerCommands })),
   );
   const seen = captures.map((capture, index) => {
     const [there = NaN, all = NaN, level = NaN, frame = NaN, ...surface] = values.slice(index * 44, index * 44 + 44);
@@ -370,7 +370,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [-77, 908, 1588, 2280, 2971, 4016].map((after) => begin + after);
+  const changes = [-77, 915, 1598, 2285, 2971, 4027].map((after) => begin + after);
   const window = 105;
   const all = await Promise.all(
     changes.map((from) =>
