@@ -142,52 +142,75 @@ export const tunnelLights = (): Buffer =>
 const [move, or] = [{ cycles: 16, last: true }, { cycles: 20, last: false }];
 const drawing = [move, or, or, or, move, move, move, move];
 export const fetches = groupBlocks;
-const registers = 8;
+/** One of the eight data registers is for the samples. */
+const registers = 7;
 
 /** Tokens: the step and the register for a step of the drawing, these for everything else. */
 const kinds = { store: fetches, other: fetches + 1 } as const;
-const others = { nop: 0, resolution: 1, right: 2, sixty: 3, fifty: 4, end: 5 } as const;
+const others = { nop: 0, resolution: 1, right: 2, sixty: 3, fifty: 4, end: 5, sample: 6, part: 7 } as const;
 type Other = keyof typeof others;
 
-/** The switches of a line of 512 cycles, and the gaps between them. src/engine/borders.s explains it. */
-const openLine: readonly (Other | number)[] = ['resolution', 356, 'right', 52, 'resolution', 48];
+type Rhythm = readonly (Other | number)[];
+
+/**
+ * The switches of a line of 512 cycles, the sample that is played in it, and the gaps between
+ * them. src/engine/borders.s and samples.s explain it.
+ */
+const openLine: Rhythm = ['resolution', 48, 'sample', 280, 'right', 52, 'resolution', 48];
 const times = <T>(count: number, list: readonly T[]): readonly T[] =>
   Array.from({ length: count }, () => list).flat();
 
+/** Lines 4 to 33, before the first displayed one: only the samples, one every 512 cycles. */
+const beforeScreen: Rhythm = [...times<Other | number>(29, ['sample', 484]), 'sample', 200];
+
 /** From the first displayed line, in which the handler synchronises, to the last visible one. */
-const openScreen: readonly (Other | number)[] = [
-  260,
+const openScreen: Rhythm = [
+  ...(['sample', 232] as const),
   ...times(227, openLine),
   // Line 262, at whose end the lower border opens, and 263.
-  ...(['resolution', 356, 'right', 52, 'resolution', 16, 'sixty', 24] as const),
-  ...(['resolution', 'fifty', 348, 'right', 52, 'resolution', 48] as const),
+  ...(['resolution', 48, 'sample', 280, 'right', 52, 'resolution', 16, 'sixty', 24] as const),
+  ...(['resolution', 'fifty', 40, 'sample', 280, 'right', 52, 'resolution', 48] as const),
   ...times(44, openLine),
 ];
 
 /** Half a picture is drawn in one frame. */
 export const groupsPerHalf = (blocks.width * blocks.height) / groupBlocks / 2;
 
-/**
- * The instructions of one frame, a byte each: bits 0-2 the register, bits 3-5 the kind. Both
- * halves of a picture have the same.
- */
-export const tunnelProgram = (): Buffer => {
-  const gaps = openScreen.filter((each) => typeof each === 'number');
-  const woven = weave(gaps, { steps: drawing, jobs: groupsPerHalf, registers });
-  const other = (name: Other): number => (kinds.other << 3) | others[name];
+/** So many of its groups are drawn before the first line. The others fill the lines to the last cycle. */
+const groupsBefore = 64;
+
+const other = (name: Other): number => (kinds.other << 3) | others[name];
+
+/** The instructions that draw so many groups in the gaps of a rhythm. */
+const program = (rhythm: Rhythm, jobs: number): readonly number[] => {
+  const gaps = rhythm.filter((each) => typeof each === 'number');
+  const woven = weave(gaps, { steps: drawing, jobs, registers });
   let gap = 0;
-  return Buffer.from([
-    ...openScreen.flatMap((each) => {
-      if (typeof each !== 'number') return [other(each)];
-      const { steps, idle } = woven[gap++] ?? { steps: [], idle: 0 };
-      return [
-        ...steps.map(({ step, register }) => (Math.min(step, kinds.store) << 3) | register),
-        ...times(idle / 4, [other('nop')]),
-      ];
-    }),
+  return rhythm.flatMap((each) => {
+    if (typeof each !== 'number') return [other(each)];
+    const { steps, idle } = woven[gap++] ?? { steps: [], idle: 0 };
+    return [
+      ...steps.map(({ step, register }) => (Math.min(step, kinds.store) << 3) | register),
+      ...times(idle / 4, [other('nop')]),
+    ];
+  });
+};
+
+const programBefore = (): readonly number[] => [...program(beforeScreen, groupsBefore), other('part')];
+
+/**
+ * The instructions of one frame, a byte each: bits 0-2 the register, bits 3-5 the kind. Two
+ * routines, for before the first line and from there on. Both halves of a picture have the same.
+ */
+export const tunnelProgram = (): Buffer =>
+  Buffer.from([
+    ...programBefore(),
+    ...program(openScreen, groupsPerHalf - groupsBefore),
     other('end'),
   ]);
-};
+
+/** Of the first routine alone. */
+export const tunnelProgramBefore = (): Buffer => Buffer.from(programBefore());
 
 /** Bytes of 68000 code for each of the other kinds. */
 const otherBytes: Readonly<Record<Other, number>> = {
@@ -197,6 +220,8 @@ const otherBytes: Readonly<Record<Other, number>> = {
   sixty: 2,
   fifty: 2,
   end: 2,
+  sample: 6,
+  part: 2,
 };
 
 /** Bytes of 68000 code that such a program becomes. */

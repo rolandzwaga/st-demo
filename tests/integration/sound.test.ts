@@ -112,14 +112,17 @@ test('the chip holds what the tune says for the frame, under both effects', asyn
   frames.forEach((frame, index) => {
     // The highest byte of the address is the beat.
     const position = (((values[index * 2] ?? NaN) & 0xffffff) - (values[index * 2 + 1] ?? NaN)) / 32;
-    const { registers = [] } = dubstep.frames[(position - 1 + length) % length] ?? {};
+    const { registers = [], samples } = dubstep.frames[(position - 1 + length) % length] ?? {};
     const held = chip
       .slice(index * 16, index * 16 + 13)
       .map((match) => Number.parseInt(match[2] ?? '', 16));
+    // With samples, these registers of voices A and B say which, or are left alone.
+    const isOwn = (_: number, register: number): boolean =>
+      samples === undefined || ![0, 1, 3, 8, 9].includes(register);
     // The two highest bits of the mixer are the directions of the ports.
     assert.deepEqual(
-      held.map((value, register) => (register === 7 ? value & 0x3f : value)),
-      registers,
+      held.map((value, register) => (register === 7 ? value & 0x3f : value)).filter(isOwn),
+      registers.filter(isOwn),
       `frame ${frame}`,
     );
     assert.equal((held[7] ?? 0) & 0xc0, 0xc0, 'both ports are still outputs');

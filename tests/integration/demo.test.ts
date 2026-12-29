@@ -36,6 +36,8 @@ import type { FrameAction, RunSpec } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
 import { dubstep } from '../../tools/sound/dubstep.ts';
+import { samplesPerFrame, tape } from '../../tools/sound/tapes.ts';
+import type { SoundFrame } from '../../tools/sound/tune.ts';
 import { labelsOf, reaching } from './moments.ts';
 
 /** The ordinary screen in a capture. */
@@ -46,7 +48,7 @@ const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
 /** When the title begins to prepare itself, or a little later, in frames since the demo took the interrupts. */
-const begin = 55;
+const begin = 57;
 
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
@@ -54,10 +56,10 @@ const begin = 55;
  */
 const parts = {
   title: { from: begin + 590, entry: 0, frame: 591 },
-  tunnel: { from: begin + 1211, entry: 1, frame: 230 },
+  tunnel: { from: begin + 1210, entry: 1, frame: 230 },
   starTunnel: { from: begin + 1911, entry: 2, frame: 247 },
   stars: { from: begin + 2519, entry: 3, frame: 170 },
-  plasma: { from: begin + 3212, entry: 4, frame: 183 },
+  plasma: { from: begin + 3210, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -293,11 +295,15 @@ test('the letters are beamed onto the seal line by line, until the whole logo is
   assert.ok((states[0]?.[0] ?? NaN) < beamStart && (states.at(-1)?.[0] ?? NaN) > beamStart + beamSteps);
 });
 
-/** What voice B had for its volume when the handler of this frame looked. */
+/** The frame of the tune at an address in it. The highest byte of the address is the beat. */
+const tuneFrameAt = (next: number, start: number): SoundFrame | undefined =>
+  dubstep.frames[((next & 0xffffff) - start) / 32 % dubstep.frames.length];
+
+/** How far the bass was open when the handler of this frame looked. */
 const volumeOf = (next: number, start: number): number => {
-  // The highest byte of the address is the beat.
-  const position = ((next & 0xffffff) - start) / 32;
-  return dubstep.frames[position % dubstep.frames.length]?.registers[9] ?? 0;
+  const frame = tuneFrameAt(next, start);
+  // Without samples there is the upper byte of a tone in the same place.
+  return frame?.samples?.wobble ?? frame?.registers[3] ?? 0;
 };
 
 const actionAt = (name: string, frame: number): FrameAction => ({
@@ -441,8 +447,8 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [915, 1598, 2285, 2971, 4027].map((after) => begin + after);
-  const window = 105;
+  const changes = [898, 1594, 2285, 2969, 4027].map((after) => begin + after);
+  const window = 130;
   const actionsFrom = (from: number): readonly FrameAction[] =>
     Array.from({ length: window }, (_, index) => actionAt('fade', from + index));
   const all = await Promise.all([
@@ -484,6 +490,83 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     return [level];
   });
   assert.ok(new Set(colours).size >= fullLevel - 1);
+});
+
+test('a sample is played in every line, and they are those of the tape', async () => {
+  const looks: readonly Part[] = ['tunnel', 'starTunnel', 'plasma'];
+  const all = tape();
+  await Promise.all(looks.map(async (name) => {
+    const { from } = parts[name];
+    const result = await runHatari(
+      {
+        media: { kind: 'floppy', image },
+        display: 'headless',
+        frames: from + 6,
+        after: reaching(labels, 'interrupts_take'),
+        actions: [
+          { frame: from, debuggerCommands: ['trace psg_write'] },
+          { frame: from + 4, debuggerCommands: ['trace none', ...stateCommands()] },
+        ],
+      },
+      { outDir: join(dir, `samples-${name}`) },
+    );
+    assert.ok(result.ok, result.log);
+    const [, , , next = NaN, start = NaN] = debuggerValues(result.log);
+    const written = [...result.log.matchAll(/data reg=0x([89]) val=0x([0-9a-f]+) .*?(\d+)@(\d+) /g)].map((match) => ({
+      sample: ((Number(match[1]) - 8) << 7) | Number.parseInt(match[2] ?? '', 16),
+      line: Number(match[4]),
+    }));
+    const lines = Array.from({ length: samplesPerFrame }, (_, line) => line);
+    assert.equal(written.length, 4 * samplesPerFrame, name);
+    [0, 1, 2, 3].forEach((frame) => {
+      const own = written.slice(frame * samplesPerFrame, (frame + 1) * samplesPerFrame);
+      assert.deepEqual(own.map(({ line }) => line), lines, `${name}, frame ${frame}`);
+      const place = tuneFrameAt(next - (4 - frame) * 32, start)?.samples?.from ?? NaN;
+      assert.deepEqual(
+        own.map(({ sample }) => sample),
+        [...all.subarray(place, place + samplesPerFrame)],
+        `${name}, frame ${frame}`,
+      );
+    });
+  }));
+});
+
+test('the tune has samples only while an effect plays them, and the tape stays as it is', async () => {
+  // Every third frame of a round, and the tape in the next round, after the title has had its memory.
+  const looks = Array.from({ length: Math.floor((dubstep.frames.length + 100) / 3) }, (_, index) => begin + index * 3);
+  const [room, end] = [0x100000 - 2 * tape().length, 0x100000];
+  const { states, vectors, expanded } = await (async () => {
+    const outDir = join(dir, 'vectors');
+    const result = await runHatari(
+      {
+        media: { kind: 'floppy', image },
+        display: 'headless',
+        frames: 5600,
+        after: reaching(labels, 'interrupts_take'),
+        actions: [
+          ...looks.map((frame) => ({ frame, debuggerCommands: ['e ($70).l', ...stateCommands()] })),
+          { frame: 5500, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
+        ],
+      },
+      { outDir },
+    );
+    assert.ok(result.ok, result.log);
+    const [values, size] = [debuggerValues(result.log), stateCommands().length + 1];
+    const each = looks.map((_, index) => values.slice(index * size, (index + 1) * size));
+    return {
+      vectors: each.map(([vector]) => vector),
+      states: each.map((all) => all.slice(1)),
+      expanded: await readFile(join(outDir, 'tape.bin')),
+    };
+  })();
+  const players = [addressOf('tunnel_vbl'), addressOf('plasma_vbl')];
+  const without = looks.filter((_, index) => {
+    const [, , , next = NaN, start = NaN] = states[index] ?? [];
+    return tuneFrameAt(next, start)?.samples !== undefined && !players.includes(vectors[index] ?? NaN);
+  });
+  assert.deepEqual(without, []);
+  const wanted = Buffer.from([...tape()].flatMap((sample) => [8 + (sample >> 7), sample & 15]));
+  assert.ok(expanded.equals(wanted));
 });
 
 test('it looks the same in every wake-up state', async () => {

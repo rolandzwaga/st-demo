@@ -41,6 +41,7 @@ import { digestOf } from '../lib/digest.ts';
 import { exec, succeeded } from '../lib/exec.ts';
 import { dubstep } from '../sound/dubstep.ts';
 import { registerTest } from '../sound/register-test.ts';
+import { tape } from '../sound/tapes.ts';
 import { encodeTune } from '../sound/tune.ts';
 import { parseListing } from '../measure/listing.ts';
 import { pins } from '../toolchain/pins.ts';
@@ -67,6 +68,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'overscan.scr': () => toOverscanMemory(overscanPattern, allOpen),
   'sound-test.tun': () => encodeTune(registerTest),
   'dubstep.tun': () => encodeTune(dubstep),
+  'samples.tap': tape,
   'plasma.pal': plasmaColours,
   'plasma.scr': () => plasmaPicture(pentagramField),
   'plasma1.tab': () => waveTable(waves[0]),
@@ -136,8 +138,7 @@ const kib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 const memoryReport = (memory: MemoryUse): readonly string[] => [
   `memory       code ${memory.codeBytes}, data ${memory.dataBytes}, stack ${memory.stackBytes} bytes`,
   `             the tune takes ${memory.workBytes} bytes behind that`,
-  ...memory.effects.map(({ name, bytes }) => `             ${name} works in ${bytes} bytes`),
-  `             in use up to ${hex(memory.peakAddress)}, ${kib(memory.freeBytes)} left`,
+  ...memory.effects.map(({ name, bytes, freeBytes }) => `             ${name} works in ${bytes} bytes, ${kib(freeBytes)} left`),
 ];
 
 const assembled = async (spec: AssemblySpec): Promise<Buffer> => {
@@ -183,8 +184,11 @@ const packedFiles = (
   );
   const topBytes = addressOf('loading_end') - loadAddress;
   const [top, rest] = [changed.subarray(0, topBytes), changed.subarray(topBytes)];
-  const [packedTop, packedRest] = [pack(top), pack(rest, top)];
-  if (!unpack(packedTop).equals(top) || !unpack(packedRest, top).equals(rest)) throw new Error('What was packed does not unpack to the same');
+  // The rest can have copies from the loading screen's picture, but not from what is in front of
+  // it: there are variables, and they have changed when the rest is unpacked.
+  const picture = top.subarray(addressOf('loading_start') - loadAddress);
+  const [packedTop, packedRest] = [pack(top), pack(rest, picture)];
+  if (!unpack(packedTop).equals(top) || !unpack(packedRest, picture).equals(rest)) throw new Error('What was packed does not unpack to the same');
   return {
     'top.wrd': packedTop.words,
     'top.byt': packedTop.bytes,
@@ -298,7 +302,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
 
   const memory = memoryUse(listing, code, loadAddress);
   if (memory !== undefined && memory.freeBytes < 0) {
-    throw new Error(`The effects need ${kib(-memory.freeBytes)} more than the machine has`);
+    throw new Error(`An effect needs ${kib(-memory.freeBytes)} more than there is`);
   }
 
   const bootFree = bootOffsets.checksum - bootSector.length;

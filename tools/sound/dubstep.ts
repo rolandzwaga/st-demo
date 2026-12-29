@@ -3,8 +3,10 @@
  * half time, 48 bars, 82 seconds. docs/sound.md says how the sounds are made. Pure.
  */
 
+import { bassAt, drumAt as drumOnTape, drumFrames, samplesPerFrame, silenceAt, waveLength, wobbleStates } from './tapes.ts';
+import type { BassNote, Drum } from './tapes.ts';
 import type { SoundFrame, Tune } from './tune.ts';
-import { envelope, envelopePeriod, mix, shapes, silent } from './voices.ts';
+import { envelope, envelopeFrequency, envelopePeriod, mix, shapes, silent } from './voices.ts';
 import type { Shared, Voice } from './voices.ts';
 
 // Time. A sixteenth note is 5 1/3 frames, so three bars are 256 whole frames.
@@ -172,36 +174,81 @@ const kicksWithin = (frame: number, frames: number): boolean => {
   return drumAt(now) === 'k' && frame - frameOfStep(now) < frames;
 };
 
-/** Bass: the envelope as a triangle wave. It makes way for the kick. */
-const bass = (moment: Moment, semitones: number): { voice: Voice; shared: Shared } => ({
-  voice: kicksWithin(moment.frame, 3) ? silent : { volume: envelope },
-  shared: { envelopePeriod: envelopePeriod(2 * pitch(semitones)) },
-});
-
-/** Overtone the wobble reaches when it is open. */
-const openOvertone = 16;
+/**
+ * Bass of the quiet parts: the envelope as a triangle wave, which a tone cuts off half of the
+ * time. The tone is a little higher, so it cuts another half all the time, and the sound turns
+ * slowly from dull to sharp and back, about once per bar. It makes way for the kick.
+ */
+const bass = (moment: Moment, semitones: number): { voice: Voice; shared: Shared } => {
+  const period = envelopePeriod(2 * pitch(semitones));
+  return {
+    voice: kicksWithin(moment.frame, 3)
+      ? silent
+      : { tone: envelopeFrequency(period) / 2 + 0.6, volume: envelope },
+    shared: { envelopePeriod: period },
+  };
+};
 
 /**
- * The wobble: a square wave that climbs through the overtones of the bass and back,
- * getting louder and softer, where a synthesiser would open and close a filter.
+ * Where the demo goes from one part to the next one during the first drop, and nobody plays the
+ * samples: from the frame in which the display goes black until the next part is there. The
+ * lengths of the parts are in src/demo/main.s. A test of the demo compares the two.
  */
-const wobbleVoice = (moment: Moment, semitones: number, wobble: Wobble, growl: boolean): Voice => {
-  const beatFrames = stepsPerBeat * stepFrames;
-  if (wobble === 'rest') return silent;
+export const withoutSamples = [
+  { from: 1656, to: frameOfBar(20) },
+  { from: 2352, to: frameOfBar(28) },
+] as const;
+
+/** What the tape plays: a place on it for each frame, and how far the bass is open. */
+type OnTape = NonNullable<SoundFrame['samples']>;
+
+const sampledDrums: Readonly<Record<string, Drum>> = { k: 'kick', s: 'snare' };
+
+/** How much of its round the wobble has done, 0 to 1: closed, open in the middle, closed again. */
+const roundOf = ({ sinceBeat }: Moment, wobble: Exclude<Wobble, 'rest'>): number => {
+  const beat = sinceBeat / (stepsPerBeat * stepFrames);
+  // A scream begins wide open and only closes.
+  return wobble === 'scream' ? 0.5 + beat / 2 : (wobble * beat) % 1;
+};
+
+/**
+ * Bass and drums of the drops, from the tape. Only one of them at a time: a drum takes the
+ * bass away for 8 frames, which is what a studio does to make it hit.
+ */
+const tapeAt = (moment: Moment, now: Bar): OnTape => {
+  const { root } = chords[now.chord];
+  const wobble = now.wobble?.[moment.beat] ?? 'rest';
+  const round = wobble === 'rest' ? 0 : roundOf(moment, wobble);
+  const open = 0.5 - 0.5 * Math.cos(2 * Math.PI * round);
+  const level = Math.round(15 * open);
+  const step = Math.floor(moment.frame / stepFrames);
+  const struck = [step, step - 1].find((each) => sampledDrums[drumAt(each)] !== undefined);
+  const drum = struck === undefined ? undefined : sampledDrums[drumAt(struck)];
+  const age = struck === undefined ? Infinity : moment.frame - frameOfStep(struck);
+  if (drum !== undefined && age < drumFrames[drum]) return { from: drumOnTape(drum, age), wobble: level };
+  if (wobble === 'rest' && moment.sinceBeat > 6) return { from: silenceAt, wobble: 0 };
+  return {
+    from: bassAt(
+      now.growl === true || wobble === 'scream' ? 'growl' : 'wobble',
+      root,
+      Math.floor(round * wobbleStates),
+      (moment.frame * samplesPerFrame) % waveLength(root),
+    ),
+    wobble: level,
+  };
+};
+
+/** Above the tape there is one voice left: hats, a crack on the snare, and screams or plucks in between. */
+const above = (moment: Moment, now: Bar): Voice => {
+  const wobble = now.wobble?.[moment.beat] ?? 'rest';
   if (wobble === 'scream') {
-    const age = moment.sinceBeat / beatFrames;
+    const age = moment.sinceBeat / (stepsPerBeat * stepFrames);
     return {
-      tone: pitch(semitones) * Math.max(6, Math.round(40 * (1 - age))),
-      noise: moment.sinceBeat < 3,
-      volume: Math.max(0, Math.round(14 - 6 * age)),
+      tone: pitch(chords[now.chord].root) * Math.max(6, Math.round(40 * (1 - age))),
+      volume: Math.max(0, Math.round(12 - 6 * age)),
     };
   }
-  const open = 0.5 - 0.5 * Math.cos((2 * Math.PI * wobble * moment.sinceBeat) / beatFrames);
-  return {
-    tone: pitch(semitones) * Math.round(1 + (openOvertone - 1) * open),
-    noise: growl && open > 0.8,
-    volume: Math.round(15 * open),
-  };
+  return now.growl === true ? pluck(moment, now.chord, 9, 0) : silent;
 };
 
 /** A plucked arpeggio in sixteenths, an octave higher in every other group of three. */
@@ -229,7 +276,11 @@ const melodyVoice = ({ bar: index, step, frame }: Moment): Voice => {
   };
 };
 
-type Layers = { readonly voices: readonly [Voice, Voice, Voice]; readonly shared: Shared };
+type Layers = {
+  readonly voices: readonly [Voice, Voice, Voice];
+  readonly shared: Shared;
+  readonly samples?: OnTape;
+};
 
 const layersAt = (moment: Moment, now: Bar): Layers => {
   const { root } = chords[now.chord];
@@ -270,14 +321,18 @@ const layersAt = (moment: Moment, now: Bar): Layers => {
       };
     }
     case 'drop': {
-      const wobble = now.wobble?.[moment.beat] ?? 'rest';
+      if (withoutSamples.some(({ from, to }) => moment.frame >= from && moment.frame < to)) {
+        return { voices: [sub.voice, pluck(moment, now.chord, 13, octave), third(silent)], shared };
+      }
+      const crack = drum !== undefined && drum.voice.noise === true && !kicksWithin(moment.frame, 8);
       return {
         voices: [
-          wobble === 'rest' && moment.sinceBeat > 6 ? silent : sub.voice,
-          wobbleVoice(moment, root, wobble, now.growl === true),
-          third(silent),
+          silent,
+          silent,
+          crack ? { noise: true, volume: drum.voice.volume } : above(moment, now),
         ],
         shared,
+        samples: tapeAt(moment, now),
       };
     }
   }
@@ -297,7 +352,10 @@ const soundFrames = (): readonly SoundFrame[] => {
   return layers.map((now, frame) => {
     const before = layers[frame - 1];
     const starts = usesEnvelope(now) && (before === undefined || !usesEnvelope(before));
-    return mix(now.voices, { ...now.shared, ...(starts ? { shape: shapes.triangle } : {}) });
+    return {
+      ...mix(now.voices, { ...now.shared, ...(starts ? { shape: shapes.triangle } : {}) }),
+      ...(now.samples === undefined ? {} : { samples: now.samples }),
+    };
   });
 };
 

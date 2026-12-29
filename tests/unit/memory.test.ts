@@ -15,7 +15,11 @@ const payload = Buffer.alloc(0x1000);
 );
 payload.writeUInt32BE(64_020, boxAt - loadAddress + 16);
 const effectMemory = loadAddress + 0x3000;
-payload.writeUInt32BE(effectMemory, 0xbfc);
+const samplesRoom = 0xe0000;
+const samplesEnd = loadAddress + 0x80;
+payload.writeUInt32BE(effectMemory, 0xbf8);
+payload.writeUInt32BE(samplesRoom, 0xbfc);
+payload.writeUInt32BE(samplesEnd, boxAt - loadAddress + 8);
 
 const listing: readonly ListingLine[] = [
   { source: 'main:' },
@@ -25,11 +29,12 @@ const listing: readonly ListingLine[] = [
   { source: 'effect_picture:' },
   { address: pictureAt, source: 'dc.l picture_init' },
   { address: boxAt, source: 'effect_box: dc.l box_init' },
+  { address: samplesEnd, source: 'samples_end: rts' },
   { source: 'data_start:' },
   { source: 'colours:' },
   { address: loadAddress + 0x100, source: 'incbin "x"' },
   { source: 'memory_start:' },
-  { address: loadAddress + 0xbfc, source: 'dc.l effect_memory' },
+  { address: loadAddress + 0xbf8, source: 'dc.l effect_memory,samples_room' },
   { source: 'stack_end:' },
   { address: loadAddress + 0xc00, source: 'ds.b 1024' },
   { source: 'tune_room:' },
@@ -46,6 +51,7 @@ test('a label on a line of its own has the address of what follows', () => {
 
 test('the memory in use is the payload, the tune and what the most demanding effect needs', () => {
   const peakAddress = effectMemory + 64_020 + 4;
+  const freeBytes = samplesRoom - peakAddress;
   assert.deepEqual(memoryUse(listing, payload, loadAddress), {
     codeBytes: 0x100,
     dataBytes: 0xb00,
@@ -53,11 +59,12 @@ test('the memory in use is the payload, the tune and what the most demanding eff
     workBytes: 0x2000,
     effectMemory,
     effects: [
-      { name: 'effect_picture', bytes: 0 },
-      { name: 'effect_box', bytes: 64_020 },
+      { name: 'effect_picture', bytes: 0, freeBytes: ramBytes - effectMemory - 4 },
+      // It plays samples, and must not write over them.
+      { name: 'effect_box', bytes: 64_020, freeBytes },
     ],
     peakAddress,
-    freeBytes: ramBytes - peakAddress,
+    freeBytes,
   });
 });
 

@@ -13,7 +13,8 @@
 ; Drawing is one long routine without loops for each half of the picture. It also has the
 ; switches that open the borders. The instructions are in such an order that they fill the
 ; time between the switches to the last cycle. tools/graphics/tunnel.ts works that out, and
-; tunnel_init writes the two routines from it.
+; tunnel_init writes the two routines from it. A little of each half is drawn before the
+; first line. In every line a sample of the music is played as well: samples.s.
 ;
 ; Parameter: address of the view, made by encodeView in tools/graphics/tunnel.ts
 ; Memory:   TUNNEL_MEMORY: two screens, four textures of 32 KiB, the code, the colours
@@ -38,14 +39,15 @@ TUNNEL_MIDDLE   equ     32000           ; from here everything on the screen is 
 TUNNEL_SCREEN   equ     $f800           ; bytes from the first screen to the second
 TUNNEL_TEXTURES equ     2*TUNNEL_SCREEN
 TUNNEL_CODE     equ     TUNNEL_TEXTURES+4*TUNNEL_TEXTURE
-TUNNEL_HALF     equ     33148           ; bytes of one of the two routines: programBytes
+TUNNEL_HALF     equ     38256           ; bytes for one of the halves: programBytes
+TUNNEL_BEFORE   equ     4868            ; of these, the routine for before the first line
 TUNNEL_SHADES   equ     TUNNEL_CODE+2*TUNNEL_HALF ; the palettes at every brightness
 TUNNEL_MEMORY   equ     TUNNEL_SHADES+FADE_FULL*TUNNEL_COLOURS*2
 
 effect_tunnel:
         dc.l    tunnel_init
         dc.l    tunnel_frame
-        dc.l    tunnel_nothing
+        dc.l    samples_end
         dc.l    tunnel_vbl
         dc.l    TUNNEL_MEMORY
 
@@ -57,6 +59,7 @@ effect_tunnel:
 ; Stack:    12 bytes beyond the return address
 tunnel_init:
         move.l  d0,-(sp)
+        bsr.w   samples_begin
 
 ; The textures. An entry has the pixels of one block in planes 0 and 1, a word each. The
 ; first texture has them at the left of the word, the others 4 pixels further each time.
@@ -186,7 +189,7 @@ tunnel_at       set     tunnel_at+TUNNEL_LINE
 .word:  move.w  (a3)+,(a0)+
         dbra    d0,.word
         cmpi.w  #5*8,d1
-        bne.s   .next
+        bne.w   .next
         dbra    d7,.half
 
         lea     tunnel_palettes,a1
@@ -195,11 +198,10 @@ tunnel_at       set     tunnel_at+TUNNEL_LINE
         move.w  #TUNNEL_COLOURS,d3
         bsr.w   fade_shades
         move.w  #1,fade_level
-        moveq   #-1,d0                  ; the first two calls of tunnel_vbl draw an upper half
-        bsr.w   tunnel_prepare
+        clr.w   tunnel_number           ; the first two calls of tunnel_vbl draw an upper half
         movea.l a5,a0
-        movea.l tunnel_shade(pc),a1
-tunnel_nothing:
+        movea.l a5,a1
+        adda.l  #TUNNEL_SHADES+(TUNNEL_GLOW-1)*PALETTE_COLOURS*2,a1
         rts
 
 ; How the block of each place in a group is fetched, and what to add to its place in the
@@ -232,135 +234,172 @@ tunnel_others:
         dc.w    0
         move.w  a1,(a1)
         cnop    0,8
-        dc.w    0
+        dc.w    0                       ; the end of a half
+        rts
+        cnop    0,8
+        dc.w    3-1                     ; a sample. a0 is not far from the sound chip.
+        move.w  (a6)+,d7
+        movep.w d7,psg_select-shift_mode(a0)
+        cnop    0,8
+        dc.w    0                       ; the end of what is before the first line
         rts
 
 ; Four pixels at the left of a word in each level, a word per plane.
 tunnel_pixels:
         dc.l    $00000000,$f0000000,$0000f000,$f000f000
 
-; tunnel_frame: after each half of a picture. After the second one it is shown.
+; tunnel_frame: which half of which picture is next. Everything else is up to tunnel_vbl.
 ;
-; In:       a5.l  its memory; d0.l  frame
-; Changes:  d0-d3, a0
-; Stack:    8 bytes beyond the return address
-; Memory:   the video base address; what tunnel_vbl reads
-; Interrupts: safe with them on. Has to be done before the next one: see borders.s
-tunnel_frame:
-        btst    #0,d0
-        beq.s   tunnel_prepare
-        movea.l tunnel_target(pc),a0
-        lea     -TUNNEL_MIDDLE(a0),a0
-        move.w  d0,d3
-        bsr.w   screen_address
-        moveq   #0,d0
-        move.w  d3,d0
-        ; fall through
-
-; tunnel_prepare: everything tunnel_vbl needs in the next frame.
-;
-; In:       a5.l  the memory; d0.w  frame
-; Changes:  d0-d2, a0
+; In:       d0.l  frame
+; Changes:  d0
 ; Stack:    none beyond the return address
-tunnel_prepare:
-        movea.l a5,a0
-        adda.l  #TUNNEL_CODE,a0
+; Interrupts: safe with them on. Has to be done before the next frame, or that one is lost
+tunnel_frame:
         addq.w  #1,d0
-        btst    #0,d0
-        beq.s   .upper
-        adda.l  #TUNNEL_HALF,a0
-        move.l  a0,tunnel_code
-        bra.s   .colours
-.upper: move.l  a0,tunnel_code
+        move.w  d0,tunnel_number
+        rts
 
-; A new picture. Forwards all the time, further when the wobble opens, and turning from side
-; to side.
-        lsr.w   #1,d0
-        movea.l music_next,a0
+tunnel_number:  ds.w    1               ; the frame to draw: an upper half if it is even
+; What is drawn. The lower half has to be of the same picture as the upper one, so what is worked
+; out for that goes to the second pair, where nobody reads it.
+tunnel_from:    ds.l    1               ; where the second texture begins
+tunnel_target:  ds.l    1               ; the screen to draw on, and TUNNEL_MIDDLE
+                ds.l    2
+; The place of the code, 8 bytes apart, and between them room for the screens to be shown next.
+tunnel_halves:  dc.l    TUNNEL_CODE,0,TUNNEL_CODE+TUNNEL_HALF,0
+tunnel_groups:  ds.l    2*8             ; for tunnel_init: the group in each register: where
+                                        ; its next block is in the view, and its next line
+                                        ; on the screen
+
+; What is left to wait for the top border, in turns of 12 cycles, when everything is drawn that
+; is drawn before it.
+TUNNEL_DELAY    equ     10
+
+; tunnel_vbl: level 4 interrupt handler, in place of borders_vbl, which explains the
+; borders and what this needs.
+;
+; It works out what to draw, too. There is not enough time for that behind the last line. So
+; it must not take longer for one picture than for another: there are no branches but those with
+; two ways that are equally long.
+;
+; Changes:  nothing
+; Stack:    80 bytes beyond the exception frame
+; Memory:   as borders_vbl, all of the palette, the video base address, the screen that is not
+;           shown, the variables above, and what samples_open and samples_close change
+; PAL:      as borders_vbl. It draws in lines 4 to 21, and while lines 34 to 307 are displayed.
+; Takes:    until line 308; 512 cycles for every line, of which 428 draw. Measured in Hatari.
+tunnel_vbl:
+        samples_open
+        addq.l  #1,_frclock.w
+        move.l  music_next(pc),d7       ; what this frame plays
+        bsr.w   music_tick              ; always takes the same time
+        samples_play                    ; line 1
+
+; Where the texture begins. Forwards all the time, further when the bass opens, and turning from
+; side to side.
+        lea     effect_memory,a5
+        move.w  tunnel_number(pc),d0
+        move.w  d0,d1
+        lsr.w   #1,d1                   ; the picture
+        movea.l d7,a0
         moveq   #0,d2
-        move.b  PLAY_VOLUME_B(a0),d2
+        move.b  PLAY_WOBBLE(a0),d2
         lsr.w   #1,d2
-        add.w   d0,d2
-        add.w   d0,d2                   ; 2 texels per picture
+        add.w   d1,d2
+        add.w   d1,d2                   ; 2 texels per picture
         lsl.w   #6,d2
-        moveq   #0,d1
-        move.b  d0,d1
-        add.w   d1,d1
+        moveq   #0,d3
+        move.b  d1,d3
+        add.w   d3,d3
         lea     tunnel_turn,a0
-        add.w   (a0,d1.w),d2
+        add.w   (a0,d3.w),d2
         andi.w  #TUNNEL_TEXELS-1,d2
         add.w   d2,d2
         add.w   d2,d2
-        movea.l a5,a0
-        adda.l  #TUNNEL_TEXTURES+TUNNEL_TEXTURE,a0
-        adda.w  d2,a0
-        move.l  a0,tunnel_from
-        lea     TUNNEL_MIDDLE(a5),a0
-        btst    #0,d0
-        beq.s   .screen
-        adda.l  #TUNNEL_SCREEN,a0
-.screen: move.l a0,tunnel_target
+        movea.l a5,a3
+        adda.l  #TUNNEL_TEXTURES+TUNNEL_TEXTURE,a3
+        adda.w  d2,a3
 
-.colours:
+; Which screen: d4.l from the first one to it, d5.l to the other one. d3.w is 0 for an upper half,
+; 8 for a lower one.
+        moveq   #1,d3
+        and.w   d1,d3
+        neg.w   d3
+        moveq   #0,d4
+        move.w  d3,d4
+        andi.w  #TUNNEL_SCREEN,d4
+        move.l  #TUNNEL_SCREEN,d5
+        sub.l   d4,d5
+        lea     TUNNEL_MIDDLE(a5),a2
+        adda.l  d4,a2
+        moveq   #1,d3
+        and.w   d0,d3
+        lsl.w   #3,d3
+        lea     tunnel_from(pc),a0
+        move.l  a3,(a0,d3.w)
+        move.l  a2,4(a0,d3.w)
+        wait_nops 31
+        samples_play                    ; line 2
+
+; When its lower half is drawn, the picture is shown from the next frame on. Until then the other.
+        lea     tunnel_halves(pc),a1
+        move.l  d5,4(a1)
+        move.l  d4,8+4(a1)
+        move.l  4(a1,d3.w),d4
+        move.l  a5,d5
+        add.l   d4,d5
+        lsr.l   #8,d5
+        move.b  d5,video_base_low.w
+        lsr.w   #8,d5
+        move.b  d5,video_base_high.w
+        move.l  (a1,d3.w),d6
+        add.l   a5,d6                   ; the code
+
+; The colours, brightest on a beat.
+        rol.l   #8,d7
         moveq   #0,d1
-        move.b  music_beat,d1
+        move.b  d7,d1                   ; frames since it
         cmpi.w  #TUNNEL_GLOW-1,d1
-        bls.s   .glow
-        moveq   #TUNNEL_GLOW-1,d1
+        bls.s   .glow                   ; 12
+        moveq   #TUNNEL_GLOW-1,d1       ; or 8 and 4
 .glow:  move.w  fade_level(pc),d2
         subq.w  #1,d2
         lsl.w   #3,d2                   ; TUNNEL_GLOW palettes
         add.w   d2,d1
         lsl.w   #5,d1
-        movea.l a5,a0
-        adda.l  #TUNNEL_SHADES,a0
-        adda.w  d1,a0
-        move.l  a0,tunnel_shade
+        movea.l a5,a1
+        adda.l  #TUNNEL_SHADES,a1
+        adda.w  d1,a1
+        movea.l (a0),a3
+        movea.l 4(a0),a2
+        samples_follow
+        wait_nops 1
+        samples_play                    ; line 3
+
+; Everything that is still to be called, the last first. So the way into the drawing in the first
+; line takes only an rts.
+        pea     .drawn(pc)
+        move.l  d6,d0
+        addi.l  #TUNNEL_BEFORE,d0
+        move.l  d0,-(sp)
+        pea     .border(pc)
+        move.l  d6,-(sp)
+        movem.l (a1),d0-d7
+        movem.l d0-d7,palette.w
+        lea     shift_mode.w,a0
+        lea     sync_mode.w,a1
+        suba.l  a5,a5
+        movea.l a3,a4
+        adda.l  #2*TUNNEL_TEXTURE,a4
+        wait_nops 33
         rts
 
-tunnel_code:    ds.l    1               ; the half to draw
-tunnel_from:    ds.l    1               ; where the second texture begins
-tunnel_target:  ds.l    1               ; the screen to draw on, and TUNNEL_MIDDLE
-tunnel_shade:   ds.l    1               ; the palette
-tunnel_groups:  ds.l    2*8             ; for tunnel_init: the group in each register: where
-                                        ; its next block is in the view, and its next line
-                                        ; on the screen
-
-; Turns of the delay in borders_vbl: this handler does 264 cycles more before it.
-TUNNEL_DELAY    equ     TOP_DELAY-22
-
-; tunnel_vbl: level 4 interrupt handler, in place of borders_vbl, which explains the
-; borders and what this needs.
-;
-; Changes:  nothing
-; Stack:    72 bytes beyond the exception frame
-; Memory:   as borders_vbl, all of the palette, and the screen that is not shown
-; PAL:      as borders_vbl. It draws while lines 34 to 307 are displayed.
-; Takes:    until line 308; 512 cycles for every line, of which 456 draw. 17,300 before them,
-;           nearly all of it waiting for the first one. Measured in Hatari.
-tunnel_vbl:
-        movem.l d0-d7/a0-a6,-(sp)
-        addq.l  #1,_frclock.w
-        bsr.w   music_tick              ; always takes the same time
-        movea.l tunnel_shade(pc),a2     ; 16
-        movem.l (a2),d0-d7              ; 76
-        movem.l d0-d7,palette.w         ; 76
-        lea     shift_mode.w,a0         ; 8
-        lea     sync_mode.w,a1          ; 8
-        suba.l  a5,a5                   ; 8
-        movea.l tunnel_target(pc),a2    ; 16
-        movea.l tunnel_from(pc),a3      ; 16
-        movea.l a3,a4                   ; 4
-        adda.l  #2*TUNNEL_TEXTURE,a4    ; 16
-        movea.l tunnel_code(pc),a6      ; 16
-        moveq   #2,d0                   ; high resolution, 50 Hz
+.border: moveq  #2,d0                   ; high resolution, 50 Hz
         moveq   #0,d1                   ; low resolution, 60 Hz
-        wait_nops 2
-
         open_top TUNNEL_DELAY
 ; From here to cycle 508 of the first line it is SYNC_NOPS+2 nops, 276 cycles: 16 for this
 ; and 260 in which the routine draws already.
-        jsr     (a6)
+        rts
 
-.done:  movem.l (sp)+,d0-d7/a0-a6
-        rte
+.done:  addq.l  #8,sp                   ; the border did not open: nothing is drawn
+.drawn: samples_close

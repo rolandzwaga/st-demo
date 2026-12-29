@@ -7,24 +7,31 @@ import type { ListingLine } from '../measure/listing.ts';
 
 export const ramBytes = 0x100000;
 
-export type EffectMemory = { readonly name: string; readonly bytes: number };
+export type EffectMemory = {
+  readonly name: string;
+  readonly bytes: number;
+  /** What is left above it: to the end of RAM, or to the samples if it plays them. */
+  readonly freeBytes: number;
+};
 
 export type MemoryUse = {
   readonly codeBytes: number;
   readonly dataBytes: number;
   readonly stackBytes: number;
-  /** What the payload fills behind itself: the tune as it is played. */
+  /** What the payload needs behind itself: the tune as it is played. */
   readonly workBytes: number;
   /** Where the memory of the running effect begins. */
   readonly effectMemory: number;
   readonly effects: readonly EffectMemory[];
   /** End of the memory in use while the most demanding effect runs. */
   readonly peakAddress: number;
+  /** What the effect with the least room has left. */
   readonly freeBytes: number;
 };
 
 /** The tables of src/engine/effects.s. */
 const entryBytes = 12;
+const shutdownField = 8;
 const memoryField = 16;
 const guardBytes = 4;
 
@@ -70,24 +77,33 @@ export const memoryUse = (
   const long = (address: number): number => payload.readUInt32BE(address - loadAddress);
   const effectsFrom = (entry: number): readonly number[] =>
     long(entry) === 0 ? [] : [long(entry), ...effectsFrom(entry + entryBytes)];
-  const effects = [...new Set(effectsFrom(sequence))].map((address) => ({
-    name: names.get(address) ?? String(address),
-    bytes: long(address + memoryField),
-  }));
+  const effectMemory = long(memoryStart);
+  const samplesRoom = long(memoryStart + 4);
+  const endOf = (bytes: number): number => effectMemory + bytes + guardBytes;
+  const effects = [...new Set(effectsFrom(sequence))].map((address) => {
+    const bytes = long(address + memoryField);
+    // An effect with samples is one that puts back what samples.s has changed.
+    const hasSamples = long(address + shutdownField) === labels.get('samples_end');
+    return {
+      name: names.get(address) ?? String(address),
+      bytes,
+      freeBytes: (hasSamples ? samplesRoom : ramBytes) - endOf(bytes),
+    };
+  });
 
   // The loading screen lies in front of the code.
   const loadingBytes = (labels.get('loading_end') ?? 0) - (labels.get('loading_start') ?? 0);
   const payloadEnd = loadAddress + payload.length;
-  const effectMemory = long(memoryStart);
-  const peakAddress = effectMemory + Math.max(0, ...effects.map(({ bytes }) => bytes)) + guardBytes;
+  // Behind the stack there may be the tune and the samples.
+  const stackBytes = (labels.get('stack_top') ?? payloadEnd) - stackEnd;
   return {
     codeBytes: dataStart - loadAddress - loadingBytes,
-    dataBytes: stackEnd - dataStart + loadingBytes,
-    stackBytes: payloadEnd - stackEnd,
+    dataBytes: payloadEnd - stackBytes - dataStart + loadingBytes,
+    stackBytes,
     workBytes: effectMemory - payloadEnd,
     effectMemory,
     effects,
-    peakAddress,
-    freeBytes: ramBytes - peakAddress,
+    peakAddress: endOf(Math.max(0, ...effects.map(({ bytes }) => bytes))),
+    freeBytes: Math.min(...effects.map(({ freeBytes }) => freeBytes)),
   };
 };

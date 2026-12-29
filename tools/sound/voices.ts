@@ -28,6 +28,9 @@ export const shapes = { sawDown: 8, triangle: 10, sawUp: 12 } as const;
 export const envelopePeriod = (frequency: number): number =>
   Math.max(1, Math.min(0xffff, Math.round(chipClock / (256 * frequency))));
 
+/** And the other way round: a period is a whole number, so this is a little off what was asked for. */
+export const envelopeFrequency = (period: number): number => chipClock / (256 * period);
+
 export const mix = (voices: readonly [Voice, Voice, Voice], shared: Shared = {}): SoundFrame => {
   const period = shared.envelopePeriod ?? 0;
   const tones = voices.map(({ tone }) => (tone === undefined ? 0 : tonePeriod(tone)));

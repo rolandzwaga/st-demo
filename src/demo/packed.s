@@ -67,7 +67,7 @@ top_bytes:
         ds.b    4
 first_part_end:
 
-; The rest. It has copies from the loading screen, which is in front of it.
+; The rest. It has copies from the loading screen's picture, which is in front of it.
 start:
         lea     rest_words,a0
         lea     UNPACKED_REST,a1
