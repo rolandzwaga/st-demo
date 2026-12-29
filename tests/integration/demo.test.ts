@@ -457,7 +457,7 @@ test('every part comes out of the dark and goes back into it, in even steps', as
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
   const changes = [898, 1594, 2285, 2969, 4027].map((after) => begin + after);
-  const window = 130;
+  const window = 150;
   const actionsFrom = (from: number): readonly FrameAction[] =>
     Array.from({ length: window }, (_, index) => actionAt('fade', from + index));
   const all = await Promise.all([

@@ -18,7 +18,7 @@ as its tune, and then starts again.
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
-(`sound.md`), and need 111 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
+(`sound.md`), and need 114 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
 Preparing a part takes 35 to 63 frames in black. The tunnels, the stars and the plasma

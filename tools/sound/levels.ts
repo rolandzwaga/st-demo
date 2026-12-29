@@ -35,7 +35,7 @@ const levels = Float64Array.from({ length: 256 }, (_, pair) => levelOf(pair >> 4
  * but there is only room for a quiet sound.
  */
 export const middle = 0.42;
-const reach = 0.52;
+const reach = 0.48;
 
 /** The output for a sample from -1 to 1. */
 export const wantedLevel = (sample: number): number =>

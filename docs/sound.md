@@ -140,7 +140,7 @@ These are computed for the first version of the sounds, with the levels that gwE
 Hatari has, which comes from an STF, it is 24 to 25 dB: the two differ a little. So another
 chip may be a little noisier, but not wrong.
 
-**The tape.** `tools/sound/tapes.ts` makes the sounds and puts them one behind the other: 56,652
+**The tape.** `tools/sound/tapes.ts` makes the sounds and puts them one behind the other: 58,216
 samples. In every frame the tune says from which one on the next 313 are played. The ST
 does nothing but that.
 
@@ -148,16 +148,21 @@ does nothing but that.
   exactly one wave long. So the tune can go through the states at any speed, forwards or
   backwards, and always go on at the place in the wave where the last frame ended. There are
   four notes, each in two sounds.
-- *Wobble*: two sawtooths that drift apart, and one an octave higher, through a filter that falls off
-  by 24 dB per octave and rings. *Growl*: a wave bent by another one, through two filters that open like a
-  mouth from "o" to "a". Both have a sine below that stays.
-- Kick and snare have 8 frames each. The bass is silent meanwhile.
+- The bass is a sum of sines, and only their loudness changes as it opens, never their phase. In the *wobble*
+  they follow a filter that falls off by 24 dB per octave and rings, in the *growl* a mouth that opens from
+  "o" to "a". Both have a deep part below that stays.
+- Kick and snare have 9 and 12 frames. The bass is silent meanwhile, and for one frame before, which makes the
+  hit stand out. After it the bass opens again within 5 frames.
+
+**Why sines.** The first version had sawtooths through a filter that was worked out sample by sample. Such
+a filter shifts the phases, by another amount in each state. So the wave jumped where a frame went on in another
+state: by more than half of its height in one of ten frames, which is a crackle at 50 Hz. Now it is an eighth.
 
 **The parts of it.** `src/engine/samples.s`:
 
 | | |
 |---|---|
-| In memory | A byte per sample below the demo, where the ROM's memory was. From there `samples_begin` makes the form that is played, a register number and a volume, 113 KB at the end of RAM. That takes 12 frames, and only when the title has used that memory for itself. |
+| In memory | A byte per sample below the demo, where the ROM's memory was. From there `samples_begin` makes the form that is played, a register number and a volume, 116 KB at the end of RAM. That takes 12 frames, and only when the title has used that memory for itself. |
 | `samples_open` | The first thing in an effect's vertical blank handler: the first sample |
 | `samples_play`, or `movep.w` | One in each line, by the effect |
 | `samples_follow` | What the next frame plays |
@@ -190,7 +195,7 @@ In the drops, voices A and B are the samples:
 | Wobble | The first sound on the tape, one to four rounds per beat |
 | Growl | The second one, in the second half of the drops |
 | Scream | The growl, only closing, and on voice C a square wave that falls from the 40th overtone to the 6th in one beat |
-| Kick, snare | On the tape. Voice C adds noise to the snare |
+| Kick, snare | On the tape. Voice C adds noise, two frames to the kick and 11 to the snare |
 | Hi-hats | Noise on voice C |
 | Arpeggio | Voice C, below the growl |
 
@@ -198,18 +203,24 @@ Everywhere else it is the chip as it is:
 
 | Sound | How |
 |---|---|
-| Bass | The envelope as an oscillator: a repeating triangle at bass pitch, on a voice with a square wave of nearly the same pitch, 0.6 Hz higher. The square lets half of each triangle through, and slowly another half, so the sound keeps turning. |
-| Melody, arpeggio | Square waves |
+| Bass | The envelope as an oscillator: a repeating triangle at bass pitch, on a voice with a square wave of nearly the same pitch, 0.6 Hz higher. The square lets half of each triangle through, and slowly another half, so the sound keeps turning. In the break and between the tunnels it jumps up an octave now and then. |
+| Melody | A square wave that begins an octave higher for one frame. Each long note has a short one that leads on to the next. |
+| Arpeggio | Seventh chords in sixteenths, with accents in threes against the four of the beat |
+| Echo | A voice that has played its note repeats something of 16 frames ago, quieter: the arpeggio itself, or the melody |
+| Build-ups | Noise that gets higher and louder up to the silence before the drop |
 | Kick | A square wave falling from 240 to 45 Hz in 8 frames, with a click of noise. The bass is silent for its first 3 frames. |
 | Snare, hi-hats | Noise at different pitches, and a short tone under the snare |
 
 The first version made everything like that, also the drops: the wobble was a square wave that climbed
 through the overtones of the bass. One set of registers per frame was enough for it, but it sounded like
-the chip. Loudness in Hatari's recording, as the root mean square of 16-bit samples per second:
+the chip.
+
+In Hatari's recording the kick of the drops is 6 dB above their bass, and the snare 4 dB. The loudness of
+the whole, as the root mean square of 16-bit samples per second:
 
 | | Introduction | Break | Drops |
 |---|---|---|---|
-| With samples | 1,400 to 1,600, then about 3,500 | 2,500 to 4,700 | 5,100 to 8,900 |
+| Loudness | 1,100 to 1,800, then about 4,000 | 2,200 to 4,600 | 5,300 to 7,200 |
 
 Effects follow the kicks and snares that fall on a beat, not the drum rolls, so that
 nothing flashes more than three times a second. A test checks that.

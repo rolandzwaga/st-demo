@@ -10,7 +10,10 @@ import {
 } from '../../tools/sound/recording.ts';
 import { registerTest } from '../../tools/sound/register-test.ts';
 import { levelOf, toWrites, wantedLevel } from '../../tools/sound/levels.ts';
-import { bassAt, drumAt, samplesPerFrame, tape, tapeLength, tapeSound, waveLength } from '../../tools/sound/tapes.ts';
+import {
+  bassAt, bassNotes, drumAt, samplesPerFrame, silenceAt, tape, tapeLength, tapeSound, waveLength, wobbleStates,
+} from '../../tools/sound/tapes.ts';
+import type { Timbre } from '../../tools/sound/tapes.ts';
 import { encodeTune, framesPerSecond, tonePeriod, tuneBytes } from '../../tools/sound/tune.ts';
 import type { SoundFrame } from '../../tools/sound/tune.ts';
 
@@ -181,6 +184,32 @@ test('the waves of the bass go on where the last frame ended', () => {
   const jump = Math.abs(
     (sound[bassAt('wobble', 0, state, into) + samplesPerFrame] ?? 0) - (sound[bassAt('wobble', 0, next, after)] ?? 0));
   assert.ok(jump < 0.2, String(jump));
+});
+
+test('any state of the bass can go on in the next one, without a click', () => {
+  const sound = tapeSound();
+  const jumpsOf = (timbre: Timbre): readonly number[] =>
+    bassNotes.flatMap((note) =>
+      Array.from({ length: wobbleStates * waveLength(note) }, (_, index) => {
+        const [state, into] = [Math.floor(index / waveLength(note)), index % waveLength(note)];
+        const [now, next] = [state, (state + 1) % wobbleStates].map((each) => sound[bassAt(timbre, note, each, into)] ?? NaN);
+        return (next ?? NaN) - (now ?? NaN);
+      }));
+  (['wobble', 'growl'] as const).forEach((timbre) => {
+    const jumps = jumpsOf(timbre);
+    const rms = Math.sqrt(jumps.reduce((sum, jump) => sum + jump ** 2, 0) / jumps.length);
+    assert.ok(rms < 0.22, `${timbre} ${rms}`);
+  });
+});
+
+test('the bass is silent for one frame before every drum of the drops', () => {
+  const starts = dubstep.frames.map(({ samples }) => samples?.from);
+  const hits = starts.flatMap((from, frame) =>
+    (from === drumAt('kick', 0) || from === drumAt('snare', 0)) && starts[frame - 1] !== undefined ? [frame] : []);
+  assert.ok(hits.length > 60, String(hits.length));
+  // But for a drum that comes while the one before it still sounds.
+  const cut = hits.filter((frame) => starts[frame - 1] !== silenceAt);
+  assert.ok(cut.every((frame) => (starts[frame - 1] ?? Infinity) < bassAt('wobble', 0, 0, 0)));
 });
 
 test('the volumes of two voices come close to the sound, though only one changes per sample', () => {
