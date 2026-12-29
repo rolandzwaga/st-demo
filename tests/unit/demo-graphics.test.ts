@@ -2,6 +2,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import {
+  beamCells, beamed, beamSteps, beamSway, cells, flight, hiddenBits, hiddenWords, pairs,
+} from '../../tools/graphics/beam.ts';
 import { allOpen, lineBytes, normal, toOverscanMemory, visible } from '../../tools/graphics/overscan.ts';
 import { toPlanar } from '../../tools/graphics/planar.ts';
 import {
@@ -88,6 +91,38 @@ test('the loading screen, the changes and the border make the title, on a bounda
   assert.ok(text.every((colour) => colour === 0), 'there is nothing where the text is');
 });
 
+test('the beam takes every letter to its place, and what the letters hide is stored', () => {
+  const [letters, bare] = [titlePicture(), titlePicture(false)];
+  assert.deepEqual(beamed(-1).pixels, bare.pixels);
+  assert.deepEqual(beamed(beamSteps - 1).pixels, letters.pixels);
+  // title_bare knows the metal of a letter by its colour, and only adds what is behind the black of it.
+  letters.pixels.forEach((colour, index) => {
+    const behind = bare.pixels[index] ?? 0;
+    if (colour === behind) return;
+    assert.ok(behind < 7 && (colour === 0 || (colour >= 7 && colour < 15)), `pixel ${index}`);
+  });
+  // BEAM_PAIRS and BEAM_CELL in title.s
+  assert.equal(pairs.length, 471);
+  assert.equal(beamCells().length, cells.length * 28);
+  const wordsThere = [...hiddenBits()].reduce(
+    (sum, byte) => sum + [...byte.toString(2)].filter((bit) => bit === '1').length, 0);
+  assert.equal(hiddenWords().length, 2 * wordsThere);
+});
+
+test('two ghosts in the same line are never on their way in the same words', () => {
+  pairs.forEach(({ cell, line }, index) => {
+    const others = pairs.slice(index + 1, index + flight + 2).filter((other) => other.line === line);
+    assert.ok(others.every((other) => Math.abs(other.cell.left - cell.left) > 6 * 16), `pair ${index}`);
+  });
+  const most = Math.max(...beamSway().map((value) => (value > 127 ? 256 - value : value)));
+  const table = signedWordsOf(beamCells());
+  cells.forEach((_, index) => {
+    // BEAM_CELL_SHIFT: from there a ghost sways to both sides, and title_shifts has 48 distances.
+    const shift = table[index * 14 + 8] ?? NaN;
+    assert.ok(shift - most >= 0 && shift + most < 48, `letter ${index}`);
+  });
+});
+
 test('every character of the font can be told from the others', () => {
   const sheet = fontSheet(smallFont);
   const cells = [...fontOrder].map((_, index) =>
@@ -102,7 +137,7 @@ test('all that the demo writes can be written in its font', () => {
   assert.deepEqual([...written].filter((character) => uncials[character] === undefined), []);
 });
 
-test('the text comes from beyond the right edge and leaves the screen completely', () => {
+test('the text comes from the right edge, and the title ends before its picture does', () => {
   const columnBytes = stripHeight * 4;
   const strip = encodeStrip('A');
   const columns = strip.length / columnBytes;
@@ -110,7 +145,8 @@ test('the text comes from beyond the right edge and leaves the screen completely
     strip.subarray(column * columnBytes, (column + 1) * columnBytes).some((byte) => byte !== 0),
   );
   assert.ok((lit[0] ?? 0) >= 40, 'a screen of nothing first');
-  assert.ok((lit.at(-1) ?? columns) < columns - 52, 'and last');
+  // The title has 977 frames at most, in which the text moves on by 489 columns. 52 more are to be seen.
+  assert.ok(encodeStrip(scrollText).length / columnBytes >= 489 + 52 + 1);
 });
 
 test('the wave keeps the text within the lower border', () => {

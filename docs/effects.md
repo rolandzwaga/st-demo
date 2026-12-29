@@ -10,7 +10,7 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 977 | 50 | all of it, from the first line to the last | 392 KiB |
+| Title | 977 | 50 | all of it, from the first line to the last | 434 KiB |
 | Tunnel | 683 | 25 | two frames, both from the first line to the last | 319 KiB |
 | Tunnel in the shape of a star | 692 | 25 | the same | 319 KiB |
 | Stars, credits and a cross | 685 | 50 | all of it, from the first line to the last | 329 KiB |
@@ -28,12 +28,13 @@ frames of each part.
 
 | Part | Waiting | |
 |---|---|---|
-| Title | 26,153 | 16% |
+| Title | 15,000 | 9% |
 | Tunnels | 19,087 | 12% |
 | Stars | 26,474 | 17% |
 | Plasma and a shadow | 46,799 | 29% |
 
-Before the first line most parts wait, for some 16,400 cycles.
+The figure for the title is that from before its beam, less what the beam takes. Before the first line
+most parts wait, for some 16,400 cycles. The title does not any more.
 
 Colours pulse on the beat, 2.3 times a second. That is below the three flashes a second
 that accessibility guidelines name as the limit. Keep it so.
@@ -86,7 +87,8 @@ for the eyes.
 
 ## Title
 
-`src/effects/title.s`. The logo stands still, but two lights move over it: a gleam runs down over
+`src/effects/title.s`. At first there is only the seal. The letters of the logo are beamed onto it, one
+after the other, while the text goes by. Two lights move over all of it: a gleam runs down over
 the scarlet metal, and another light goes up over the violet seal. The text below moves 4 pixels
 in every frame, and every 8 pixels of it have a height of their own.
 
@@ -97,7 +99,26 @@ writes the colours of every line one after the other, for both lights and for ea
 of a fade, 116 KiB. So `title_vbl` only reads on in two tables, 88 cycles per line, and a light moves
 because it starts at another line.
 
-The goat's eyes still light up on the beat. They are the only thing with colour 15, on 5
+**The beam** (`tools/graphics/beam.ts`) begins after half a second and takes 9.8 seconds. The letters come
+two lines at a time, 471 pairs of lines, scattered over each letter. In every frame one more sets out.
+
+- For 16 frames a pair is only a ghost of its lower line. It sways, by up to 12 pixels at first and
+  less and less. The wave is 43 lines long, and goes by once in a beat.
+- The ghost is in plane 2 alone. That makes black violet and violet lighter, up to white: the colours
+  of the seal, in its moving light. So the letters seem to be made of that light.
+- Then both lines land in all planes, on one screen in this frame and on the other one in the next.
+- All of it is done before the first line: 10,824 cycles, always the same number, because `open_top`
+  counts on it. So there is no shift by a number of bits, which takes longer the further it goes, but a
+  multiplication by a power of two. Before the first pair and after the last one, empty
+  pairs take as long as real ones.
+- The disk has only what the letters hide of the seal, 7.5 KB, packed to 5.8. `title_bare` puts
+  that into the loading screen's picture, and what it takes out are the letters, which it
+  scatters as well.
+
+That is more memory than one finished picture needed: 42 KiB while the title runs and 11 KiB in
+the payload, and 14 sectors more on the disk.
+
+The goat's eyes still light up on the beat. They have colour 15 for themselves, on 5
 lines. `title_frame` puts their colour into the table where these lines are in the next frame.
 
 **The text**
@@ -265,7 +286,8 @@ this, and a test compares it with a capture, pixel by pixel.
 `tests/integration/demo.test.ts` boots the floppy image and checks:
 
 - the logo is there while the disk is still loading;
-- the whole title, with its text and its lights, equals its model in twelve frames in a row;
+- the whole title, with its text and its lights, equals its model in twelve frames in a row, and in
+  30 frames from before the beam until after it;
 - each of the 2,048 stars is where its model says, up to the edges of the monitor, and also
   while the cross grows;
 - for more than ten minutes, eight rounds, each part looks the same in every round, no

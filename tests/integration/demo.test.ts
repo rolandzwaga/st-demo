@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build, repoRoot } from '../../tools/build/build.ts';
+import { beamed, beamStart, beamSteps } from '../../tools/graphics/beam.ts';
 import { compareFrames, crop } from '../../tools/frames/frame.ts';
 import type { Frame, Region } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
@@ -24,7 +25,7 @@ import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible }
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
 import { starColours, starsAt } from '../../tools/graphics/stars.ts';
 import type { Star } from '../../tools/graphics/stars.ts';
-import { loadingPicture, titlePicture } from '../../tools/graphics/title.ts';
+import { loadingPicture } from '../../tools/graphics/title.ts';
 import { glowSteps, placeOf, starTunnelView, tunnelFrame, tunnelView } from '../../tools/graphics/tunnel.ts';
 import type { View } from '../../tools/graphics/tunnel.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
@@ -44,7 +45,7 @@ const failureDir = join(repoRoot, 'build', 'golden-failures');
 const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
-/** When the title begins, in frames since the demo took the interrupts. */
+/** When the title begins to prepare itself, or a little later, in frames since the demo took the interrupts. */
 const begin = 55;
 
 /**
@@ -52,7 +53,7 @@ const begin = 55;
  * count of frames, out of as many captures as `span`: 8 before it is expected, and 8 after.
  */
 const parts = {
-  title: { from: begin + 327, entry: 0, frame: 335 },
+  title: { from: begin + 590, entry: 0, frame: 591 },
   tunnel: { from: begin + 1211, entry: 1, frame: 230 },
   starTunnel: { from: begin + 1911, entry: 2, frame: 247 },
   stars: { from: begin + 2519, entry: 3, frame: 170 },
@@ -204,10 +205,15 @@ test('blood rises through the letters of the logo as the disk is read, and is at
   assert.deepEqual(seen.at(-1), { part: 1, lines: 204 });
 });
 
-const picture = titlePicture();
+const picture = beamed(beamSteps);
 
-/** The whole monitor as title_vbl draws it in this frame, shown at this brightness, with eyes of this colour. */
-const titleFrame = (frame: number, level: number, eyes: number): Frame => {
+/**
+ * The whole monitor as title_vbl draws it in this frame, at this brightness. The colour of the goat's
+ * eyes is that of the capture. So is that of the few pixels a ghost gives the same colour 15 where it
+ * goes over a letter: the eyes have left their glow in some of the lines.
+ */
+const titleFrame = (frame: number, level: number, shown: Frame): Frame => {
+  const eyes = eyesIn(shown);
   const [strip, wave] = [encodeStrip(scrollText), scrollWave()];
   const [bytes, textTop, highest] = [lineBytes(allOpen), normal.top + normal.height, 231];
   // The lights are those of the frame itself, the text was drawn in the one before.
@@ -215,6 +221,7 @@ const titleFrame = (frame: number, level: number, eyes: number): Frame => {
     litPalette(line, frame + 1).map((colour, index) => (index === 15 ? eyes : faded(colour, level))));
   // The line at which the bottom border is opened has no time for colours 8 to 15.
   const without = 229;
+  const logo = beamed(frame - beamStart);
   const textAt = (column: number, y: number): number => {
     const down = wave.readInt16BE(2 * ((5 * frame + 6 * Math.floor(column / 8)) & 0xff)) / bytes;
     const line = y - highest - down;
@@ -230,10 +237,11 @@ const titleFrame = (frame: number, level: number, eyes: number): Frame => {
     const { start, end } = displayedColumns(allOpen, y);
     if (x < start || x >= end || y >= displayedLines(allOpen).end) return 0;
     // With the left border open the picture is 4 pixels further left.
-    return y < textTop ? (picture.pixels[y * visible.width + x] ?? 0) : textAt(x + 4, y);
+    return y < textTop ? (logo.pixels[y * visible.width + x] ?? 0) : textAt(x + 4, y);
   };
   const lit = (x: number, y: number): readonly number[] => {
-    const colour = colourAt(x, y);
+    const [colour, index] = [colourAt(x, y), y * visible.width + x];
+    if (colour === 15 && picture.pixels[index] !== 15) return [...shown.rgb.subarray(3 * index, 3 * index + 3)];
     // Colours 1 to 7 of the next line come in while the end of this one is drawn.
     const ahead = y > 0 && colour > 0 && colour < 8 && x >= 373 + 4 * colour ? 1 : 0;
     const line = Math.max(0, y - 1) + ahead - (y === without && colour >= 8 ? 1 : 0);
@@ -265,8 +273,24 @@ test('the title fills the whole monitor, and its text waves past from edge to ed
     // The debugger stops as a new frame begins. The capture is the one before it, and
     // showed what had been drawn in the frame before that.
     const [frame = NaN] = states[index] ?? [];
-    assert.deepEqual(compareFrames(titleFrame(frame - 1, fullLevel, eyesIn(shown)), shown), { kind: 'same' }, `frame ${index}`);
+    assert.deepEqual(compareFrames(titleFrame(frame - 1, fullLevel, shown), shown), { kind: 'same' }, `frame ${index}`);
   });
+});
+
+test('the letters are beamed onto the seal line by line, until the whole logo is there', async () => {
+  // Before the first one, in each word, as the last pairs land, and long after that.
+  const steps = [-20, 0, 8, 40, 100, 200, 262, 290, 330, 400, 460, 480, beamSteps - 2, beamSteps, beamSteps + 200];
+  const ownFrames = parts.title.from + 8 - parts.title.frame;
+  const { captures, states } = await run('beam', steps.flatMap((step) =>
+    [0, 1].map((later) => actionAt('title', ownFrames + beamStart + step + later))));
+  captures.forEach((capture, index) => {
+    const [frame = NaN, missed] = states[index] ?? [];
+    assert.equal(missed, 0);
+    const shown = decodePng(capture);
+    assert.deepEqual(
+      compareFrames(titleFrame(frame - 1, levelAt(frame - 1, Infinity), shown), shown), { kind: 'same' }, `frame ${frame}`);
+  });
+  assert.ok((states[0]?.[0] ?? NaN) < beamStart && (states.at(-1)?.[0] ?? NaN) > beamStart + beamSteps);
 });
 
 /** What voice B had for its volume when the handler of this frame looked. */
@@ -442,7 +466,7 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     if (entry !== addressOf('sequence') || frame < 2) return [];
     const level = levelAt(frame - 1, Infinity);
     const shown = decodePng(capture);
-    assert.deepEqual(compareFrames(titleFrame(frame - 1, level, eyesIn(shown)), shown), { kind: 'same' }, `frame ${frame}`);
+    assert.deepEqual(compareFrames(titleFrame(frame - 1, level, shown), shown), { kind: 'same' }, `frame ${frame}`);
     return [level];
   });
   assert.equal(new Set(seen).size, fullLevel);

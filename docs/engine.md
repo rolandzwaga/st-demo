@@ -114,11 +114,11 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
 | `$800`-`$FFFF` | 62 KiB | The ROM's memory, and free memory below the load address |
 | `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
-| `main`-`data_start` | 11 KiB | Code |
-| `data_start`-`stack_end` | 359 KiB | Data: pictures, tables, the tune |
+| `main`-`data_start` | 12 KiB | Code |
+| `data_start`-`stack_end` | 369 KiB | Data: pictures, tables, the tune |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune_room`-`effect_memory` | 128 KiB | The tune as it is played (`sound.md`) |
-| `effect_memory` to the end of RAM | 460 KiB | The running effect's. The title needs the most and leaves 65 KiB. |
+| `effect_memory` to the end of RAM | 446 KiB | The running effect's. The title needs the most and leaves 11 KiB. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

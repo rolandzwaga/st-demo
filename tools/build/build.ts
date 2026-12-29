@@ -21,6 +21,7 @@ import { pack, toDifferences, unpack } from '../pack/pack.ts';
 import { shadowBend, shadowStrip } from '../graphics/shadow.ts';
 import { encodeStrip, scrollText, scrollWave, stripColumns } from '../graphics/scroller.ts';
 import { sineTable } from '../graphics/tables.ts';
+import { beamCells, beamSway, hiddenBits, hiddenWords } from '../graphics/beam.ts';
 import { loadingPicture, titleBorder, titleChanges } from '../graphics/title.ts';
 import { testPalette } from '../graphics/test-pattern.ts';
 import {
@@ -78,11 +79,15 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'stars.pal': () => toPaletteWords(starColours),
   'stars.txt': () => encodeCredits(credits),
   'stars.way': starWays,
+  'title.bem': beamCells,
+  'title.bit': hiddenBits,
   'title.brd': titleBorder,
   'title.chg': titleChanges,
   'title.col': () => stripColumns(encodeStrip(scrollText)).columns,
   'title.deg': lightDegrees,
+  'title.hid': hiddenWords,
   'title.lit': lightShades,
+  'title.swy': beamSway,
   'title.tab': scrollWave,
   'title.txt': () => stripColumns(encodeStrip(scrollText)).order,
   'tunnel.lgt': tunnelLights,

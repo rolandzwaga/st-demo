@@ -5,6 +5,15 @@ title_border:                           ; the picture around the loading screen
 title_changes:                          ; distance, value: words unlike the loading screen
         incbin  "title.chg"
 title_changes_end:
+title_cells:                            ; every letter: BEAM_CELL_* in title.s
+        incbin  "title.bem"
+title_cells_end:
+title_hidden:                           ; what the letters hide, without the words that are 0
+        incbin  "title.hid"
+title_hidden_bits:                      ; and which ones are not
+        incbin  "title.bit"
+title_sway:                             ; how far a ghost sways, 16 times twice 64 bytes
+        incbin  "title.swy"
 title_wave:                             ; 256 words, 0 to 12 lines
         incbin  "title.tab"
 title_shades:                           ; both lights: 8 colours for each of 32 degrees

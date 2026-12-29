@@ -317,6 +317,7 @@ Work:
       before it went in.
 - [x] Graphics, fonts, music, transitions, final sequencing. The sequence follows the
       tune of phase 7. The parts fade out and in.
+- [x] The letters of the title are beamed onto it, in the time that was left before the first line.
 - [x] A loading screen, shown while the rest loads.
 - [x] Everything packed, which makes loading more than 8 seconds shorter (`docs/packing.md`).
 - [x] A logo and a font for Spirits of Doom, in a style learnt from Tanis of The

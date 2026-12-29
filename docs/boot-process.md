@@ -26,14 +26,15 @@ with EmuTOS 1.4 UK under the project's machine profile.
 |---|---|
 | The ROM's own screen, white | until about 340, 7 seconds |
 | Black, then the loading screen | 401 to 410, 8 seconds |
-| Everything is loaded | about 695, 14 seconds |
-| It is unpacked, and the drive has stopped | about 775 |
-| The first effect | 826 to 834, 16.5 seconds; it differs from boot to boot |
+| Everything is loaded | about 715, 14 seconds |
+| It is unpacked, and the drive has stopped | about 800 |
+| The first effect | 857 to 861, 17 seconds; it differs from boot to boot |
 
 With an original TOS 1.00 or 1.04 UK, also in Hatari, all of this is earlier (eight boots with each):
 the loading screen is there at 248 to 262, everything is loaded at 526 to 542, and the first effect
 comes at 673 to 687. Before the first sector of each side was left empty ("One turn for each side",
-below), each side took these ROMs two turns, and the first effect came at 927 to 942.
+below), each side took these ROMs two turns, and the first effect came at 927 to 942. All this was with 269
+sectors. There are 283 now, which is two more sides, and the title takes 7 frames longer to prepare.
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.

@@ -12,7 +12,7 @@ the whole monitor; the demo would have 750 sectors now.
 | Last sector in memory | about 1,070 | about 650 |
 | The title begins | 1,216 | 790 to 800 |
 
-These are with nine sectors on each side of a track. Now there are eight, which takes EmuTOS 0.7 seconds
+These are with nine sectors on each side of a track, and without the title's beam (14 sectors). Now there are eight, which takes EmuTOS 0.7 seconds
 more and saves an original TOS several: `boot-process.md`.
 
 ## What is worth how much
