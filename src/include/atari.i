@@ -44,7 +44,6 @@ COLOUR_NO_READ  equ     $0770           ; yellow:  the disk could not be read
 COLOUR_BAD_DATA equ     $0707           ; magenta: payload checksum is wrong
 COLOUR_BAD_EFFECT equ   $0730           ; orange:  an effect wrote beyond its memory
 
-; Where the boot sector looks for a loading screen, from the load address on: 16
-; colours and 32000 bytes for 320 x 200. tools/disk/format.ts has the same numbers.
-LOADING_COLOURS equ     $e0
-LOADING_PICTURE equ     $100
+; A payload in two parts: the boot sector calls it here, from the load address on, when the
+; first part is loaded. It starts at the load address itself when all of it is.
+FIRST_CALL      equ     4

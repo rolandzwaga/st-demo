@@ -16,7 +16,6 @@ import {
   firstDataSector,
   firstRootSector,
   imageBytes,
-  loadingScreen,
   mediaDescriptor,
   reservedSectors,
   sectorBytes,
@@ -34,8 +33,8 @@ export type ImageParts = {
   /** From `sealPayload`: whole sectors with a valid sum. */
   readonly payload: Buffer;
   readonly loadAddress: number;
-  /** The payload has one, in the place of `loadingScreen` in format.ts. */
-  readonly hasLoadingScreen?: boolean;
+  /** After so many sectors the boot sector calls the payload a first time. From `sealParts`. */
+  readonly firstPart?: number;
 };
 
 /** The first byte after 1 MiB of RAM. The boot sector checks what is really free. */
@@ -64,7 +63,7 @@ export const partsProblems = ({
   bootSector,
   payload,
   loadAddress,
-  hasLoadingScreen,
+  firstPart = 0,
 }: ImageParts): readonly string[] => {
   const bootFits = bootSector.length > bootOffsets.code && bootSector.length <= bootOffsets.checksum;
   return [
@@ -88,8 +87,8 @@ export const partsProblems = ({
     ...(payload.length > maxPayloadBytes
       ? [`the payload is ${payload.length} bytes; the disk holds ${maxPayloadBytes}`]
       : []),
-    ...(hasLoadingScreen && payload.length < loadingScreen.end
-      ? ['the payload is too short for the loading screen it should have']
+    ...(firstPart > 0 && payloadSum(payload.subarray(0, firstPart * sectorBytes)) !== payloadSumTarget
+      ? ['the first part of the payload has not been sealed: its sum is wrong']
       : []),
     ...(!Number.isInteger(loadAddress) || loadAddress <= 0 || loadAddress % 2 !== 0
       ? [`load address ${loadAddress} is not a positive even number`]
@@ -137,17 +136,14 @@ const directoryEntry = (bytes: number): Buffer => {
 const sectors = (count: number, data: Buffer): Buffer =>
   Buffer.concat([data, Buffer.alloc(count * sectorBytes - data.length)]);
 
-const loaderFields = ({ payload, loadAddress, hasLoadingScreen }: ImageParts): Buffer => {
+const loaderFields = ({ payload, loadAddress, firstPart = 0 }: ImageParts): Buffer => {
   const fields = Buffer.alloc(bootOffsets.code - bootOffsets.loadMode);
   const at = (offset: number): number => offset - bootOffsets.loadMode;
   fields.writeUInt16BE(loadSectors, at(bootOffsets.loadMode));
   fields.writeUInt16BE(firstDataSector, at(bootOffsets.firstSector));
   fields.writeUInt16BE(payload.length / sectorBytes, at(bootOffsets.sectorCount));
   fields.writeUInt32BE(loadAddress, at(bootOffsets.loadAddress));
-  fields.writeUInt16BE(
-    hasLoadingScreen ? Math.ceil(loadingScreen.end / sectorBytes) : 0,
-    at(bootOffsets.loadingScreen),
-  );
+  fields.writeUInt16BE(firstPart, at(bootOffsets.firstPart));
   return fields;
 };
 
@@ -208,6 +204,7 @@ export const imageProblems = (image: Buffer): readonly string[] => {
   );
   const first = boot.readUInt16BE(bootOffsets.firstSector);
   const count = boot.readUInt16BE(bootOffsets.sectorCount);
+  const firstPart = boot.readUInt16BE(bootOffsets.firstPart);
   const inDataArea = first >= firstDataSector && count > 0 && first + count <= totalSectors;
   const payload = image.subarray(first * sectorBytes, (first + count) * sectorBytes);
   const fat = (copy: number): Buffer =>
@@ -229,5 +226,8 @@ export const imageProblems = (image: Buffer): readonly string[] => {
       : payloadSum(payload) === payloadSumTarget
         ? []
         : ['the payload is damaged: its sum is wrong']),
+    ...(firstPart === 0 || payloadSum(payload.subarray(0, firstPart * sectorBytes)) === payloadSumTarget
+      ? []
+      : ['the first part of the payload is damaged: its sum is wrong']),
   ];
 };

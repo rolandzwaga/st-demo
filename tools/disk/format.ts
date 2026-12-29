@@ -53,13 +53,10 @@ export const bootOffsets = {
   firstSector: 0x22,
   sectorCount: 0x24,
   loadAddress: 0x26,
-  loadingScreen: 0x2e,
+  firstPart: 0x2e,
   code: 0x3a,
   checksum: 0x1fe,
 } as const;
-
-/** Where the boot sector looks for a loading screen in the payload; src/include/atari.i. */
-export const loadingScreen = { colours: 0xe0, picture: 0x100, end: 0x100 + 32_000 } as const;
 
 /** What the 256 big-endian words of an executable boot sector add up to. */
 export const bootChecksum = 0x1234;

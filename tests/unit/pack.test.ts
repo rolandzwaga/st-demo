@@ -50,6 +50,13 @@ test('repetition is found, and data without any hardly grows', () => {
   assert.ok(sizeOf(pack(data)) <= data.length * (17 / 16) + 4);
 });
 
+test('what lies in front of the data can be copied from', () => {
+  const [before, data] = [fromWords(noise(500, 3)), fromWords([...noise(500, 3), 1, 2, 3])];
+  const packed = pack(data, before);
+  assert.ok(sizeOf(packed) < 16);
+  assert.deepEqual(unpack(packed, before), data);
+});
+
 test('half a word cannot be packed', () => {
   assert.throws(() => pack(Buffer.alloc(3)), /whole words/);
 });

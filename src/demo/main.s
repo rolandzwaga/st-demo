@@ -1,7 +1,5 @@
-; The payload: what the boot sector loads and starts.
-;
-; Assembled for the address it is loaded at, LOAD_ADDRESS, which the build
-; passes in and also writes into the boot sector (tools/build/build.ts).
+; The demo. It is packed on the disk: packed.s unpacks it to LOAD_ADDRESS, which the build
+; passes in (tools/build/build.ts), and starts it.
 ;
 ; Entered in supervisor mode with the ROM still in charge of the interrupts.
 ; It takes a stack and the error exceptions for itself, takes the interrupts once
@@ -22,8 +20,9 @@ STACK_SIZE      equ     1024
         bra.w   main
         include "crash_record.s"
 
-; The loading screen, where the boot sector looks for it.
-        ds.b    LOAD_ADDRESS+LOADING_COLOURS-*
+; The loading screen. It is unpacked and shown as soon as it is there: packed.s. A picture
+; has to begin at a multiple of 256.
+        ds.b    LOAD_ADDRESS+$100-2*PALETTE_COLOURS-*
 loading_start:
 loading_colours:
         incbin  "logo.pal"

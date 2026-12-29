@@ -1,20 +1,21 @@
 # Packing
 
-Everything behind the loading screen is packed on the disk. That is 305,152 bytes, and
-114,705 when packed. The demo starts 416 frames earlier than it did unpacked, more than 8
-seconds. All times are from Hatari.
+The demo is packed on the disk. The loading screen is 32,000 bytes, and 19,234 when packed.
+Everything else is 305,152 bytes, and 114,529 when packed. The demo starts 432 frames
+earlier than it did unpacked, more than 8 seconds. All times are from Hatari.
 
 | | Unpacked | Packed |
 |---|---|---|
-| Sectors to load | 660 | 289 |
-| Last sector in memory, in frames since power-on | about 1,070 | about 660 |
-| The title begins | 1,216 | 800 |
+| Sectors to load | 660 | 263 |
+| The loading screen appears, in frames since power-on | 405 or 413 | 392 or 400 |
+| Last sector in memory | about 1,070 | about 645 |
+| The title begins | 1,216 | 776 or 784 |
 
 ## What is worth how much
 
 When the last sector is there, the demo has to wait about 90 frames for the drive to stop
-(`boot-process.md`). The checksum and the tune take 30 of them. Unpacking takes 58, and is
-done about 4 frames before the drive is. So it costs no time at all.
+(`boot-process.md`). The checksum and the tune take 28 of them. Unpacking takes 55, and is
+done about 7 frames before the drive is. So it costs no time at all.
 
 That decides what a good format is. A packer that makes the data 1 KB smaller saves 2
 frames of loading. One that needs longer than the wait gives them back: 10 cycles more for
@@ -72,19 +73,24 @@ adds them up again in 6 frames:
 | The ways of the stars | 16,384 | 13,346 | 3,176 |
 | The two tunnels | 16,000 | 12,829 | 5,122 |
 
-Without them all of it would be 139,918 bytes instead of 114,661.
+Without them all of it would be 139,918 bytes instead of 114,661, without the loading screen.
 
 The packer does not take the longest copy at each place. It looks for the pieces that need
 the fewest bits for the whole. That takes a PC a second.
 
 ## How the disk is unpacked
 
-The loading screen is not packed: the boot sector shows it while the rest loads, and knows
-nothing of packing. Behind it is `src/demo/packed.s`, which
+`src/demo/packed.s` is what the boot sector loads, to behind the place where the demo ends.
+From there it unpacks the demo to where it belongs. It comes in two parts:
 
-1. checks that there is room, and shows the cyan screen if not,
-2. moves itself and the packed data behind the place where the demo ends,
-3. unpacks to where the demo belongs, adds up the differences and jumps to `main`.
+1. **The unpacker and the loading screen**, 40 sectors. When they are there, the boot sector
+   checks their sum and calls them. They look whether there is room, and show the cyan
+   screen if not. Then they unpack the picture and show it, which takes 6 frames.
+2. **The rest.** When all is loaded and its sum is right, it is unpacked, the differences
+   are added up, and the demo starts at `main`.
+
+The first part has a sum of its own because damaged data must not be unpacked: a copy of a
+wrong length could be written over anything.
 
 The effects have that memory later, so packing does not take any from them. The ROM's
 interrupts go on all the time, as they look after the drive.

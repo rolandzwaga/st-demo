@@ -168,21 +168,26 @@ test('the loader stops with a colour of its own for each thing that can go wrong
   const loadingAt = async (name: string, loadAddress: number): Promise<RunResult> =>
     boot(`${name}-run`, (await build({ outDir: join(dir, name), payload, loadAddress })).image);
 
-  const damagedAt = 18 * sectorBytes + 700;
-  const damaged = Buffer.concat([
-    good.subarray(0, damagedAt),
-    Buffer.from([(good[damagedAt] ?? 0) ^ 1]),
-    good.subarray(damagedAt + 1),
-  ]);
-  const [badData, noRead, tooLow, tooHigh] = await Promise.all([
-    variant('damaged', damaged),
+  const damaged = (sector: number): Buffer => {
+    const at = sector * sectorBytes + 188;
+    return Buffer.concat([
+      good.subarray(0, at),
+      Buffer.from([(good[at] ?? 0) ^ 1]),
+      good.subarray(at + 1),
+    ]);
+  };
+  const [badStart, badEnd, noRead, tooLow, tooHigh] = await Promise.all([
+    // In the loading screen, which is unpacked before the rest is there, and behind it.
+    variant('damaged-start', damaged(19)),
+    variant('damaged-end', damaged(200)),
     // Sector 1440 would be on track 80, which the disk does not have.
     variant('unreadable', withBootFields(good, bootOffsets.firstSector, [1440 >> 8, 1440 & 0xff])),
     loadingAt('low', 0x8000),
     // Ends below 1 MiB, but on top of the ROM's screen.
     loadingAt('high', 0xf7e00),
   ]);
-  assertScreenIs(badData, colours.badData);
+  assertScreenIs(badStart, colours.badData);
+  assertScreenIs(badEnd, colours.badData);
   assertScreenIs(noRead, colours.noRead);
   assertScreenIs(tooLow, colours.noRoom);
   assertScreenIs(tooHigh, colours.noRoom);

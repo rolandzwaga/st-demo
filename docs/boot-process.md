@@ -12,8 +12,8 @@ with EmuTOS 1.4 UK under the project's machine profile.
 2. The boot sector (`src/boot/bootsector.s`) makes the screen black and checks that
    the range the payload will be loaded to is free memory. It reads the payload with
    the ROM's `Floprd` call, one side of one track at a time and with up to three
-   attempts each, and checks the payload's sum. As soon as the loading screen is in
-   memory, it shows that.
+   attempts each, and checks the payload's sum. As soon as the first part is in memory,
+   it checks that and calls it, which unpacks and shows the loading screen.
 3. It jumps to the payload's first instruction (`src/demo/packed.s`). From here
    on nothing returns to the ROM.
 4. That unpacks the demo and starts it (`packing.md`).
@@ -24,17 +24,16 @@ with EmuTOS 1.4 UK under the project's machine profile.
 | Measured, in frames since power-on | |
 |---|---|
 | The ROM's own screen, white | until about 340, 7 seconds |
-| Black, then the loading screen | about 60 frames later |
-| Everything is loaded | about 660, 13 seconds |
-| It is unpacked, and the drive has stopped | about 755 |
-| The first effect | 800, or 8 frames earlier; it differs from boot to boot |
+| Black, then the loading screen | 392 or 400, 8 seconds |
+| Everything is loaded | about 645, 13 seconds |
+| It is unpacked, and the drive has stopped | about 738 |
+| The first effect | 776 or 784, 16 seconds; it differs from boot to boot |
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.
 
-There is no second-stage loader: what unpacks the demo does not load anything. Loading, the
-loading screen, error handling and payload validation fit into the boot sector, with 210
-bytes to spare.
+There is no second-stage loader: what unpacks the demo does not load anything. Loading,
+error handling and payload validation fit into the boot sector, with 208 bytes to spare.
 
 The ROM does not load anything beyond the boot sector, and it does not look at
 the conventional "Loader" fields in it. Those fields only have the meaning that
@@ -81,9 +80,9 @@ The boot sector:
 | `$20` | `ldmode` | 1: load sectors, not a file |
 | `$22` | `ssect`, first sector | 18 |
 | `$24` | `sectcnt`, number of sectors | |
-| `$26` | `ldaddr`, load address | `$10000` |
+| `$26` | `ldaddr`, load address | `$62600`, behind the unpacked demo |
 | `$2A` | `fatbuf` | 0, unused |
-| `$2E` | `fname`; only we use it for this | After how many sectors the loading screen is complete, 0 if there is none |
+| `$2E` | `fname`; only we use it for this | After how many sectors the payload is called a first time, 0 for never |
 | `$3A` | Code | |
 | `$1FE` | Correction that makes the sum `$1234` | |
 
@@ -98,29 +97,37 @@ everything used here.
 
 ## The payload
 
-A raw binary, assembled for the address it is loaded at. The build passes that
-address to the assembler (`LOAD_ADDRESS`) and writes it into the boot sector,
-so there is one definition: `defaultLoadAddress` in `tools/build/build.ts`. The
-first instruction is the entry point.
+There are two:
+
+- `payload.bin`, the demo itself, assembled for `$10000`: `defaultLoadAddress` in
+  `tools/build/build.ts`
+- `packed.bin`, which is on the disk and unpacks the other one (`packing.md`), assembled for
+  the address behind it
+
+Both are raw binaries. The first instruction is the entry point. The build passes the address
+to the assembler (`LOAD_ADDRESS`), and writes that of the second one into the boot sector.
+Experiments have no loading screen. They are not packed, and load behind a black screen.
 
 On the disk it is padded to whole sectors. Its last four bytes make the sum
 over all of it come out at a fixed value (`tools/disk/payload.ts`). The sum
 depends on the order of the data, so it also notices sectors that were loaded
 to the wrong place.
 
-**The loading screen** is at the front, so that it is loaded first:
+The packed payload has two parts. The first one, 40 sectors with the unpacker and the loading
+screen, ends in a correction of its own and has the same sum. When it is there, the boot sector
+calls it, 4 bytes behind the load address. When everything is there, it jumps to the load
+address.
+
+The unpacked demo:
 
 | Offset | Content |
 |---|---|
 | `$0` | Branch to the code, and the crash record |
-| `$E0` | The picture's 16 colours |
-| `$100` | The picture, 32,000 bytes |
-| `$7E00` | On the disk the unpacker and the packed rest; once it is unpacked the code, and then all other data |
+| `$E0` | The loading screen's 16 colours |
+| `$100` | The loading screen, 32,000 bytes |
+| `$7E00` | The code, and then all other data |
 
-It is displayed where it was loaded; the boot sector only sets the video address and
-the palette. The title effect shows the same picture with longer rays and more around it. A payload that has the label
-`loading_picture` gets a loading screen, and the rest is packed. The build fails if the picture is not at this
-place. Experiments have none, are not packed, and load behind a black screen.
+The title effect shows the same picture with longer rays and more around it.
 
 ## State of the machine
 
@@ -136,7 +143,8 @@ When the ROM calls the boot sector (measured):
 | Boot drive | `_bootdev` (`$446`) = 0 |
 | Interrupts | On, and served by the ROM. `Floprd` needs them. |
 
-When the payload is entered: as above, with the payload at `$10000`. The demo
+When the payload is entered: as above, with the packed payload at `$62600` and, unpacked, the demo at
+`$10000`. The demo
 then has:
 
 | | |

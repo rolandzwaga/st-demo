@@ -30,8 +30,8 @@ UNPACK_COPIES   equ     32
 ; Stack:    nothing beyond the return address
 ; Memory:   what it unpacks
 ; Interrupts: safe
-; Takes:    24.8 cycles per byte for the demo's data, 305,152 bytes from 114,661, measured in
-;           Hatari with interrupts off: 47 frames
+; Takes:    24.8 cycles per byte for the demo's data, 305,152 bytes from 114,529, measured in
+;           Hatari with interrupts off: 47 frames. The loading screen: 27.7, 6 frames
 unpack:
         move.w  #$8000,d0
         bra.w   .next
