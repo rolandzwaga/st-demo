@@ -17,9 +17,8 @@ main:
         bsr.w   drives_wait_off
         bsr.w   interrupts_take
         lea     tune,a0
-        lea     tune_room,a1
         bsr.w   music_expand
-        lea     tune_room,a0
+        lea     tune,a0
         bsr.w   music_play
         move.l  _frclock.w,started
         moveq   #0,d0
@@ -36,9 +35,7 @@ started: ds.l   1                       ; _frclock when the tune was started
         include "palette.s"
 
         even
-tune:
-        incbin  "sound-test.tun"
-        even
         ds.b    1024
 stack_top:
-tune_room:                              ; behind what is loaded
+tune:                                   ; takes more when it is ready to be played
+        incbin  "sound-test.tun"

@@ -14,6 +14,11 @@ export type SoundFrame = {
   readonly registers: readonly number[];
   /** Register 13. Writing it restarts the envelope, so it is there only when that is wanted. */
   readonly shape?: number;
+  /**
+   * What voices A and B play instead of tones, one sample per line: from where on the tape
+   * (tools/sound/tapes.ts), and how far the bass is open, 0 to 15, for effects that follow it.
+   */
+  readonly samples?: { readonly from: number; readonly wobble: number };
 };
 
 export type Tune = {
@@ -42,7 +47,7 @@ export const tonePeriod = (frequency: number): number => {
 const fits = (value: number, bits: number): boolean =>
   Number.isInteger(value) && value >= 0 && value < 1 << bits;
 
-const checkFrame = ({ registers, shape }: SoundFrame, index: number): void => {
+const checkFrame = ({ registers, shape, samples }: SoundFrame, index: number): void => {
   if (registers.length !== registerBits.length) {
     throw new Error(`frame ${index} has ${registers.length} registers, not ${registerBits.length}`);
   }
@@ -50,6 +55,14 @@ const checkFrame = ({ registers, shape }: SoundFrame, index: number): void => {
     const value = registers[register] ?? -1;
     if (!fits(value, bits)) throw new Error(`frame ${index}: ${value} in register ${register}`);
   });
+  if (samples !== undefined) {
+    if (!fits(samples.from, 16) || !fits(samples.wobble, 4)) {
+      throw new Error(`frame ${index}: samples from ${samples.from}, wobble ${samples.wobble}`);
+    }
+    if (((registers[7] ?? 0) & 0b011011) !== 0b011011) {
+      throw new Error(`frame ${index}: samples need voices A and B without tone and noise`);
+    }
+  }
   if (shape !== undefined && !fits(shape, shapeBits)) {
     throw new Error(`frame ${index}: envelope shape ${shape}`);
   }
@@ -74,7 +87,24 @@ const long = (value: number): readonly number[] => [
   value & 0xff,
 ];
 
-/** The bytes that music_play takes. */
+/** The bit of the mixer's value that tells music_expand that a frame has samples. */
+const sampledBit = 0x40;
+
+/**
+ * The registers as they are in the record. A frame with samples uses no tone of voices A and B, so
+ * what it needs is in their periods: the place on the tape in registers 0 and 1, the wobble in 3.
+ */
+const heldRegisters = ({ registers, samples }: SoundFrame): readonly number[] =>
+  samples === undefined
+    ? registers
+    : registers.map((value, register) => {
+        if (register === 0) return samples.from >> 8;
+        if (register === 1) return samples.from & 0xff;
+        if (register === 3) return samples.wobble;
+        return register === 7 ? value | sampledBit : value;
+      });
+
+/** The bytes that music_expand takes. */
 export const encodeTune = ({ frames, loop, beats }: Tune): Buffer => {
   if (frames.length === 0) throw new Error('a tune needs at least one frame');
   if (!Number.isInteger(loop) || loop < 0 || loop >= frames.length) {
@@ -85,9 +115,9 @@ export const encodeTune = ({ frames, loop, beats }: Tune): Buffer => {
   return Buffer.from([
     ...long(frames.length),
     ...long(loop),
-    ...frames.flatMap(({ registers, shape }, index) => [
-      ...registers,
-      ...(shape === undefined ? [12, registers[12] ?? 0] : [13, shape]),
+    ...frames.flatMap((frame, index) => [
+      ...heldRegisters(frame),
+      ...(frame.shape === undefined ? [12, frame.registers[12] ?? 0] : [13, frame.shape]),
       counts[index] ?? longestCount,
     ]),
   ]);

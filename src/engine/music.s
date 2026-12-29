@@ -11,12 +11,14 @@ TUNE_LOOP       equ     4               ; record to go on with after the last
 TUNE_RECORDS    equ     8
 TUNE_BYTES      equ     16
 
-; music_expand turns them into records of 32 bytes: 14 pairs of a register number and
+; music_expand turns them into records of 32 bytes, in the same place: 14 pairs of a register number and
 ; its value, then the address of the next record. That address has the number of
 ; frames since the latest beat in its highest byte, which the 68000 does not look at.
 PLAY_BYTES      equ     32
 PLAY_MIXER      equ     15              ; where the value of register 7 is
-PLAY_VOLUME_B   equ     19              ; and of register 9
+PLAY_WOBBLE     equ     7               ; and of register 3: how far the bass is open, 0 to 15, in
+                                        ; frames with samples. They use no tone of voice B.
+TUNE_SAMPLED    equ     6               ; the bit of the value of register 7 that says there are
 
 ; music_tick: play one frame. Called by the vertical blank handlers.
 ;
@@ -41,55 +43,68 @@ music_tick:
         move.l  (a0),(a1)
         rts
 
-; music_expand: make a tune ready to be played.
+; music_expand: make a tune ready to be played, where it is.
 ;
-; In:       a0.l  the tune
-;           a1.l  room for it, PLAY_BYTES for each of its records, at an even
-;                 address; not where a tune is being played from
-; Changes:  d0-d4, a0-a3
+; In:       a0.l  the tune, at an even address, with PLAY_BYTES of room for each of its records
+;                 from there on; not one that is being played
+; Changes:  d0-d6, a1-a4
 ; Stack:    2 bytes beyond the return address
 ; Memory:   the room
 ; Interrupts: safe with them on or off, and leaves the level as it was
-; Takes:    about 670 cycles per record, measured in Hatari: a third of a second for
-;           4096 records
+; Takes:    about 813 cycles per record, measured in Hatari
 ; Needs supervisor mode.
 music_expand:
         move.w  sr,-(sp)
         move.w  #$2700,sr               ; music_tick selects registers too
         move.b  #PSG_MIXER,psg_select.w
-        move.b  psg_select.w,d2         ; reads the selected register
+        move.b  psg_select.w,d4         ; reads the selected register
         move.w  (sp)+,sr
-        andi.b  #MIXER_PORTS,d2
+        andi.b  #MIXER_PORTS,d4
 
-        movea.l a1,a3
-        move.l  TUNE_FRAMES(a0),d3
-        move.l  TUNE_LOOP(a0),d4
-        addq.l  #TUNE_RECORDS,a0
+; From the last record to the first: each is written behind those that are still to be read.
+        move.l  TUNE_FRAMES(a0),d6
+        move.l  TUNE_LOOP(a0),d5
+        lsl.l   #5,d5                   ; times PLAY_BYTES
+        add.l   a0,d5                   ; what comes after the record: the loop, after the last
+        move.l  d6,d0
+        lsl.l   #4,d0                   ; times TUNE_BYTES
+        lea     TUNE_RECORDS(a0,d0.l),a1
+        lea     (a0,d0.l),a2
+        adda.l  d0,a2
 .record:
+        lea     -TUNE_BYTES(a1),a1
+        movem.l (a1),d0-d3              ; the first one lies where it goes to
+        lea     music_record(pc),a3
+        movem.l d0-d3,(a3)
+        lea     -PLAY_BYTES(a2),a2
+        movea.l a2,a4
         moveq   #0,d0
-.pair:  move.b  d0,(a1)+                ; registers 0 to 12
-        move.b  (a0)+,(a1)+
+.pair:  move.b  d0,(a4)+                ; registers 0 to 12
+        move.b  (a3)+,(a4)+
         addq.b  #1,d0
         cmpi.b  #13,d0
         bne.s   .pair
-        or.b    d2,PLAY_MIXER-26(a1)
-        move.b  (a0)+,(a1)+             ; the pair that has its own number
-        move.b  (a0)+,(a1)+
-        lea     4(a1),a2
-        move.l  a2,(a1)
-        move.b  (a0)+,(a1)              ; frames since the latest beat
-        movea.l a2,a1
-        subq.l  #1,d3
-        bne.s   .record
+        move.b  (a3)+,(a4)+             ; the pair that has its own number
+        move.b  (a3)+,(a4)+
+        move.l  d5,(a4)
+        move.b  (a3),(a4)               ; frames since the latest beat
+        move.l  a2,d5
 
-; The last one goes on with the loop.
-        subq.l  #4,a1
-        lsl.l   #5,d4                   ; times PLAY_BYTES
-        add.l   a3,d4
-        move.b  (a1),d0
-        move.l  d4,(a1)
-        move.b  d0,(a1)
+; In a frame with samples the two volumes are left alone. Their pairs write register 12 again.
+        move.b  PLAY_MIXER(a2),d0
+        btst    #TUNE_SAMPLED,d0
+        beq.s   .mixer
+        move.w  24(a2),d1
+        move.w  d1,16(a2)
+        move.w  d1,18(a2)
+.mixer: andi.b  #~MIXER_PORTS,d0
+        or.b    d4,d0
+        move.b  d0,PLAY_MIXER(a2)
+        subq.l  #1,d6
+        bne.s   .record
         rts
+
+music_record:   ds.b    TUNE_BYTES
 
 ; music_play: start a tune with the next frame.
 ;

@@ -34,12 +34,17 @@ loading_end:
 main:
         lea     stack_top,sp
         bsr.w   exceptions_install
-        lea     tune,a0                 ; now, as the drives take two seconds to stop
-        lea     tune_room,a1
+        lea     tape,a0                 ; now, as the drives take two seconds to stop
+        lea     samples_room,a1
+        bsr.s   tape_copy
+        lea     tune,a0
         bsr.w   music_expand
         bsr.w   drives_wait_off
         jsr     loading_end_wait
         bsr.w   interrupts_take
+        lea     samples_room,a0         ; now, as the ROM does not need its memory any more
+        lea     samples_tape,a1
+        bsr.s   tape_copy
 ; The loading screen goes the way of every part: darker, level by level.
         moveq   #FADE_FULL-1,d7
 .fade:  move.w  d7,fade_level
@@ -52,21 +57,33 @@ main:
         bne.s   .fade
 ; The tune and the sequence start in the same frame and are equally long.
         bsr.w   frame_sleep
-        lea     tune_room,a0
+        lea     tune,a0
         bsr.w   music_play
         lea     sequence,a0
         bra.w   sequence_run
+
+; tape_copy: move the tape of samples out of the way.
+;
+; In:       a0.l  the tape; a1.l  where to
+; Changes:  d0, a0, a1
+; Stack:    none beyond the return address
+; Interrupts: safe
+tape_copy:
+        move.w  #(tape_end-tape)/4-1,d0
+.next:  move.l  (a0)+,(a1)+
+        dbra    d0,.next
+        rts
 
 ; What the demo consists of: effect, frames, parameter. It follows the tune, at 85 1/3
 ; frames per bar: the first drop is bars 12 to 28, the second one bars 36 to 48. An effect
 ; starts 35 to 47 frames before its bar, the time it needs to prepare itself, and is there
 ; when the bar begins.
 sequence:
-        dc.l    effect_title,977,0
-        dc.l    effect_tunnel,683,tunnel_view
-        dc.l    effect_tunnel,692,tunnel_star
-        dc.l    effect_stars,685,0
-        dc.l    effect_plasma,1059,0
+        dc.l    effect_title,960,0
+        dc.l    effect_tunnel,696,tunnel_view
+        dc.l    effect_tunnel,696,tunnel_star
+        dc.l    effect_stars,683,0
+        dc.l    effect_plasma,1061,0
         dc.l    0
 
         include "borders.s"
@@ -77,6 +94,7 @@ sequence:
         include "interrupts.s"
         include "music.s"
         include "palette.s"
+        include "samples.s"
         include "screen.s"
 
         include "plasma.s"
@@ -92,19 +110,26 @@ data_start:
         include "title_data.s"
         include "tunnel_data.s"
         even
-tune:
-        incbin  "dubstep.tun"
-tune_end:
-        even
 memory_start:                           ; for the build's memory report
-        dc.l    effect_memory
+        dc.l    effect_memory,samples_room
 stack_end:
         ds.b    STACK_SIZE
 stack_top:
 
-; Behind what is loaded: the tune as it is played, and from the next 256-byte
-; boundary to the end of RAM the memory of the effect that is running.
+; The tune takes twice as much when it is ready to be played, so the tape behind it has to get
+; out of the way first. From the next 256-byte boundary to the end of RAM the memory belongs to
+; the effect that is running. Effects with samples leave the end of it to them.
         cnop    0,256
-tune_room:
+tune:
+        incbin  "dubstep.tun"
+tune_end:
+tape:                                   ; a byte per sample
+        incbin  "samples.tap"
+tape_end:
 TUNE_ROOM_BYTES equ     (tune_end-tune-TUNE_RECORDS)/TUNE_BYTES*PLAY_BYTES
-effect_memory   equ     tune_room+(TUNE_ROOM_BYTES+255)/256*256
+effect_memory   equ     tune+(TUNE_ROOM_BYTES+255)/256*256
+RAM_END         equ     $100000
+samples_room    equ     RAM_END-2*(tape_end-tape)
+; Where the tape stays: right below the demo, in what was the ROM's own memory.
+samples_tape    equ     LOAD_ADDRESS-(tape_end-tape)
+samples_tape_end equ    LOAD_ADDRESS

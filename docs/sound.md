@@ -11,12 +11,16 @@ values for the sound chip, 50 times a second. `music_tick` in
 nothing else. Before that, `music_expand` has laid out the records so that writing
 them is quick.
 
+In the drops the bass and the drums are not made by the chip's own oscillators. They are
+sampled sounds, and the effect on the screen plays them, one sample in every line: "Samples"
+below. Everything else in this section holds for them too.
+
 | | |
 |---|---|
 | Cost | 348 cycles per frame, 0.22%, whatever is played |
 | Disk | 16 bytes per frame: 800 per second, 47 KB per minute |
-| Memory | The same, and 32 bytes per frame for the tune as it is played: 141 KB per minute together |
-| Before the start | `music_expand` takes about 670 cycles per frame of the tune: a third of a second for the present one. The demo does it while it waits for the floppy drive to stop, so it costs no time. |
+| Memory | 32 bytes per frame for the tune as it is played, 94 KB per minute. It is made where the tune was loaded, which needs room for that |
+| Before the start | `music_expand` takes about 813 cycles per frame of the tune: 0.4 seconds for the present one |
 | Interrupts | None of its own. Both vertical blank handlers call it. |
 
 It always takes the same time, also in the frame in which the tune starts again.
@@ -26,16 +30,16 @@ nothing from the effect.
 
 The limits:
 
-- One set of register values per frame. Sounds that need the chip to be written
-  faster (sampled drums, SID voices, sync-buzzer) are not possible. They need a
-  timer interrupt, and none can be served while the borders are open.
+- One set of register values per frame. Sounds that need the chip to be written faster
+  usually need a timer interrupt, and none can be served while the borders are open. The
+  samples do without one, but only an effect that was written for it can play them.
 - The tune is loaded with the rest of the demo, and packed like it (`packing.md`).
 
 ## The routines
 
 | Routine | |
 |---|---|
-| `music_expand` | Makes the tune at `a0` ready to be played, in the room at `a1` |
+| `music_expand` | Makes the tune at `a0` ready to be played, in the same place |
 | `music_play` | Starts the tune at `a0`, made ready, with the next frame |
 | `music_stop` | Silence from the next frame on |
 | `music_position` | `d0.l` = the frame of the tune that is played next |
@@ -63,6 +67,11 @@ with after the last. Then the records:
 | 8-12 | Registers 8 to 12 |
 | 13, 14 | A register number and its value: 13 and the shape if the envelope has to start in this frame, otherwise 12 and its value once more |
 | 15 | Frames since the latest beat |
+
+In a frame with samples voices A and B have no tone, so what the samples need is in the place
+of their periods: byte 0 and 1 are the first sample's place on the tape, byte 3 is how far the
+bass is open, 0 to 15, and bit 6 of byte 7 says that it is such a frame. `music_expand` then
+leaves out the volumes of A and B, which belong to the samples.
 
 Writing register 13 restarts the envelope, so it must not be written in every
 frame. Writing 12 again instead has no effect, and takes the same time.
@@ -99,10 +108,65 @@ Measured, with loading the address and `rts`, for 14 registers:
 The rest was moving on to the next record and looking for the end of the tune. With
 the address of the next record in every record there is no end to look for: 28 cycles.
 
-The price is memory: 128 KiB for the present tune, with 639 KiB still free. The wide
+The price is memory: 128 KiB for the present tune. The wide
 records are made on the ST and not on the host, because on the disk they would add
 to the loading time. If memory gets short, the old player is in the repository's history, in
 the version of phase 7.
+
+## Samples
+
+A voice with neither tone nor noise puts out its volume, and nothing else. So whoever writes
+its volume often enough plays any sound there is. The chip was not made for that: it has 16
+volumes, and they are not evenly spaced.
+
+**When.** The demo has no time for interrupts, but it has a rhythm: every effect opens the same
+borders at the same cycles of every line. So a sample is one more thing to do in each line.
+That is 15,666 samples a second, exactly 313 in each frame, at always the same place in the
+line, and without a timer. It takes 28 cycles of 512 in the tunnels and 36 in the plasma.
+
+**How good.** With one voice there are 16 levels. With two there are 136 different ones, much
+closer together. But two writes are two times the cycles. So there is one write per line, to
+one of the two voices, whichever brings the sum closer to the sound. The build looks for the
+best order of writes (`toWrites` in `tools/sound/levels.ts`), as it can look ahead:
+
+| | Noise below 4 kHz, against the sound |
+|---|---|
+| One voice | -14 dB |
+| Two voices, both in every line | -29.5 dB |
+| Two voices in turns | -15 to -20 dB |
+| Two voices, the better one in each line | -26 to -28 dB |
+
+These are computed for the first version of the sounds, with the levels that gwEm measured on a Mega ST. Played through the table
+Hatari has, which comes from an STF, it is 24 to 25 dB: the two differ a little. So another
+chip may be a little noisier, but not wrong.
+
+**The tape.** `tools/sound/tapes.ts` makes the sounds and puts them one behind the other: 56,652
+samples. In every frame the tune says from which one on the next 313 are played. The ST
+does nothing but that.
+
+- A bass note is one whole wobble, from closed to open and back, in 16 states. Each state is
+  exactly one wave long. So the tune can go through the states at any speed, forwards or
+  backwards, and always go on at the place in the wave where the last frame ended. There are
+  four notes, each in two sounds.
+- *Wobble*: two sawtooths that drift apart, and one an octave higher, through a filter that falls off
+  by 24 dB per octave and rings. *Growl*: a wave bent by another one, through two filters that open like a
+  mouth from "o" to "a". Both have a sine below that stays.
+- Kick and snare have 8 frames each. The bass is silent meanwhile.
+
+**The parts of it.** `src/engine/samples.s`:
+
+| | |
+|---|---|
+| In memory | A byte per sample below the demo, where the ROM's memory was. From there `samples_begin` makes the form that is played, a register number and a volume, 113 KB at the end of RAM. That takes 12 frames, and only when the title has used that memory for itself. |
+| `samples_open` | The first thing in an effect's vertical blank handler: the first sample |
+| `samples_play`, or `movep.w` | One in each line, by the effect |
+| `samples_follow` | What the next frame plays |
+| `samples_close` | The last thing. It leaves the last 5 lines to `samples_hbl`. |
+| `samples_hbl` | The horizontal blank interrupt. The last one sleeps until the next frame begins, so open borders find the CPU in `stop`, whatever it was doing. |
+
+The tunnels and the plasma play samples. The title and the stars do not: where they are, the
+music has none. From one tunnel to the next nobody plays them either, so the track has a bar for the chip
+alone there (`withoutSamples` in `tools/sound/dubstep.ts`).
 
 ## Where music can come from
 
@@ -119,22 +183,33 @@ The question of roadmap phase 7: can the chip do a style that lives on deep, mov
 bass and heavy drums? 48 bars in F minor, 82 seconds, 64 KB. A sixteenth note is
 5 1/3 frames, which makes 140.6 beats a minute, and 256 frames for three bars.
 
+In the drops, voices A and B are the samples:
+
 | Sound | How |
 |---|---|
-| Sub bass | The envelope as an oscillator: a repeating triangle at bass pitch, on a voice with neither tone nor noise. Duller than the chip's square wave: a spectral centre of about 800 Hz against 1,300. |
-| Wobble | A second voice plays a square wave that climbs through the overtones of the bass, 1 to 16 and back, and swells with it. It stands in for the filter the chip does not have. One to four times per beat. |
-| Growl | The wobble with noise at its peak, in the second half of the drops |
-| Scream | A square wave that falls from the 40th overtone to the 6th in one beat |
+| Wobble | The first sound on the tape, one to four rounds per beat |
+| Growl | The second one, in the second half of the drops |
+| Scream | The growl, only closing, and on voice C a square wave that falls from the 40th overtone to the 6th in one beat |
+| Kick, snare | On the tape. Voice C adds noise to the snare |
+| Hi-hats | Noise on voice C |
+| Arpeggio | Voice C, below the growl |
+
+Everywhere else it is the chip as it is:
+
+| Sound | How |
+|---|---|
+| Bass | The envelope as an oscillator: a repeating triangle at bass pitch, on a voice with a square wave of nearly the same pitch, 0.6 Hz higher. The square lets half of each triangle through, and slowly another half, so the sound keeps turning. |
+| Melody, arpeggio | Square waves |
 | Kick | A square wave falling from 240 to 45 Hz in 8 frames, with a click of noise. The bass is silent for its first 3 frames. |
 | Snare, hi-hats | Noise at different pitches, and a short tone under the snare |
 
-Eight bass sounds were tried before (measured in recordings from Hatari). This one
-moved most: its spectral centre goes from about 600 to 2,100 Hz with every wobble, and
-it gets twice as loud. A sawtooth envelope with the sweep on the same voice, the other
-candidate, stays bright all the time.
+The first version made everything like that, also the drops: the wobble was a square wave that climbed
+through the overtones of the bass. One set of registers per frame was enough for it, but it sounded like
+the chip. Loudness in Hatari's recording, as the root mean square of 16-bit samples per second:
 
-One set of registers per frame was enough. The fastest wobble takes 5 1/3 frames.
-Timer effects were not tried: none can be served while the borders are open.
+| | Introduction | Break | Drops |
+|---|---|---|---|
+| With samples | 1,400 to 1,600, then about 3,500 | 2,500 to 4,700 | 5,100 to 8,900 |
 
 Effects follow the kicks and snares that fall on a beat, not the drum rolls, so that
 nothing flashes more than three times a second. A test checks that.
@@ -153,8 +228,7 @@ Research gap 6 asks which player has the best quality, cost and terms.
 Minymiser plays the same kind of data, packed to roughly a tenth. It was not
 measured here. Two things decided against it for now: its time varies, so
 `borders_vbl` cannot take it in, and after the last line only about three scanlines
-are left. And memory is not short: 639 KiB are free. It is the first thing to look
-at if a tune gets too long for the disk.
+are left. It is the first thing to look at if a tune gets too long for the disk.
 
 ## Checking it
 
@@ -169,4 +243,14 @@ pitch and loudness, and can write a WAV file.
 - compares the chip's registers with the tune at ten moments of the engine's test
   program (`engine.md`), under both of its effects.
 
+`tests/integration/demo.test.ts` takes from Hatari's trace what is written to the chip in four frames of
+each effect with samples: one sample in each of the 313 lines, and the same ones as on the
+tape. It looks at the whole round, too: the tune has samples only while such an effect is there.
+
 Hatari's sound is a model of the chip. How a real one sounds was not tested.
+
+## Sources
+
+- gwEm, the measured levels, Alive 9: <https://alive.atari.org/alive9/ymvolum.php>
+- gwEm, about playing samples on this chip, Alive 9: <https://alive.atari.org/alive9/ymsamp.php>
+- RhYMe, a tracker, for what else is done on this chip with timers: <https://rhyme.st/>

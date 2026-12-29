@@ -40,6 +40,7 @@ import {
   starTunnelView,
   tunnelPalettes,
   tunnelProgram,
+  tunnelProgramBefore,
   tunnelTexture,
   tunnelView,
 } from '../../tools/graphics/tunnel.ts';
@@ -253,10 +254,13 @@ test('the program of the tunnel draws every group, and has its switches at the r
     { cycles: 8, at: [476] },
     { cycles: 8, at: [16] },
     { cycles: 16, at: [508] },
+    // A sample, first in the lines before the picture, and in line 34.
+    { cycles: 28, at: [64, 80, 248] },
+    { cycles: 16 },
   ];
   const program = [...tunnelProgram()];
   const registers: (Group | undefined)[] = [];
-  let [cycle, begun, finished] = [248, 0, 0];
+  let [cycle, begun, finished] = [80, 0, 0];
   program.forEach((token, index) => {
     const [kind, low] = [token >> 3, token & 7];
     if (kind === 5) {
@@ -266,6 +270,11 @@ test('the program of the tunnel draws every group, and has its switches at the r
       const before = (program[index - 1] ?? 0) >> 3;
       assert.ok(low === 0 || before === 0 || before > 3, 'no or.l in front of a switch');
       cycle += cycles;
+      if (low === 7) {
+        // Up to here in lines 4 to 33. From here on after the top border.
+        assert.equal(cycle, 80 + 29 * 512 + 28 + 200 + 16);
+        cycle = 248;
+      }
       return;
     }
     const group = registers[low];
@@ -283,8 +292,9 @@ test('the program of the tunnel draws every group, and has its switches at the r
   assert.deepEqual([begun, finished], [groupsPerHalf, groupsPerHalf]);
   // From the first displayed line to the end of the last one that can be seen, 274 in all.
   assert.equal(cycle, 274 * 512 - 4 + 16);
-  // TUNNEL_HALF in src/effects/tunnel.s
-  assert.equal(programBytes(tunnelProgram()), 33_148);
+  // TUNNEL_HALF and TUNNEL_BEFORE in src/effects/tunnel.s
+  assert.equal(programBytes(tunnelProgram()), 38_256);
+  assert.equal(programBytes(tunnelProgramBefore()), 4_868);
 });
 
 test('the plasma has 7 colours in every cycle, as many darker ones, and black for the border', () => {

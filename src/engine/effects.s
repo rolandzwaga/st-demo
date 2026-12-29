@@ -192,6 +192,7 @@ display_black:
         moveq   #0,d0
         bsr.w   palette_fill
         move.l  #vbl_handler,vbl_vector.w
+        clr.w   samples_on              ; now that the handler that sets it is gone
         move.b  #SYNC_50HZ,sync_mode.w
         move.b  #SHIFT_LOW,shift_mode.w
         ; fall through
@@ -200,12 +201,20 @@ display_black:
 ; interrupt that finds the CPU asleep is answered at nearly the same time every
 ; frame, which borders_vbl needs.
 ;
-; Changes:  the condition codes; sets the interrupt level to 3
-; Stack:    none beyond the return address and the exception frame
+; Changes:  the condition codes; sets the interrupt level to 3, or to 1 while samples_hbl plays
+;           the end of each frame (samples.s)
+; Stack:    none beyond the return address and the exception frames
 ; Needs supervisor mode.
 frame_sleep:
+        tst.w   samples_on
+        bne.s   .lines
         stop    #$2300
+.awake: clr.w   samples_awake
         rts
+.line:  stop    #$2100                  ; each line wakes it
+.lines: tst.w   samples_awake           ; set already if this frame's work took too long
+        beq.s   .line
+        bra.s   .awake
 
 sequence_start: ds.l    1
 effect_palette: ds.l    1               ; as its init routine returned it
@@ -213,4 +222,6 @@ sequence_now:   ds.l    1               ; entry that is running
 sequence_due:   ds.l    1               ; _frclock when it has to end
 effect_started: ds.l    1               ; _frclock at its frame 0
 effect_frame:   ds.l    1               ; its current frame
+samples_on:     ds.w    1               ; whether the effect plays samples
+samples_awake:  ds.w    1               ; set by its interrupt handler when a frame has begun
 frames_missed:  ds.l    1               ; frames that came and went during a frame routine

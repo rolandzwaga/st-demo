@@ -9,6 +9,8 @@ import {
   toWav,
 } from '../../tools/sound/recording.ts';
 import { registerTest } from '../../tools/sound/register-test.ts';
+import { levelOf, toWrites, wantedLevel } from '../../tools/sound/levels.ts';
+import { bassAt, drumAt, samplesPerFrame, tape, tapeLength, tapeSound, waveLength } from '../../tools/sound/tapes.ts';
 import { encodeTune, framesPerSecond, tonePeriod, tuneBytes } from '../../tools/sound/tune.ts';
 import type { SoundFrame } from '../../tools/sound/tune.ts';
 
@@ -72,7 +74,7 @@ test('before each drop there is half a bar of silence', () => {
     const silence = dubstep.frames.slice(frameOfBar(drop) - 42, frameOfBar(drop));
     silence.forEach(({ registers }) => assert.deepEqual(registers.slice(8, 11), [0, 0, 0]));
     const first = dubstep.frames[frameOfBar(drop)];
-    assert.ok(first?.registers.slice(8, 11).some((volume) => volume > 0));
+    assert.equal(first?.samples?.from, drumAt('kick', 0));
   });
 });
 
@@ -152,4 +154,56 @@ test('a WAV file has the samples after its 44-byte header', () => {
   assert.equal(wav.length, 48);
   assert.equal(wav.readUInt32LE(24), rate);
   assert.deepEqual([wav.readInt16LE(44), wav.readInt16LE(46)], [1, -2]);
+});
+
+test('a frame with samples says where on the tape they are, and how far the bass is open', () => {
+  const quiet = registers.with(7, 0b011011);
+  const encode = (samples: SoundFrame['samples'], own = quiet) =>
+    encodeTune({ frames: [{ registers: own, ...(samples ? { samples } : {}) }], loop: 0, beats: [] });
+  const record = [...encode({ from: 0x1234, wobble: 9 }).subarray(8, 24)];
+  assert.deepEqual(record.slice(0, 4), [0x12, 0x34, 3, 9]);
+  assert.equal(record[7], 0b1011011);
+  assert.throws(() => encode({ from: 0x10000, wobble: 9 }), /samples from 65536/);
+  assert.throws(() => encode({ from: 0, wobble: 16 }), /wobble 16/);
+  assert.throws(() => encode({ from: 0, wobble: 0 }, registers), /without tone and noise/);
+});
+
+test('the waves of the bass go on where the last frame ended', () => {
+  const starts = dubstep.frames.map(({ samples }) => samples?.from);
+  assert.ok(starts.every((from) => from === undefined || from + samplesPerFrame <= tapeLength));
+  const wave = waveLength(0);
+  const [state, next] = [4, 5];
+  const into = 300;
+  // The place after a frame, and where the next frame begins in the next state.
+  const after = (bassAt('wobble', 0, state, into) + samplesPerFrame - bassAt('wobble', 0, 0, 0)) % wave;
+  assert.equal((into + samplesPerFrame) % wave, after);
+  const sound = tapeSound();
+  const jump = Math.abs(
+    (sound[bassAt('wobble', 0, state, into) + samplesPerFrame] ?? 0) - (sound[bassAt('wobble', 0, next, after)] ?? 0));
+  assert.ok(jump < 0.2, String(jump));
+});
+
+test('the volumes of two voices come close to the sound, though only one changes per sample', () => {
+  const sound = Float64Array.from({ length: 2000 }, (_, index) => 0.8 * Math.sin(index / 25));
+  const writes = toWrites(sound);
+  const volumes = [0, 0];
+  const played = writes.map(({ voice, volume }) => {
+    volumes[voice] = volume;
+    return levelOf(volumes[0] ?? 0, volumes[1] ?? 0);
+  });
+  // What an ear hears of the difference: without most of what is above 2 kHz.
+  const errors = played.map((level, index) => level - wantedLevel(sound[index] ?? 0));
+  const heard = errors.slice(8).map((_, index) => errors.slice(index, index + 8).reduce((sum, error) => sum + error, 0) / 8);
+  const rms = Math.sqrt(heard.reduce((sum, error) => sum + error ** 2, 0) / heard.length);
+  assert.ok(rms < 0.015, String(rms));
+  // Tapes are joined anywhere, so no voice is left alone for long.
+  assert.ok(writes.every((_, index) => index < 5 || new Set(writes.slice(index - 5, index + 1).map(({ voice }) => voice)).size === 2));
+});
+
+test('the tape is one byte per sample', () => {
+  const bytes = tape();
+  assert.equal(bytes.length, tapeLength);
+  assert.equal(bytes.length % 4, 0);
+  assert.ok(bytes.every((byte) => (byte & 0x70) === 0));
+  assert.ok(bytes.subarray(0, samplesPerFrame).every((byte) => (byte & 15) === 0), 'it begins with nothing');
 });

@@ -36,6 +36,7 @@ Last updated: 2026-12-29.
 | 8 | Demo production | M6 | R7 | Done |
 | 9 | Demo in the browser | - | - | Published |
 | 10 | A faster music player | - | - | Done |
+| 11 | Sampled bass and drums | - | - | Done |
 
 The spec's numbered agent tasks (section 15.2) map onto the phases as follows:
 tasks 1 to 3 are phase 0, tasks 4 to 6 are phase 1, task 7 is phase 2, task 8
@@ -392,6 +393,27 @@ checks the same things, and knows the new layout.
 
 Details: `docs/sound.md`.
 
+## Phase 11: sampled bass and drums
+
+Goal: a dubstep track that does not sound like the chip's own square waves. Added on
+2026-12-29; neither planning document has it.
+
+Work:
+
+- [x] Find out what others do with this chip: sync-buzzer, SID voices, samples. Most of it needs
+      timer interrupts, which cannot be served while the borders are open.
+- [x] Compare candidates by ear, in recordings from Hatari: the track as it was, samples on one voice, and
+      on two. A person chose two.
+- [x] Play a sample in every line, in the tunnels and in the plasma, with all borders open, without
+      drawing less.
+- [x] Make the bass and the drums, and give the chip's voices what is left.
+
+Exit criterion, met on 2026-12-29: in Hatari every frame of these effects has 313 samples, one per
+line, and they are those that were made. The pictures still equal their models, and no frame is lost in
+ten minutes.
+
+Details: `docs/sound.md`.
+
 ## Research gaps
 
 The seven gaps of research section 13, and where each is settled:
@@ -404,7 +426,7 @@ The seven gaps of research section 13, and where each is settled:
 | 4 | Which assembler gives the best agent experience | Phase 0 | Closed: rg-asm chosen, comparison dropped |
 | 5 | Usable cycle budget for the first raster routine | Phase 3 | Measured: 158 of 512 cycles per scanline for one colour change |
 | 6 | Which YM2149 player | Phase 6 | Closed: our own, which plays prepared register values (`docs/sound.md`) |
-| 7 | Safest way to reclaim memory after boot | Phase 5 | Closed for now: the ROM's screen is taken, its 62 KiB of low memory is not (`docs/engine.md`) |
+| 7 | Safest way to reclaim memory after boot | Phase 5 | Closed: the ROM's screen is taken, and its low memory from `$22B4` on (`docs/engine.md`) |
 
 Found while building the environment, and not in either document:
 

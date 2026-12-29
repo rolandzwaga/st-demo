@@ -16,6 +16,7 @@ import { debuggerValues } from '../../tools/hatari/log.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import { parseListing } from '../../tools/measure/listing.ts';
 import { pack, toDifferences } from '../../tools/pack/pack.ts';
+import { reaching } from './moments.ts';
 
 let dir = '';
 
@@ -29,13 +30,14 @@ after(async () => {
 
 const hex = (value: number): string => `$${value.toString(16)}`;
 
-/** Boots an image and returns a part of the memory as it is at a frame, and some values. */
+/** Boots an image and returns a part of the memory as it is at a frame, counted from the start or from a moment, and some values. */
 const memoryAt = async (
   name: string,
   image: string,
   frame: number,
   area: { readonly from: number; readonly bytes: number },
   commands: readonly string[] = [],
+  from?: string,
 ) => {
   const outDir = join(dir, name);
   const result = await runHatari(
@@ -43,6 +45,7 @@ const memoryAt = async (
       media: { kind: 'floppy', image },
       display: 'headless',
       frames: frame + 5,
+      ...(from === undefined ? {} : { after: from }),
       actions: [{ frame, debuggerCommands: [`savebin memory.bin ${hex(area.from)} ${hex(area.bytes)}`, ...commands] }],
     },
     { outDir },
@@ -132,10 +135,10 @@ test('the demo is in memory as it was assembled, and needs less than half of it 
   const { image, manifest } = await build({ outDir });
   const code = await readFile(join(outDir, 'payload.bin'));
   const labels = labelAddresses(parseListing(await readFile(join(outDir, 'payload.lst'), 'utf8')));
-  // The code has the demo's variables between its routines, so it is not looked at. If it
-  // were not right, nothing would run.
-  const [from, end] = [labels.get('data_start') ?? 0, labels.get('stack_end') ?? 0];
-  const { memory } = await memoryAt('demo-run', image, 1000, { from, bytes: end - from });
+  // Everything behind the loading screen, in the frame after it has started. So its variables are
+  // what they should be in the beginning as well.
+  const [from, end] = [labels.get('loading_end') ?? 0, labels.get('stack_end') ?? 0];
+  const { memory } = await memoryAt('demo-run', image, 1, { from, bytes: end - from }, [], reaching(labels, 'main'));
   assert.ok(memory.equals(code.subarray(from - defaultLoadAddress, end - defaultLoadAddress)));
   const { payload } = JSON.parse(await readFile(manifest, 'utf8')) as {
     readonly payload: { readonly assembledBytes: number; readonly storedBytes: number };

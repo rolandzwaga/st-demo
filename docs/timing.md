@@ -12,7 +12,7 @@ on:
 
 | Interrupt | Level | |
 |---|---|---|
-| Horizontal blank | 2 | Below our interrupt level, 3, so it does not occur |
+| Horizontal blank | 2 | Below our interrupt level, 3, so it does not occur. Effects with samples let it in for the last 5 lines of a frame (`sound.md`) |
 | Vertical blank | 4 | Ours: counts the frame and plays the music (`sound.md`), 480 cycles plus entry. An effect can put `borders_vbl` in its place, which also counts (`engine.md`). |
 | MFP: 200 Hz clock, keyboard, everything else | 6 | Masked; stays pending |
 
