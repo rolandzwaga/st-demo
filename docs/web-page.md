@@ -29,6 +29,22 @@ To try it locally, serve the directory; it does not work from `file://`:
 npm run build:site && python3 -m http.server --directory build/site
 ```
 
+## Sound
+
+A button turns the sound on and off. It starts off: browsers do not let a page play
+anything before the visitor has clicked.
+
+NeoST makes a block of samples for every frame and calls `neostAudioPush` in our page
+with it: left and right in turns, as floats, at the browser's own sample rate. The page
+plans each block to begin exactly where the one before it ends, a tenth of a second
+ahead. It tells NeoST how much is waiting, and NeoST makes a few samples more or less per
+frame to keep that level. When the page has been in the background, the sound pauses with
+the picture and picks up again.
+
+On 2026-12-29 what the page played was recorded in Chromium and compared with Hatari's
+recording of the same 44 seconds: the same music, still level at the end to within a
+frame, and no gaps.
+
 ## How it is published
 
 The CI workflow (`.github/workflows/ci.yml`) builds the site on every run. On a
@@ -71,9 +87,8 @@ Limits:
 - Tried in Chromium only, at desktop and phone size, and with JSPI (a recent
   WebAssembly feature) switched off. Firefox and Safari were not tried. NeoST's
   notes name recent versions of both as working.
-- The page has no sound, although the demo has music now. NeoST hands its sound to
-  the page, and ours does nothing with it.
 - The findings above are for the test picture. The finished demo was looked at on
   2026-12-29, one round of it: every part appears as in Hatari, with the same borders open.
 - No automatic test opens the page in a browser. The tests check that the site
-  is complete and carries the right floppy image.
+  is complete, carries the right floppy image, and calls only functions that the
+  emulator has.
