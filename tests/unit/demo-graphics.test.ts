@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allOpen, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
+import { allOpen, lineBytes, normal, toOverscanMemory, visible } from '../../tools/graphics/overscan.ts';
+import { toPlanar } from '../../tools/graphics/planar.ts';
 import {
   cycle,
   pentagramField,
@@ -15,7 +16,7 @@ import {
 } from '../../tools/graphics/plasma.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
 import { credits, creditsFont, encodeCredits, quarter, starsAt, starWays } from '../../tools/graphics/stars.ts';
-import { inTitle, loadingPicture, titleBorder, titlePicture } from '../../tools/graphics/title.ts';
+import { inTitle, loadingPicture, titleBorder, titleChanges, titlePicture } from '../../tools/graphics/title.ts';
 import { encodeView, starTunnelView, tunnelPalettes, tunnelTexture, tunnelView } from '../../tools/graphics/tunnel.ts';
 import { fontOrder, fontSheet, logoPalette, smallFont, uncials } from '../../tools/graphics/uncial.ts';
 
@@ -33,13 +34,30 @@ test('the logo fills the ordinary screen, with every colour of an ST palette', (
   assert.equal(logoPalette[0], 0, 'the border is black');
 });
 
-test('the loading screen is the middle of the title, on a boundary of 16 pixels in memory', () => {
-  const [inner, whole] = [loadingPicture(), titlePicture()];
-  const cut = Array.from(
-    { length: inner.pixels.length },
-    (_, index) => whole.pixels[(inTitle.top + Math.floor(index / 320)) * visible.width + inTitle.left + (index % 320)],
+test('nothing on the loading screen is cut off by the edge, so its border does not show', () => {
+  const { pixels } = loadingPicture();
+  const colours = (isThere: (x: number, y: number) => boolean): readonly number[] =>
+    pixels.filter((_, index) => isThere(index % 320, Math.floor(index / 320)));
+  assert.ok(colours((x) => x < 8 || x >= 312).every((colour) => colour === 0), 'left and right');
+  // The circle of the seal closes just within the screen: this is its soft outer edge. The
+  // one brighter pixel is the tip of the T.
+  assert.equal(colours((_, y) => y === 0 || y === 199).filter((colour) => colour > 2).length, 1, 'above and below');
+});
+
+test('the loading screen, the changes and the border make the title, on a boundary of 16 pixels', () => {
+  const [loading, whole] = [toPlanar(loadingPicture()), titlePicture()];
+  const [bytes, first] = [lineBytes(allOpen), 160 + 28 * lineBytes(allOpen) + 24];
+  const memory = toOverscanMemory(whole, allOpen);
+  const changes = signedWordsOf(titleChanges());
+  const places = changes.filter((_, index) => index % 2 === 0);
+  const changed = new Map(
+    places.map((_, index) => [places.slice(0, index + 1).reduce((sum, each) => sum + each, 0), changes[index * 2 + 1]]),
   );
-  assert.deepEqual(cut, inner.pixels);
+  const wrong = Array.from({ length: loading.length / 2 }, (_, index) => index).filter((index) => {
+    const place = first + Math.floor(index / 80) * bytes + (index % 80) * 2;
+    return (changed.get(place) ?? loading.readInt16BE(index * 2)) !== memory.readInt16BE(place);
+  });
+  assert.deepEqual(wrong, []);
   assert.equal((inTitle.left + 4) % 16, 0);
   assert.equal(titleBorder().length, 160 + 28 * 230 + 200 * (230 - 160));
   const text = whole.pixels.slice((normal.top + normal.height) * visible.width);

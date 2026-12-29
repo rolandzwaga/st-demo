@@ -1,14 +1,14 @@
 /**
  * The picture of src/effects/title.s, for a screen with all borders open: the logo, and
  * around it an outer ring of its seal and a glory of rays. The loading screen is the middle
- * of it. Pure.
+ * of it, but there the rays end before the edge, so that the border does not show. Pure.
  */
 
 import { outside, shape } from './blades.ts';
 import { centre, circle, engrave, logo, sign } from './logo.ts';
 import type { Line } from './logo.ts';
 import { allOpen, displayedLines, lineBytes, normal, toOverscanMemory, visible } from './overscan.ts';
-import { drawIndexed } from './planar.ts';
+import { drawIndexed, toPlanar } from './planar.ts';
 import type { Indexed } from './planar.ts';
 import { violet } from './uncial.ts';
 
@@ -56,16 +56,22 @@ const surroundings = (): ((x: number, y: number) => number) => {
   };
 };
 
-const drawing = (): { readonly inner: Indexed; readonly behind: (x: number, y: number) => number } => {
-  const behind = surroundings();
-  return { inner: logo((x, y) => behind(x + inTitle.left, y + inTitle.top)), behind };
+/** The rays of the loading screen: the same ones, running to a point before they reach an edge. */
+const shortRays = (x: number, y: number): number => {
+  const [across, down] = [x + 0.5 - centre.x, y + 0.5 - centre.y];
+  const away = Math.hypot(across, down);
+  const end = Math.min(157, (96 * away) / Math.abs(down));
+  const gone = (away - 100) / (end - 100);
+  if (end <= 101 || gone < 0 || gone >= 1) return 0;
+  const ray = Math.min(1, Math.max(0, 0.5 - outside(rays, x + 0.5, y + 0.5) - 2.2 * gone ** 2));
+  return ray * 0.4 * (1 - gone ** 3);
 };
 
-/** The loading screen: the middle of the title. */
-export const loadingPicture = (): Indexed => drawing().inner;
+export const loadingPicture = (): Indexed => logo(shortRays);
 
 export const titlePicture = (): Indexed => {
-  const { inner, behind } = drawing();
+  const behind = surroundings();
+  const inner = logo((x, y) => behind(x + inTitle.left, y + inTitle.top));
   return drawIndexed(visible.width, visible.height, (x, y) => {
     const [column, line] = [x - inTitle.left, y - inTitle.top];
     return column >= 0 && column < inner.width && line >= 0 && line < inner.height
@@ -74,7 +80,30 @@ export const titlePicture = (): Indexed => {
   });
 };
 
-/** What the title needs besides the loading screen: the lines above it, and what is left and right of it. */
+/**
+ * The words in which the middle of the title differs from the loading screen: how many
+ * bytes each is behind the one before it, in the title's memory, and what it has to be.
+ * The first one counts from the beginning of that memory.
+ */
+export const titleChanges = (): Buffer => {
+  const [memory, loading] = [toOverscanMemory(titlePicture(), allOpen), toPlanar(loadingPicture())];
+  const bytes = lineBytes(allOpen);
+  const first = 160 + (normal.top - 1 - displayedLines(allOpen).start) * bytes + 24;
+  const changed = Array.from({ length: loading.length / 2 }, (_, index) => ({
+    place: first + Math.floor(index / 80) * bytes + (index % 80) * 2,
+    before: loading.readUInt16BE(index * 2),
+  })).filter(({ place, before }) => memory.readUInt16BE(place) !== before);
+  return Buffer.concat(
+    changed.map(({ place }, index) => {
+      const entry = Buffer.alloc(4);
+      entry.writeInt16BE(place - (changed[index - 1]?.place ?? 0));
+      memory.copy(entry, 2, place, place + 2);
+      return entry;
+    }),
+  );
+};
+
+/** What the title needs besides that: the lines above it, and what is left and right of it. */
 export const titleBorder = (): Buffer => {
   const memory = toOverscanMemory(titlePicture(), allOpen);
   const bytes = lineBytes(allOpen);

@@ -30,7 +30,10 @@ that accessibility guidelines name as the limit. Keep it so.
 
 The logo, shown by the boot sector while the rest is still loading: `boot-process.md`.
 It fades out when everything is loaded. Then the title fades in, with the borders open: the
-loading screen is the middle of its picture.
+loading screen is the middle of its picture. Only the rays differ: on the loading screen they
+end in points before the edge, so that nothing is cut off and the border does not show. The
+borders themselves cannot be open then. While the disk is read, the DMA stops the processor for
+32 cycles after every 16 bytes, and the side borders need switches right to 4 cycles.
 
 ## The logo and the letters
 
@@ -67,7 +70,8 @@ frame, and every 8 pixels of it have a height of their own.
   `title_vbl` draws the text for the next picture while it opens the borders of this one, in
   208 of the 274 lines.
 - With the left border open the picture is 4 pixels further left. So the logo is as well,
-  and its words need not be shifted: they are copied from the loading screen.
+  and its words need not be shifted: they are copied from the loading screen,
+  and `title.chg` puts right those in which the rays differ.
 
 What does not always take the same time, such as finding the place in the text, is done by
 `title_frame` between the last line and the next frame.
