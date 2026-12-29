@@ -17,6 +17,11 @@
     display: block; width: 100% !important; height: auto !important;
     background: #000; image-rendering: pixelated;
   }
+  button {
+    margin: .75rem 0 0; padding: .5rem 1rem; font: inherit; color: inherit; cursor: pointer;
+    background: #262a31; border: 1px solid #4a505b; border-radius: .25rem;
+  }
+  button:disabled { opacity: .5; cursor: default; }
   #status { min-height: 1.5em; margin: .5rem 0 1.5rem; color: #a7adb8; }
   footer { font-size: .875rem; color: #a7adb8; }
 </style>
@@ -24,11 +29,12 @@
 <body>
 <h1>Spirits of Doom</h1>
 <canvas id="canvas" width="832" height="552" aria-label="The screen of the emulated Atari ST"></canvas>
+<button id="sound" type="button" disabled>Turn the sound on</button>
 <p id="status" role="status">Loading the emulator…</p>
 <p>
   A demo for the Atari 1040 STFM, written in 68000 assembly. This page starts an
-  emulated ST with the floppy image built from the latest sources. The demo has
-  music too, but this page is silent. Its colours pulse a little over twice a second.
+  emulated ST with the floppy image built from the latest sources. The music
+  starts with the demo; browsers want a click before they play it. The colours pulse a little over twice a second.
 </p>
 <p>
   <a href="https://github.com/rolandzwaga/st-demo">Sources and documentation</a> ·
@@ -58,6 +64,52 @@
     if (!response.ok) throw new Error(path + ': HTTP ' + response.status);
     return new Uint8Array(await response.arrayBuffer());
   };
+  /**
+   * The sound. The emulator makes a block of samples for every frame, once we have told
+   * it our sample rate. Each block is planned to begin where the one before it ends. The
+   * emulator makes a few samples more or less, going by how much is still waiting.
+   */
+  const cushion = 0.1; // seconds
+  const soundButton = document.getElementById('sound');
+  let output; // while the sound is on: an audio context, and the sample at which the next block begins
+
+  const soundOn = () => {
+    const context = new AudioContext();
+    output = { context, next: 0 };
+    context.resume().catch(fail);
+    Module.ccall('neost_audio_open', null, ['number', 'number', 'number', 'number'],
+      [context.sampleRate, cushion * 1000, 0, 0]);
+  };
+  const soundOff = () => {
+    Module.ccall('neost_audio_close', null, [], []);
+    output.context.close();
+    output = undefined;
+  };
+  soundButton.addEventListener('click', () => {
+    (output ? soundOff : soundOn)();
+    soundButton.textContent = output ? 'Turn the sound off' : 'Turn the sound on';
+  });
+
+  /** Called by the emulator: `length` samples each for left and right, in turns, as floats. */
+  window.neostAudioPush = (address, length) => {
+    if (output?.context.state !== 'running') return;
+    const { context } = output;
+    const rate = context.sampleRate;
+    const samples = Module.HEAPF32.subarray(address / 4, address / 4 + 2 * length);
+    const block = context.createBuffer(2, length, rate);
+    [0, 1].forEach((side) =>
+      block.copyToChannel(Float32Array.from({ length }, (_, index) => samples[2 * index + side]), side));
+    const now = Math.round(context.currentTime * rate);
+    // At the start, and after the page has been in the background: leave some room again.
+    const begin = output.next > now ? output.next : now + Math.round(cushion * rate);
+    const source = context.createBufferSource();
+    source.buffer = block;
+    source.connect(context.destination);
+    source.start(begin / rate);
+    output.next = begin + length;
+    Module.ccall('neost_audio_set_queued', null, ['number', 'number'], [output.next - now, 0]);
+  };
+
   const files = Promise.all(['etos192uk.img', 'demo.st'].map(download));
   files.catch(fail);
 
@@ -96,6 +148,7 @@
         // Show the borders too, instead of zooming in on the picture.
         Module.ccall('neost_set_auto_zoom', null, ['number'], [0]);
         Module.callMain(['/st/etos192uk.img', '/st/demo.st']);
+        soundButton.disabled = false;
         say('Running: a 1040 ST with 1 MB. The white screen is the ROM starting; the demo has loaded after about twenty seconds.');
       }).catch(fail);
     },

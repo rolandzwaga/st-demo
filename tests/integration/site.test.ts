@@ -1,6 +1,7 @@
 /**
  * The web site is complete: every file the page asks for is there, and the
- * floppy image and the ROM are the ones the other tests run in Hatari.
+ * floppy image and the ROM are the ones the other tests run in Hatari. The emulator has
+ * the functions the page calls. That the page works, and can be heard, is not tested.
  *
  * Needs the installed toolchain: npm run toolchain:install
  */
@@ -38,6 +39,16 @@ test('the site has every file its page refers to, with the tested floppy image a
     ]);
     const present = await Promise.all(files.map((file) => exists(join(siteDir, file))));
     assert.deepEqual(files.filter((_, index) => present[index] !== true), []);
+
+    // What the page calls in the emulator, and what it waits to be called with.
+    const emulator = await readFile(join(siteDir, 'emulator', 'index.js'), 'utf8');
+    const binary = await readFile(join(siteDir, 'emulator', 'index.wasm'));
+    // An exported function: the length of its name, the name, and a 0.
+    const exports = (name: string): boolean => binary.includes(`${String.fromCharCode(name.length)}${name}\0`);
+    const called = [...page.matchAll(/ccall\('(\w+)'/g)].map((match) => match[1] ?? '');
+    assert.ok(called.includes('neost_audio_open'));
+    assert.deepEqual(called.filter((name) => !exports(name)), []);
+    assert.ok(page.includes('window.neostAudioPush =') && emulator.includes('window.neostAudioPush('));
 
     assert.deepEqual(await readFile(join(siteDir, 'demo.st')), await readFile(image));
     const { sha256, bytes } = pins.emutos.rom;
