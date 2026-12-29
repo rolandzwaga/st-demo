@@ -19,6 +19,7 @@ import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
 import { crossProgram, crossTimes, starsWithCross } from '../../tools/graphics/cross.ts';
 import { faded, fullLevel, levelAt } from '../../tools/graphics/fade.ts';
+import { litPalette } from '../../tools/graphics/lights.ts';
 import { bloodHeights, levelOfLine, withBlood } from '../../tools/graphics/loading.ts';
 import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
@@ -45,7 +46,7 @@ const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
 /** When the title begins, in frames since power-on, or 8 frames earlier: boots differ. */
-const begin = 784;
+const begin = 796;
 
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
@@ -53,10 +54,10 @@ const begin = 784;
  */
 const parts = {
   title: { from: begin + 323, entry: 0, frame: 335 },
-  tunnel: { from: begin + 1220, entry: 1, frame: 230 },
-  starTunnel: { from: begin + 1920, entry: 2, frame: 247 },
-  stars: { from: begin + 2524, entry: 3, frame: 170 },
-  plasma: { from: begin + 3220, entry: 4, frame: 183 },
+  tunnel: { from: begin + 1208, entry: 1, frame: 230 },
+  starTunnel: { from: begin + 1908, entry: 2, frame: 247 },
+  stars: { from: begin + 2512, entry: 3, frame: 170 },
+  plasma: { from: begin + 3208, entry: 4, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -162,7 +163,11 @@ const picture = titlePicture();
 const titleFrame = (frame: number, level: number, eyes: number): Frame => {
   const [strip, wave] = [encodeStrip(scrollText), scrollWave()];
   const [bytes, textTop, highest] = [lineBytes(allOpen), normal.top + normal.height, 231];
-  const palette = logoPalette.map((colour, index) => (index === 15 ? eyes : faded(colour, level)));
+  // The lights are those of the frame itself, the text was drawn in the one before.
+  const palettes = Array.from({ length: displayedLines(allOpen).end }, (_, line) =>
+    litPalette(line, frame + 1).map((colour, index) => (index === 15 ? eyes : faded(colour, level))));
+  // The line at which the bottom border is opened has no time for colours 8 to 15.
+  const without = 229;
   const textAt = (column: number, y: number): number => {
     const down = wave.readInt16BE(2 * ((5 * frame + 6 * Math.floor(column / 8)) & 0xff)) / bytes;
     const line = y - highest - down;
@@ -180,12 +185,18 @@ const titleFrame = (frame: number, level: number, eyes: number): Frame => {
     // With the left border open the picture is 4 pixels further left.
     return y < textTop ? (picture.pixels[y * visible.width + x] ?? 0) : textAt(x + 4, y);
   };
+  const lit = (x: number, y: number): readonly number[] => {
+    const colour = colourAt(x, y);
+    // Colours 1 to 7 of the next line come in while the end of this one is drawn.
+    const ahead = y > 0 && colour > 0 && colour < 8 && x >= 373 + 4 * colour ? 1 : 0;
+    const line = Math.max(0, y - 1) + ahead - (y === without && colour >= 8 ? 1 : 0);
+    return rgbOf(palettes[line]?.[colour] ?? 0);
+  };
   return {
     ...visible,
     rgb: Buffer.from(
       Array.from({ length: visible.width * visible.height }, (_, index) =>
-        rgbOf(palette[colourAt(index % visible.width, Math.floor(index / visible.width))] ?? 0),
-      ).flat(),
+        lit(index % visible.width, Math.floor(index / visible.width))).flat(),
     ),
   };
 };
@@ -359,7 +370,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the five parts, and the title of the next round.
-  const changes = [-77, 920, 1600, 2292, 2983, 4028].map((after) => begin + after);
+  const changes = [-77, 908, 1588, 2280, 2971, 4016].map((after) => begin + after);
   const window = 105;
   const all = await Promise.all(
     changes.map((from) =>

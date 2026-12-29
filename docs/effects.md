@@ -10,7 +10,7 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 977 | 50 | all of it, from the first line to the last | 269 KiB |
+| Title | 977 | 50 | all of it, from the first line to the last | 392 KiB |
 | Tunnel | 683 | 25 | two frames, both from the first line to the last | 319 KiB |
 | Tunnel in the shape of a star | 692 | 25 | the same | 319 KiB |
 | Stars, credits and a cross | 685 | 50 | all of it, from the first line to the last | 329 KiB |
@@ -20,7 +20,7 @@ The changes follow the tune: the tunnels come in on its first drop and the plasm
 the second. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 19 to 47 frames in black. The tunnels, the stars and the plasma
+Preparing a part takes 26 to 47 frames in black. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins.
 
 Where the time goes: cycles of a frame in which the processor waits, out of 160,256, over 20
@@ -28,7 +28,7 @@ frames of each part.
 
 | Part | Waiting | |
 |---|---|---|
-| Title | 74,661 | 47% |
+| Title | 26,153 | 16% |
 | Tunnels | 19,087 | 12% |
 | Stars | 26,474 | 17% |
 | Plasma and a shadow | 46,799 | 29% |
@@ -85,21 +85,36 @@ for the eyes.
 
 ## Title
 
-`src/effects/title.s`. The logo stands still. The text below it moves 4 pixels in every
-frame, and every 8 pixels of it have a height of their own.
+`src/effects/title.s`. The logo stands still, but two lights move over it: a gleam runs down over
+the scarlet metal, and another light goes up over the violet seal. The text below moves 4 pixels
+in every frame, and every 8 pixels of it have a height of their own.
 
-- The text is one long picture in columns of 8 pixels, there twice, the second one
+**The lights** (`tools/graphics/lights.ts`) are 16 new colours in every line. Each light has 32
+degrees, and a list says which one each of 256 lines has. The colours for a degree come from a
+ramp of the logo's own: from black over scarlet to white, and never by way of gold. `title_init`
+writes the colours of every line one after the other, for both lights and for each of the 7 levels
+of a fade, 116 KiB. So `title_vbl` only reads on in two tables, 88 cycles per line, and a light moves
+because it starts at another line.
+
+The goat's eyes still light up on the beat. They are the only thing with colour 15, on 5
+lines. `title_frame` puts their colour into the table where these lines are in the next frame.
+
+**The text**
+
+- It is one long picture in columns of 8 pixels, there twice, the second one
   shifted by 4 pixels. So nothing is shifted while it runs. In the payload every column is there
   only once, with a list of which comes when. `title_init` makes the pictures.
 - `movep.l` puts one line of a column into all four planes at once.
-- All four borders are open, so the text is 412 pixels wide: 52 columns. The side borders
-  need three switches at fixed cycles in every line. A column takes about 1,330 cycles. It is cut
-  into four pieces, and each fits between the left and the right switch of a line. So
-  `title_vbl` draws the text for the next picture while it opens the borders of this one, in
-  208 of the 274 lines.
-- With the left border open the picture is 4 pixels further left. So the logo is as well,
-  and its words need not be shifted: they are copied from the loading screen,
-  and `title.chg` puts right those in which the rays differ.
+- All four borders are open, so the text is 412 pixels wide: 52 columns. `title_vbl` draws them
+  for the next picture while it opens the borders of this one.
+- What the colours leave of a line is 268 cycles in one piece. A column is 32 lines, and 4 to
+  be cleared. It takes 5 lines of the monitor, and fits because the text is read through the stack
+  pointer, six long words at a time. 52 columns take 260 of the 270 lines there are.
+- Where each column goes is worked out before the first line.
+
+With the left border open the picture is 4 pixels further left. So the logo is as well,
+and its words need not be shifted: they are copied from the loading screen,
+and `title.chg` puts right those in which the rays differ.
 
 What does not always take the same time, such as finding the place in the text, is done by
 `title_frame` between the last line and the next frame.
@@ -249,7 +264,7 @@ this, and a test compares it with a capture, pixel by pixel.
 `tests/integration/demo.test.ts` boots the floppy image and checks:
 
 - the logo is there while the disk is still loading;
-- the whole title, its text included, equals its model in twelve frames in a row;
+- the whole title, with its text and its lights, equals its model in twelve frames in a row;
 - each of the 2,048 stars is where its model says, up to the edges of the monitor, and also
   while the cross grows;
 - for more than ten minutes, eight rounds, each part looks the same in every round, no
