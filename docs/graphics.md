@@ -80,3 +80,4 @@ image files: its logo, letters, textures and tables are all drawn by code (`effe
 | `blades.ts` | Tapered strokes with relief, for engravings and the plasma's pentagram |
 | `logo.ts` | The logo, which is also the loading screen |
 | `title.ts`, `scroller.ts`, `stars.ts`, `tunnel.ts`, `plasma.ts` | The data of the effect of that name; `scroller.ts` is the title's text |
+| `cross.ts` | The cross that grows in the starfield: which stars change in which frame |

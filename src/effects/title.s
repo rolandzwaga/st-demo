@@ -10,7 +10,7 @@
 ; text is drawn in between them, a column in 4 lines, all of it always in the same time.
 ;
 ; Parameter: not used
-; Memory:   TITLE_MEMORY: two screens, the second picture of the text, the colours
+; Memory:   TITLE_MEMORY: two screens, the two pictures of the text, the colours
 ; Screen:   all borders open, 230 bytes per line after the first
 ; Interrupt: title_vbl, which takes the CPU until the last line is drawn
 ; PSG:      not used; follows music_beat
@@ -18,11 +18,12 @@
 ; Can be ended at any frame. The text is over after TITLE_LAST*2 frames, and stays away.
 TITLE_LINE      equ     230
 TITLE_SCREEN    equ     249*256         ; the text's wave reaches beyond the last line
-TITLE_TEXT      equ     2*TITLE_SCREEN
 TITLE_COLUMN    equ     32*4            ; bytes
-TITLE_COLUMNS   equ     (title_strip_end-title_strip)/TITLE_COLUMN
+TITLE_COLUMNS   equ     (title_order_end-title_order)/2
 TITLE_SHOWN     equ     52              ; columns on the screen
 TITLE_LAST      equ     TITLE_COLUMNS-TITLE_SHOWN-1 ; first column on the screen, at most
+TITLE_STRIP     equ     2*TITLE_SCREEN  ; the text
+TITLE_TEXT      equ     TITLE_STRIP+TITLE_COLUMNS*TITLE_COLUMN ; and once more
 TITLE_SHADES    equ     TITLE_TEXT+TITLE_COLUMNS*TITLE_COLUMN
 TITLE_EYES      equ     TITLE_SHADES+FADE_FULL*32
 TITLE_GLOW      equ     8
@@ -46,7 +47,7 @@ effect_title:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d5, a2-a4
 ; Stack:    12 bytes beyond the return address
-; Takes:    2.6 million cycles, 16 frames, measured in Hatari
+; Takes:    3.0 million cycles, 20 frames, measured in Hatari
 title_init:
 ; The middle of the picture is the loading screen, but for some words near its edge. The
 ; rest has a file of its own.
@@ -86,11 +87,25 @@ title_init:
         move.l  (a0)+,(a2)+
         dbra    d0,.copy
 
-; The text once more, 4 pixels to the left.
-        lea     title_strip,a0
-        lea     TITLE_COLUMN(a0),a1
+; The text, column by column.
+        lea     title_order,a0
         movea.l a5,a2
-        adda.l  #TITLE_TEXT,a2
+        adda.l  #TITLE_STRIP,a2
+        move.w  #TITLE_COLUMNS-1,d1
+.column: moveq  #0,d0
+        move.w  (a0)+,d0
+        lsl.l   #7,d0                   ; times TITLE_COLUMN
+        lea     title_columns,a1
+        adda.l  d0,a1
+        rept    TITLE_COLUMN/4
+        move.l  (a1)+,(a2)+
+        endr
+        dbra    d1,.column
+
+; And once more, 4 pixels to the left. a2 is there already.
+        movea.l a5,a0
+        adda.l  #TITLE_STRIP,a0
+        lea     TITLE_COLUMN(a0),a1
         move.l  #$f0f0f0f0,d2
         move.l  #$0f0f0f0f,d3
         move.w  #(TITLE_COLUMNS-1)*TITLE_COLUMN/4-1,d1
@@ -131,7 +146,7 @@ title_nothing:
 ; Stack:    4 bytes beyond the return address
 ; Memory:   the video base address; the variables of title_vbl
 ; Interrupts: safe with them on. Has to be done before the next one: see borders.s
-; Takes:    540 cycles, measured in Hatari. There are some 1,700 for it.
+; Takes:    548 cycles, measured in Hatari. There are some 1,700 for it.
 title_frame:
         move.w  d0,d2
         movea.l a5,a0
@@ -152,7 +167,8 @@ title_prepare:
         move.w  d1,title_phase
 
         movea.l a5,a1                   ; even: the first screen, and the text as it is
-        lea     title_strip,a0
+        movea.l a5,a0
+        adda.l  #TITLE_STRIP,a0
         btst    #0,d0
         beq.s   .even
         adda.l  #TITLE_SCREEN,a1        ; odd: the second one, and 4 pixels further on

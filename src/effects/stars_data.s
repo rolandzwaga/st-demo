@@ -3,8 +3,10 @@ stars_colours:
         incbin  "stars.pal"
 stars_ways:                             ; 64 ways of 128 steps, 2 bytes each
         incbin  "stars.way"
-stars_credits:                          ; 4 pages of 80 letters, 4 bytes each
+stars_credits:                          ; 3 pages of 80 letters, 4 bytes each
         incbin  "stars.txt"
+stars_cross_data:                       ; frame by frame: what the cross changes
+        incbin  "stars.crs"
 stars_font:                             ; 64 bytes per character
         incbin  "stars.fnt"
 stars_blank:                            ; a space

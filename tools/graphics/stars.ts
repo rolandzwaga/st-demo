@@ -9,6 +9,8 @@ export const ways = 64;
 /** Frames a star takes from the middle to the edge. */
 export const steps = 128;
 export const starsOnWay = 8;
+/** After as many frames each star is where the one before it on its way was. */
+export const pictures = steps / starsOnWay;
 /** Pixels and lines from the middle of a screen with open borders to its edge. */
 export const quarter = { width: 206, height: 136 } as const;
 
@@ -34,17 +36,18 @@ export const starWays = (): Buffer =>
   );
 
 /** Where src/effects/stars.s has a star `right` of the middle of its picture and `down`, in a capture. */
-const middle = { x: 206, y: 137 } as const;
+export const middle = { x: 206, y: 137 } as const;
+export const starCount = ways * 4 * starsOnWay;
 
 export type Star = { readonly x: number; readonly y: number; readonly isBright: boolean };
 
-/** All stars as the effect draws them in a frame: what the tests hold it to. */
+/** All stars in a frame, in the order of the lists; they repeat every 16 frames, but for which is which. */
 export const starsAt = (frame: number): readonly Star[] => {
   const table = starWays();
-  return Array.from({ length: ways * 4 * starsOnWay }, (_, index) => {
+  return Array.from({ length: starCount }, (_, index) => {
     const own = Math.floor(index / starsOnWay);
     const [way, mirror] = [Math.floor(own / 4), own % 4];
-    const step = (37 * own + frame + (index % starsOnWay) * (steps / starsOnWay)) % steps;
+    const step = (37 * own + (frame % pictures) + (index % starsOnWay) * pictures) % steps;
     const [right = 0, down = 0] = table.subarray((way * steps + step) * 2);
     return {
       x: mirror === 0 || mirror === 3 ? middle.x + right : middle.x - 1 - right,
@@ -61,8 +64,7 @@ const lineStep = 24;
 
 /** Six lines of up to 20 characters each. */
 export const credits: readonly (readonly string[])[] = [
-  ['* SPIRITS OF DOOM *', '', 'CODE, MUSIC & PIXELS', 'BY MAN AND MACHINE', '', 'ANNO 2026'],
-  ['OUR LOGO BOWS DEEPLY', 'TO THE ART OF', '', '* TANIS *', '', 'OF THE CAREBEARS'],
+  ['* SPIRITS OF DOOM *', 'CODE, MUSIC & PIXELS', 'BY MAN AND MACHINE', '', 'OUR LOGO BOWS DEEPLY', 'TO * TANIS * OF TCB'],
   ['HELLISH GREETINGS TO', 'TCB * TEX * ULM', 'DELTA FORCE', 'ST CONNEXION', 'LEVEL 16', 'AND ALL THE UNDEAD'],
   ['2048 STARS', '50 TIMES A SECOND', 'ON 8 MHZ', '', 'NOW HOLD ON', 'TO YOUR SOUL!'],
 ];

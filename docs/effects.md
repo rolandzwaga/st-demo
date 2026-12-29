@@ -10,10 +10,10 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 990 | 50 | all of it, from the first line to the last | 197 KiB |
+| Title | 990 | 50 | all of it, from the first line to the last | 269 KiB |
 | Tunnel | 683 | 25 | 83% of each of two frames | 493 KiB |
 | Tunnel in the shape of a star | 679 | 25 | the same | 493 KiB |
-| Stars and credits | 700 | 50 | all of it, from the first line to the last | 320 KiB |
+| Stars, credits and a cross | 700 | 50 | all of it, from the first line to the last | 329 KiB |
 | Plasma | 1,044 | 50 | all of it, from the first line to the last | 44 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
@@ -62,7 +62,8 @@ for the eyes.
 frame, and every 8 pixels of it have a height of their own.
 
 - The text is one long picture in columns of 8 pixels, there twice, the second one
-  shifted by 4 pixels. So nothing is shifted while it runs.
+  shifted by 4 pixels. So nothing is shifted while it runs. In the payload every column is there
+  only once, with a list of which comes when. `title_init` makes the pictures.
 - `movep.l` puts one line of a column into all four planes at once.
 - All four borders are open, so the text is 412 pixels wide: 52 columns. The side borders
   need three switches at fixed cycles in every line. A column takes about 1,330 cycles. It is cut
@@ -117,6 +118,27 @@ other. Two letters are drawn in every frame, before the first line. When there a
 ones, the last two are drawn once more, so that it always takes the same time. A page is wiped
 by drawing spaces.
 
+### The cross
+
+After the credits a cross grows from the middle, upside down. It is never drawn. The stars
+behind it are missing, others fly off its edge, and that is all there is to see of it.
+
+`tools/graphics/cross.ts` works out beforehand which stars that are, 40 KB for 236 frames.
+There are lists for 16 pictures, and each comes round every 16 frames. Just before a
+picture is drawn, `stars_change` changes its lists:
+
+- A star that goes loses its bit. It is still "drawn", but nothing appears.
+- A star that has gone can come back as a spark: it gets another place, off the edge of
+  the cross. The next pictures have it a little further away, for 32 frames.
+
+At most 64 stars go in a frame and 40 get another place. Where the cross would cover too many at
+once, some go a round earlier. `stars_change` always takes 9,424 cycles, by waiting for
+those that are not there, and runs before the first line, where there was nothing to do.
+So there are as many stars per second as without the cross, less those that are behind it.
+
+What shows the shape best is the edge. Without the sparks it would hardly be seen where
+there are few stars, at the ends of the beams, so these get twice as many.
+
 ## Plasma
 
 `src/effects/plasma.s`. All four borders open and all 16 colours rewritten in every line.
@@ -160,7 +182,8 @@ this, and a test compares it with a capture, pixel by pixel.
 
 - the logo is there while the disk is still loading;
 - the whole title, its text included, equals its model in twelve frames in a row;
-- each of the 2,048 stars is where its model says, up to the edges of the monitor;
+- each of the 2,048 stars is where its model says, up to the edges of the monitor, and also
+  while the cross grows;
 - for more than ten minutes, eight rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
 - the plasma equals its model, and the other parts their golden frames;

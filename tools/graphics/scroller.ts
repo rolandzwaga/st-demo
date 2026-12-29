@@ -67,6 +67,17 @@ export const encodeStrip = (text: string): Buffer => {
   return strip;
 };
 
+/** The columns of a strip, each once, and for every place in the strip the number of its column. */
+export const stripColumns = (strip: Buffer): { readonly columns: Buffer; readonly order: Buffer } => {
+  const size = stripHeight * 4;
+  const all = Array.from({ length: strip.length / size }, (_, index) => strip.subarray(index * size, (index + 1) * size));
+  const numbers = new Map([...new Set(all.map((column) => column.toString('latin1')))].map((key, index) => [key, index] as const));
+  return {
+    columns: Buffer.concat([...numbers.keys()].map((key) => Buffer.from(key, 'latin1'))),
+    order: encodeTable({ entry: 'word', length: all.length, valueAt: (index) => numbers.get(all[index]?.toString('latin1') ?? '') ?? 0 }),
+  };
+};
+
 /** How far down the text is, in lines of a screen with open borders. */
 export const scrollWave = (): Buffer =>
   encodeTable({
