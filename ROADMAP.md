@@ -321,8 +321,8 @@ Work:
 - [x] The letters of the title are beamed onto it, in the time that was left before the first line.
 - [x] A loading screen, shown while the rest loads.
 - [x] Everything packed, which makes loading more than 8 seconds shorter (`docs/packing.md`).
-- [x] A logo and a font for Spirits of Doom, in a style learnt from Tanis of The
-      Carebears, drawn by code.
+- [x] A logo and a font for Spirits of Doom, drawn by code. The font is in a style learnt from Tanis of
+      The Carebears; the logo was too at first, and is now of folded steel, a design of its own.
 - [x] Soak test longer than ten minutes, covering transitions and music: eight
       rounds of the demo, without a lost frame.
 - [x] Release package (spec section 20). The sources, build scripts, asset tools, pins

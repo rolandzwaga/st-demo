@@ -10,7 +10,7 @@ as its tune, and then starts again.
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 932 | 50 | all of it, from the first line to the last | 434 KiB |
+| Title | 932 | 50 | all of it, from the first line to the last | 437 KiB |
 | Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
 | Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
 | Stars, credits and a cross | 654 | 50 | all of it, from the first line to the last | 329 KiB |
@@ -72,20 +72,31 @@ borders themselves cannot be open then. While the disk is read, the DMA stops th
 Drawn by code, in `tools/graphics/`; no image file and no other artist's picture is in the
 repository.
 
-The style is a bow to Tanis of The Carebears, above all to the logo of their Flashback
-demo. What was taken from looking at it is how it is lit, not its shapes:
+**The logo** is folded steel (`folded.ts`). A letter is one strip of polished metal, or two, folded flat
+wherever it turns, as one folds a strip of paper:
+
+- A fold is square to the line that halves the corner. So both pieces end at it, and the outer corner
+  is cut off.
+- After each fold the strip shows its other side. The front is turned to the light, the back away from it.
+- It lies on what came before, with a dark line around it and a shadow down to the right.
+- It mirrors sharp streaks of glare, with the dark right behind them, and is still round next to a fold.
+- The ends are cut to a point.
+
+Behind it, in cold violet, is something engraved: a seal with a pentagram and a goat
+(`logo.ts`), and in the borders an outer ring of the seal with rays (`title.ts`).
+
+**The text** has other letters. Their style is a bow to Tanis of The Carebears, above all to the logo of their
+Flashback demo. What was taken from looking at it is how it is lit, not its shapes:
 
 - A letter is a ribbon of polished metal, scarlet here, seen almost from its edge (`ribbon.ts`).
 - The front edge is a thin line, white at its core.
 - The side sweeps away behind it: wide where the stroke is upright, nothing where it is
   level.
 - The side reflects hard bands of light and dark, with a checkerboard in between.
-- Behind it, in cold violet, is something engraved: a seal with a pentagram and a goat
-  (`logo.ts`), and in the borders an outer ring of the seal with rays (`title.ts`).
 
-The letters are uncials, the hand of old church books (`uncial.ts`), so that they suit the
-theme and stay readable. The same shapes make the logo, the text of the title, and the
-small font of the credits. They share one palette: 7 colours of violet, 8 of scarlet, and red
+These letters are uncials, the hand of old church books (`uncial.ts`), so that they suit the
+theme and stay readable. The same shapes make the text of the title and the
+small font of the credits. They and the logo share one palette: 7 colours of violet, 8 of scarlet, and red
 for the eyes.
 
 ## Title
@@ -102,8 +113,8 @@ writes the colours of every line one after the other, for both lights and for ea
 of a fade, 116 KiB. So `title_vbl` only reads on in two tables, 88 cycles per line, and a light moves
 because it starts at another line.
 
-**The beam** (`tools/graphics/beam.ts`) begins after half a second and takes 9.8 seconds. The letters come
-two lines at a time, 471 pairs of lines, scattered over each letter. In every frame one more sets out.
+**The beam** (`tools/graphics/beam.ts`) begins after half a second and takes 10.4 seconds. The letters come
+two lines at a time, 505 pairs of lines, scattered over each letter. In every frame one more sets out.
 
 - For 16 frames a pair is only a ghost of its lower line. It sways, by up to 12 pixels at first and
   less and less. The wave is 43 lines long, and goes by once in a beat.
@@ -114,11 +125,11 @@ two lines at a time, 471 pairs of lines, scattered over each letter. In every fr
   counts on it. So there is no shift by a number of bits, which takes longer the further it goes, but a
   multiplication by a power of two. Before the first pair and after the last one, empty
   pairs take as long as real ones.
-- The disk has only what the letters hide of the seal, 7.5 KB, packed to 5.8. `title_bare` puts
+- The disk has only what the letters hide of the seal, 7.5 KB, packed to 5.7. `title_bare` puts
   that into the loading screen's picture, and what it takes out are the letters, which it
   scatters as well.
 
-That is more memory than one finished picture needed: 42 KiB while the title runs and 11 KiB in
+That is more memory than one finished picture needed: 45 KiB while the title runs and 11 KiB in
 the payload, and 14 sectors more on the disk.
 
 The goat's eyes still light up on the beat. They have colour 15 for themselves, on 5
@@ -320,7 +331,7 @@ Looked at for this, as descriptions and pictures only; no code was taken:
   [a history of fullscreen demos](https://aldabase.com/atari-st-fullscreen-demos-history/),
   [The Carebears' fullscreen in the Cuddly Demos](https://aldabase.com/2016/01/15/fullscreen-by-the-carebears-cuddly-demo/).
 - [The Flashback demo](https://www.atarimania.com/games/atari-st-demos-flashback-22137), for
-  its logo.
+  its logo, which the letters of the text learnt from.
 
 What this demo does not try is moving a large picture with all borders open, "sync
 scrolling". It changes the length of lines to do that, which differs between machines, and

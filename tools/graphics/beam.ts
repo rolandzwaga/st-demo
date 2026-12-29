@@ -27,11 +27,14 @@ type Cell = { readonly left: number; readonly right: number; readonly top: numbe
 const row = (top: number, bottom: number, columns: readonly (readonly [number, number])[]): readonly Cell[] =>
   columns.map(([left, right]) => ({ left, right, top, bottom }));
 
-/** Every letter, in the order in which they come. The M is too wide and comes in halves. */
+/**
+ * Every letter, in the order in which they come. The M is too wide and comes in halves. Where the tips of
+ * two letters pass each other, a tip comes with the letter whose columns it is in.
+ */
 export const cells: readonly Cell[] = [
-  ...row(0, 71, [[19, 63], [64, 115], [116, 133], [134, 186], [187, 206], [207, 253], [254, 300]]),
-  ...row(79, 122, [[74, 103], [216, 244]]),
-  ...row(129, 198, [[38, 87], [88, 143], [144, 198], [199, 242], [243, 285]]),
+  ...row(0, 75, [[10, 63], [64, 111], [112, 133], [134, 183], [184, 199], [200, 255], [256, 307]]),
+  ...row(78, 121, [[70, 104], [212, 251]]),
+  ...row(122, 199, [[32, 95], [96, 150], [151, 203], [204, 241], [242, 283]]),
 ];
 
 type Pair = { readonly cell: Cell; readonly line: number };

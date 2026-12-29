@@ -1,21 +1,20 @@
 /**
- * The logo of Spirits of Doom: uncial letters of twisted scarlet metal before an engraved
- * seal in cold violet, the pentagram with the goat. Drawn for this project in homage to
- * the logos of Tanis of The Carebears, above all the one of the Flashback demo; nothing
- * is taken from them but the manner. Pure.
+ * The logo of Spirits of Doom: letters of folded scarlet steel (folded.ts) before an engraved
+ * seal in cold violet, the pentagram with the goat. Pure.
  */
 
+import { steel } from './folded.ts';
+import type { FoldedWord } from './folded.ts';
 import { lowRes } from './planar.ts';
 import type { Indexed } from './planar.ts';
-import { polish } from './ribbon.ts';
-import { polishing, red, violet, word } from './uncial.ts';
-import type { Word } from './uncial.ts';
+import { red, scarlet, violet } from './uncial.ts';
 
-const words: readonly Word[] = [
-  { text: 'SPIRITS', middle: 160, top: 5, scale: 0.97, gap: 4 },
-  { text: 'DOOM', middle: 160, top: 132, scale: 0.97, gap: 8 },
-  { text: 'O', middle: 89, top: 82, scale: 0.55, gap: 0 },
-  { text: 'F', middle: 231, top: 82, scale: 0.55, gap: 0 },
+/** Each word has lines of its own, and a margin to the left and the right: beam.ts needs both. */
+const words: readonly FoldedWord[] = [
+  { text: 'SPIRITS', middle: 160, top: 5, scale: 0.89, gap: 11 },
+  { text: 'DOOM', middle: 162, top: 132, scale: 0.9, gap: 14 },
+  { text: 'O', middle: 88, top: 84, scale: 0.56, gap: 0 },
+  { text: 'F', middle: 232, top: 80, scale: 0.56, gap: 0 },
 ];
 
 export const centre = { x: 160, y: 100 };
@@ -136,7 +135,7 @@ export const engrave = (lines: readonly Line[], { width, height }: Size = lowRes
  * what is behind its letters.
  */
 export const logo = (backdrop: (x: number, y: number) => number, hasLetters = true): Indexed => {
-  const letters = (hasLetters ? words : []).map((each) => polish(word(each), polishing(each.scale)));
+  const letters = (hasLetters ? words : []).map((each) => steel(each, { ramp: scarlet, outline: 0 }));
   const [ground, head] = [engrave(seal), engrave(goatLines)];
   /** The face, with the light from the left: hatched like an etching. Below 0 is outside. */
   const face = (x: number, y: number): number => {
