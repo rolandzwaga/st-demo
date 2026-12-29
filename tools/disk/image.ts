@@ -1,22 +1,25 @@
 /**
  * Makes the bootable floppy image, and checks one.
  *
- * The payload lies in consecutive sectors from the start of the data area, so
- * that the boot sector can load it without knowing about files. It is entered
- * in the directory as one file all the same: the disk mounts as a normal one,
- * and nothing that writes to it will take the payload's sectors for free.
+ * The payload lies in the data area, in all sectors but the first of each side
+ * (`payloadSectors`), so that the boot sector can load it without knowing about
+ * files. All of them, the empty ones too, are entered in the directory as one file:
+ * the disk mounts as a normal one, and nothing that writes to it will take the
+ * payload's sectors for free.
  */
 
 import {
   biosParameters,
   bootChecksum,
   bootOffsets,
-  clusterCount,
   fatCount,
   firstDataSector,
+  firstPayloadSector,
   firstRootSector,
   imageBytes,
+  maxPayloadSectors,
   mediaDescriptor,
+  payloadSectors,
   reservedSectors,
   sectorBytes,
   sectorsPerCluster,
@@ -39,7 +42,7 @@ export type ImageParts = {
 
 /** The first byte after 1 MiB of RAM. The boot sector checks what is really free. */
 const ramEnd = 0x100000;
-const maxPayloadBytes = clusterCount * sectorsPerCluster * sectorBytes;
+const maxPayloadBytes = maxPayloadSectors * sectorBytes;
 
 const oemName = 'Loader';
 const loadSectors = 1;
@@ -140,7 +143,7 @@ const loaderFields = ({ payload, loadAddress, firstPart = 0 }: ImageParts): Buff
   const fields = Buffer.alloc(bootOffsets.code - bootOffsets.loadMode);
   const at = (offset: number): number => offset - bootOffsets.loadMode;
   fields.writeUInt16BE(loadSectors, at(bootOffsets.loadMode));
-  fields.writeUInt16BE(firstDataSector, at(bootOffsets.firstSector));
+  fields.writeUInt16BE(firstPayloadSector, at(bootOffsets.firstSector));
   fields.writeUInt16BE(payload.length / sectorBytes, at(bootOffsets.sectorCount));
   fields.writeUInt32BE(loadAddress, at(bootOffsets.loadAddress));
   fields.writeUInt16BE(firstPart, at(bootOffsets.firstPart));
@@ -174,22 +177,41 @@ const finishedBootSector = (parts: ImageParts): Buffer => {
   return Buffer.concat([unsummed.subarray(0, bootOffsets.checksum), correction]);
 };
 
+/** The data area up to the payload's last sector: the content of the file. */
+const fileOf = (payload: Buffer): Buffer => {
+  const places = payloadSectors(firstPayloadSector, payload.length / sectorBytes);
+  const end = (places.at(-1) ?? firstDataSector) + 1;
+  const file = Buffer.alloc((end - firstDataSector) * sectorBytes);
+  places.forEach((sector, index) =>
+    payload.copy(file, (sector - firstDataSector) * sectorBytes, index * sectorBytes, (index + 1) * sectorBytes),
+  );
+  return file;
+};
+
 /** The complete image. Throws on parts that would not make a working disk. */
 export const buildImage = (parts: ImageParts): Buffer => {
   const problems = partsProblems(parts);
   if (problems.length > 0) throw new Error(`Cannot build the image:\n  ${problems.join('\n  ')}`);
-  const { payload } = parts;
+  const file = fileOf(parts.payload);
   const fat = sectors(
     sectorsPerFat,
-    fatFor(Math.ceil(payload.length / (sectorsPerCluster * sectorBytes))),
+    fatFor(Math.ceil(file.length / (sectorsPerCluster * sectorBytes))),
   );
   return Buffer.concat([
     finishedBootSector(parts),
     ...Array.from({ length: fatCount }, () => fat),
-    sectors(firstDataSector - firstRootSector, directoryEntry(payload.length)),
-    sectors(totalSectors - firstDataSector, payload),
+    sectors(firstDataSector - firstRootSector, directoryEntry(file.length)),
+    sectors(totalSectors - firstDataSector, file),
   ]);
 };
+
+/** The payload, put together from the sectors that the boot sector's fields name. */
+export const payloadOf = (image: Buffer): Buffer =>
+  Buffer.concat(
+    payloadSectors(image.readUInt16BE(bootOffsets.firstSector), image.readUInt16BE(bootOffsets.sectorCount)).map(
+      (sector) => image.subarray(sector * sectorBytes, (sector + 1) * sectorBytes),
+    ),
+  );
 
 /**
  * What is wrong with an image, judged from its bytes alone; empty when it is a
@@ -205,8 +227,8 @@ export const imageProblems = (image: Buffer): readonly string[] => {
   const first = boot.readUInt16BE(bootOffsets.firstSector);
   const count = boot.readUInt16BE(bootOffsets.sectorCount);
   const firstPart = boot.readUInt16BE(bootOffsets.firstPart);
-  const inDataArea = first >= firstDataSector && count > 0 && first + count <= totalSectors;
-  const payload = image.subarray(first * sectorBytes, (first + count) * sectorBytes);
+  const inDataArea = first >= firstDataSector && count > 0 && (payloadSectors(first, count).at(-1) ?? 0) < totalSectors;
+  const payload = payloadOf(image);
   const fat = (copy: number): Buffer =>
     image.subarray(
       (reservedSectors + copy * sectorsPerFat) * sectorBytes,

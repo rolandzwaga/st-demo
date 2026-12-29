@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assemble } from '../asm/assemble.ts';
 import type { AssemblySpec } from '../asm/plan.ts';
-import { bootOffsets, firstDataSector, sectorBytes } from '../disk/format.ts';
+import { bootOffsets, firstPayloadSector, sectorBytes } from '../disk/format.ts';
 import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealParts, sealPayload } from '../disk/payload.ts';
 import { fadeTable } from '../graphics/fade.ts';
@@ -310,7 +310,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
           assembledBytes: code.length,
           storedBytes,
           ...digestOf(payload),
-          firstSector: firstDataSector,
+          firstSector: firstPayloadSector,
           sectorCount,
           loadAddress: hex(loadedAt),
           endAddress: hex(endAddress),
@@ -332,7 +332,7 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
     manifest,
     report: [
       `boot sector  ${bootSector.length} bytes, ${bootFree} free`,
-      `payload      ${code.length} bytes${firstPart === undefined ? '' : `, packed to ${storedBytes},`} in ${sectorCount} sectors from ${firstDataSector}, loaded at ${hex(loadedAt)}-${hex(endAddress)}`,
+      `payload      ${code.length} bytes${firstPart === undefined ? '' : `, packed to ${storedBytes},`} in ${sectorCount} sectors from ${firstPayloadSector}, loaded at ${hex(loadedAt)}-${hex(endAddress)}`,
       ...(memory === undefined ? [] : memoryReport(memory)),
       `image        ${image}`,
       `manifest     ${manifest}`,

@@ -51,10 +51,11 @@ it, and shows how much of the disk has been read. When it passes the eyes, they 
   also in the middle of a sector. Reading it costs the loader nothing.
 - **The disk takes the blood up to line 150 of 200.** Unpacking, and waiting for the drive to stop,
   take it to the top. If the disk has to try again, the blood waits as well, and only the waves go on.
-- **It has to be short.** The ROM reads sector by sector, and has the time between two of them to
+- **It has to be short.** EmuTOS reads sector by sector, and has the time between two of them to
   ask for the next one. If it is late, a whole turn of the disk is lost. The first version took
   9,300 cycles, and most boots lost turns. In Hatari with EmuTOS, 8,000 cycles do no harm and
-  11,000 do. It takes 4,800 now. How patient the ROM of an ST is has not been tried.
+  11,000 do. It takes 4,800 now. An original TOS has the disk controller read a whole side at
+  once, so there it matters only where a side begins, and 32,000 cycles are allowed (`boot-process.md`).
 
 It fades out when everything is loaded. Then the title fades in, with the borders open: the
 loading screen is the middle of its picture. Only the rays differ: on the loading screen they

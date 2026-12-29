@@ -25,21 +25,22 @@ with EmuTOS 1.4 UK under the project's machine profile.
 | Measured, in frames since power-on | |
 |---|---|
 | The ROM's own screen, white | until about 340, 7 seconds |
-| Black, then the loading screen | 392 or 400, 8 seconds |
-| Everything is loaded | about 650, 13 seconds |
-| It is unpacked, and the drive has stopped | about 735 |
-| The first effect | 790 to 800, 16 seconds; it differs from boot to boot |
+| Black, then the loading screen | 401 to 410, 8 seconds |
+| Everything is loaded | about 695, 14 seconds |
+| It is unpacked, and the drive has stopped | about 775 |
+| The first effect | 826 to 834, 16.5 seconds; it differs from boot to boot |
 
 With an original TOS 1.00 or 1.04 UK, also in Hatari, the loading screen is there earlier, at 285
-to 295, but everything is loaded only at about 790, and the first effect comes at 927 to 942. While the
-loading screen shows, 228 sectors are read, 25 sides of a track. That takes 10 seconds instead of
-5: about two turns of the disk for each side instead of one. Why has not been looked into.
+to 295. Everything was loaded only at about 790 there, and the first effect came at 927 to 942: each
+side of the disk took two turns instead of one. That was before the first sector of each side was
+left empty, which is against just that ("One turn for each side", below). It has not been
+measured with these ROMs since.
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.
 
 There is no second-stage loader: what unpacks the demo does not load anything. Loading,
-error handling and payload validation fit into the boot sector, with 208 bytes to spare.
+error handling and payload validation fit into the boot sector, with 204 bytes to spare.
 
 The ROM does not load anything beyond the boot sector, and it does not look at
 the conventional "Loader" fields in it. Those fields only have the meaning that
@@ -68,11 +69,32 @@ Everything that can go wrong fills the whole screen with one colour:
 | 0 | Boot sector |
 | 1-5, 6-10 | Two copies of the FAT |
 | 11-17 | Root directory, 112 entries |
-| 18-1439 | Data. The payload starts at 18 and is contiguous. |
+| 18-1439 | Data. The payload is here from 19 on, in all sectors but the first of each side. |
 
 It is a normal TOS disk. The payload is also a file on it, `DEMO.BIN`,
 read-only, so that anything that writes to the disk leaves its sectors alone.
-The boot sector does not use the file; it goes by sector numbers.
+The empty sectors are part of the file. The boot sector does not use it; it goes by sector numbers.
+
+### One turn for each side
+
+An original TOS reads all sectors of a side with one command. Before that it has the disk
+controller seek the track and check it, even if the head is there already (*Atari ST
+Internals*, pages 316 to 332). The controller checks by the next sector header that comes by.
+After the last sector of one side that is the header of sector 1 of the other, so a command to read
+sector 1 comes just too late, and waits a whole turn of the disk, 0.2 seconds.
+
+So sector 1 is empty, and the payload begins in sector 2 of each side. For that one the ROM is in
+time. Measured in Hatari, from the loading screen on, with EmuTOS and with a copy of the
+original's way to read, made after the listing:
+
+| | EmuTOS | The original's way |
+|---|---|---|
+| Nine sectors of each side | 263 frames | 513 frames |
+| Eight sectors, without the first | 291 frames | 291 frames |
+
+The ROM may begin with a side 32,000 cycles late, 4 ms, and still be in time. With 48,000 it is not.
+On a real drive this also depends on how the disk was formatted. To miss the sector costs time and
+nothing else. A test checks the time; it is of use with an original TOS (`hatari-testing.md`).
 
 The boot sector:
 
@@ -84,7 +106,7 @@ The boot sector:
 | `$0B`-`$1D` | BIOS parameters, Intel byte order | The standard ones for this format |
 | `$1E` | `execflg` | 0, unused |
 | `$20` | `ldmode` | 1: load sectors, not a file |
-| `$22` | `ssect`, first sector | 18 |
+| `$22` | `ssect`, first sector | 19 |
 | `$24` | `sectcnt`, number of sectors | |
 | `$26` | `ldaddr`, load address | `$6DC00`, behind the unpacked demo |
 | `$2A` | `fatbuf` | 0, unused |

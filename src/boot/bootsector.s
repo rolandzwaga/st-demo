@@ -18,7 +18,8 @@
 
         include "atari.i"
 
-SECTORS_PER_SIDE equ    9               ; the disk builder makes no other format
+SECTORS_PER_SIDE equ    9               ; the disk builder makes no other format, and
+                                        ; leaves the first sector of each side empty
 SECTOR_SHIFT    equ     9               ; 512 bytes
 ATTEMPTS        equ     3
 
@@ -60,10 +61,13 @@ boot:                                   ; $3A
         bhi.w   stop
 
 ; Read it, one side of one track at a time. XBIOS keeps d3-d7 and a3-a6.
+;
+; The first sector of a side is skipped. Before it reads, the ROM has the disk controller check
+; the track, by the next header that comes by. After the last sector of the side before that is
+; the one of sector 1. An original TOS (Atari ST Internals, pages 316 to 332) would then wait a
+; whole turn for that sector, but is in time for sector 2.
         move.w  ssect(pc),d4            ; d4.w  next logical sector
-        move.w  first_part(pc),d3       ; d3.w  the sector behind the first part, or 0
-        beq.s   chunk
-        add.w   d4,d3
+        move.w  first_part(pc),d3       ; d3.w  how much of the first part is to come, or 0
 chunk:
         moveq   #ATTEMPTS-1,d7
 attempt:
@@ -72,6 +76,11 @@ attempt:
         divu.w  #SECTORS_PER_SIDE,d0    ; low: track * 2 + side
         move.l  d0,d1
         swap    d1                      ; sector on that side, from 0
+        tst.w   d1
+        bne.s   .used
+        addq.w  #1,d4
+        bra.s   attempt
+.used:
         moveq   #SECTORS_PER_SIDE,d6
         sub.w   d1,d6                   ; d6.w  sectors up to the end of the side
         cmp.w   d5,d6
@@ -108,8 +117,9 @@ attempt:
 ; and a3-a6, as XBIOS does. Not before it is known to be undamaged.
         tst.w   d3
         beq.s   .loaded
-        cmp.w   d3,d4
-        bcs.s   .loaded
+        sub.w   d6,d3
+        bgt.s   .loaded
+        moveq   #0,d3                   ; once
         moveq   #0,d0
         move.w  first_part(pc),d0
         lsl.l   #8,d0
@@ -120,7 +130,6 @@ attempt:
         bne.s   damaged
         movea.l ldaddr(pc),a0
         jsr     FIRST_CALL(a0)
-        moveq   #0,d3                   ; once
 .loaded:
         sub.w   d6,d5
         bne.w   chunk
