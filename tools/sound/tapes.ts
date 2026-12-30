@@ -176,8 +176,13 @@ export const drumAt = (drum: Drum, frame: number): number => startOf(drum) + fra
 export const bassAt = (timbre: Timbre, note: BassNote, state: number, intoWave: number): number =>
   startOf(`${timbre} ${note}`) + state * waveLength(note) + intoWave;
 
+/** In front of the voice both volumes are 0: that is what `undone` finds there in the end. */
+const beforeVoice = Buffer.from([0x80, 0, 0x80, 0]);
+
 /** The voice comes behind all that, out of reach of the effects. */
-export const voiceAt = (frame: number): number => tapeLength + frame * samplesPerFrame;
+export const voiceAt = (frame: number): number => tapeLength + beforeVoice.length + frame * samplesPerFrame;
+/** The same from its end to its beginning: the place behind the first sample to be undone. */
+export const voiceBackAt = (frame: number): number => voiceAt(voiceFrames - frame);
 
 /** It begins and ends where the output is when nobody plays samples, so that it does not click. */
 const voiceSound = (): Float64Array => {
@@ -198,4 +203,18 @@ const bytesOf = (sound: Float64Array): Buffer =>
   Buffer.from(toWrites(sound).map(({ voice, volume }) => (voice << 7) | volume));
 
 export const tape = (): Buffer => Buffer.concat(pieces.map(({ sound }) => bytesOf(sound)), tapeLength);
-export const voiceTape = (): Buffer => bytesOf(voiceSound());
+export const voiceTape = (): Buffer => Buffer.concat([beforeVoice, bytesOf(voiceSound())]);
+
+/**
+ * The same sound backwards, byte by byte as samples_back in src/engine/samples.s writes it, from the
+ * last sample to the first one of the voice. Each sample sets only one of the two volumes, so in the
+ * other order they do not add up to the sound. Instead each is undone: its volume becomes what it was before.
+ */
+export const undone = (voice: Buffer): Buffer =>
+  Buffer.from(
+    Array.from({ length: voice.length - beforeVoice.length }, (_, index) => {
+      const at = voice.length - 1 - index;
+      const which = (voice[at] ?? 0) >> 7;
+      return voice.subarray(0, at).findLast((byte) => byte >> 7 === which) ?? 0;
+    }),
+  );

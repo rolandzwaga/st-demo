@@ -5,7 +5,7 @@
 
 import {
   bassAt, bassStates, drumAt as drumOnTape, drumFrames, samplesPerFrame, silenceAt, tapeSound, voiceAt,
-  voiceFrames, waveLength,
+  voiceBackAt, voiceFrames, waveLength,
 } from './tapes.ts';
 import type { BassNote, Drum, Timbre } from './tapes.ts';
 import type { SoundFrame, Tune } from './tune.ts';
@@ -386,6 +386,14 @@ const riser = (done: number): Sound => ({
   noisePeriod: Math.max(1, Math.round(31 * (1 - done))),
 });
 
+const firstDrop = bars.findIndex(({ section }) => section === 'drop');
+
+const spoken = (frame: number, isBackwards: boolean): NonNullable<SoundFrame['samples']> => ({
+  from: isBackwards ? voiceBackAt(frame) : voiceAt(frame),
+  wobble: 0,
+  ...(isBackwards ? { isBackwards } : {}),
+});
+
 type Layers = {
   readonly voices: readonly [Voice, Voice, Voice];
   readonly shared: Shared;
@@ -425,14 +433,14 @@ const layersAt = (moment: Moment, now: Bar): Layers => {
     }
     case 'build': {
       const shared: Shared = { noisePeriod: drum?.noisePeriod ?? 3 };
-      // The last three beats before a drop are silent, but for somebody who has had enough.
+      // The last three beats before a drop are silent, but for a voice. The second time it speaks backwards.
       const isLast = bars[moment.bar + 1]?.section === 'drop';
       if (isLast && moment.step >= stepsPerBeat) {
         const said = moment.frame - frameOfStep(moment.bar * stepsPerBar + stepsPerBeat);
         return {
           voices: [silent, silent, silent],
           shared,
-          ...(said < voiceFrames ? { samples: { from: voiceAt(said), wobble: 0 } } : {}),
+          ...(said < voiceFrames ? { samples: spoken(said, moment.bar > firstDrop) } : {}),
         };
       }
       const first = 1 + bars.findLastIndex(
@@ -486,7 +494,9 @@ const soundFrames = (): readonly SoundFrame[] => {
     const starts = usesEnvelope(now) && (before === undefined || !usesEnvelope(before));
     return {
       ...mix(now.voices, { ...now.shared, ...(starts ? { shape: shapes.triangle } : {}) }),
-      ...(played === undefined ? {} : { samples: { from: played.from, wobble: played.wobble } }),
+      ...(played === undefined ? {} : {
+        samples: { from: played.from, wobble: played.wobble, ...(played.isBackwards === true ? { isBackwards: true } : {}) },
+      }),
     };
   });
 };

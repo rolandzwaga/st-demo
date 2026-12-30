@@ -169,55 +169,112 @@ export const vectorsPicture = (picture: number): VectorsPicture => {
 
 type Text = { readonly width: number; readonly height: number; readonly pixels: readonly number[] };
 
-/** Below the cross, in the letters and colours of the title. */
-const solidText = ((): Text => {
-  const strip = encodeStrip('HAIL SATAN');
+/** Words in the letters of the title, in whole groups of 16 pixels, from this column of the text on. */
+const written = (words: string, margin: number, width: number): Text => {
+  const strip = encodeStrip(words);
   const columnBytes = stripHeight * 4;
   const colourAt = (x: number, y: number): number => {
     const at = Math.floor(x / 8) * columnBytes + y * 4;
     return [0, 1, 2, 3].reduce((colour, plane) => colour | ((((strip[at + plane] ?? 0) >> (7 - (x % 8))) & 1) << plane), 0);
   };
   const lines = Array.from({ length: stripHeight }, (_, line) => line);
-  const inked = Array.from({ length: (strip.length / columnBytes) * 8 }, (_, x) => x)
+  const columns = Array.from({ length: (strip.length / columnBytes) * 8 }, (_, x) => x)
     .filter((x) => lines.some((y) => colourAt(x, y) !== 0));
-  const [left, width] = [inked[0] ?? 0, (inked.at(-1) ?? 0) - (inked[0] ?? 0) + 1];
-  const height = 1 + (lines.findLast((y) => inked.some((x) => colourAt(x, y) !== 0)) ?? 0);
-  // Whole groups of 16 pixels, with the text in the middle of them.
-  const wide = 32 * Math.ceil(width / 32);
-  const margin = Math.floor((wide - width) / 2);
+  const [left, right] = [columns[0] ?? 0, columns.at(-1) ?? 0];
   return {
-    width: wide,
-    height,
-    pixels: Array.from({ length: wide * height }, (_, index) => {
-      const x = (index % wide) - margin;
-      return x < 0 || x >= width ? 0 : colourAt(left + x, Math.floor(index / wide));
+    width,
+    height: textHeight,
+    pixels: Array.from({ length: width * textHeight }, (_, index) => {
+      const x = (index % width) - margin;
+      return x < 0 || x > right - left ? 0 : colourAt(left + x, Math.floor(index / width));
     }),
   };
-})();
+};
 
-export const encodeSolidText = (): Buffer => {
-  const { width, height, pixels } = solidText;
+const [textWidth, textHeight, textMargin] = [224, 31, 13];
+/** Below the cross: what is there, and what it says for a moment. */
+const texts = [written('HAIL SATAN', textMargin, textWidth), written('HAIL TANIS', textMargin, textWidth)] as const;
+/** The first group of 16 pixels in which the two differ. */
+export const solidOther = 6;
+export const solidTexts: readonly Text[] = texts;
+
+const encodeText = ({ width, height, pixels }: Text, from: number): Buffer => {
+  const groups = width / 16 - from;
   return encodeTable({
     entry: 'word',
-    length: (width / 16) * 4 * height,
+    length: groups * 4 * height,
     valueAt: (index) => {
-      const [group, plane] = [Math.floor(index / 4), index % 4];
-      return pixels.slice(group * 16, group * 16 + 16).reduce((word, colour) => (word << 1) | ((colour >> plane) & 1), 0) << 16 >> 16;
+      const [line, inLine] = [Math.floor(index / (groups * 4)), index % (groups * 4)];
+      const [group, plane] = [from + Math.floor(inLine / 4), inLine % 4];
+      const start = line * width + group * 16;
+      // The 16 bits as a signed number.
+      return pixels.slice(start, start + 16).reduce((word, colour) => (word << 1) | ((colour >> plane) & 1), 0) << 16 >> 16;
     },
   });
 };
+/** The whole text, and then what is different in the other one. */
+export const encodeSolidText = (): Buffer => Buffer.concat([encodeText(texts[0], 0), encodeText(texts[1], solidOther)]);
+
+// The cross throws its light on the letters.
+const lights = 16;
+/** The level at which the letters look as they do on the title. */
+const asDrawn = 11;
+/** The colours of the letters in the logo's palette. */
+const metal = { from: 7, count: 8 } as const;
+
+const litColour = (colour: number, level: number): number => {
+  const part = 0.4 + 0.6 * Math.min(1, level / asDrawn);
+  const heat = Math.max(0, level - asDrawn) / (lights - 1 - asDrawn);
+  const lit = (component: number, more: number): number => Math.min(7, Math.round(component * part + heat * more));
+  return (lit(colour >> 8, 2) << 8) | (lit((colour >> 4) & 7, 1) << 4) | lit(colour & 7, 1.5);
+};
+const litText = (level: number): readonly number[] =>
+  logoPalette.slice(metal.from, metal.from + metal.count).map((colour) => litColour(colour, level));
+
+/** 16 levels of 8 words. */
+export const solidLights = (): Buffer =>
+  encodeTable({
+    entry: 'word',
+    length: lights * metal.count,
+    valueAt: (index) => litText(Math.floor(index / metal.count))[index % metal.count] ?? 0,
+  });
+
+/** What the walls of the cross that face to the side catch, or those to the front. The top's light goes up. */
+const wantedLight = (picture: number): number => {
+  const axes = axesAt(picture);
+  const caught = [axes[0], axes[2]].map((axis) => {
+    const straight = Math.floor((axis[0] * light[0] + axis[1] * light[1] + axis[2] * light[2]) / 65536);
+    return times(axis[2], away) < 0 ? -straight : straight;
+  });
+  return Math.min(lights - 1, Math.max(0, Math.floor(Math.max(...caught) / 64)));
+};
+/** Never more than a level from one picture to the next. */
+const lightOf = (picture: number): number =>
+  Array.from({ length: picture }, (_, index) => index + 1).reduce(
+    (level, now) => level + Math.sign(wantedLight(now) - level),
+    wantedLight(0),
+  );
+
+/** The frame of the tune in which the letters are struck: a snare. */
+export const twistFrame = 3798;
+/** For each picture from then on: which lines have the other text, the first one in the highest bit. */
+const torn = [0xf0f00ff0, 0x0ff0f00f, 0xccf333cc] as const;
+export const twist: readonly number[] = [...torn, ...Array<number>(12).fill(0xffffffff), ...torn.toReversed()];
 
 export type SolidPicture = { readonly pixels: Uint8Array; readonly palette: readonly number[] };
 
-/** What src/effects/solid.s shows: the cross, and the text. */
-export const solidPicture = (picture: number): SolidPicture => {
+/** What src/effects/solid.s shows: the cross, and the text. `struck`: the picture with which the twist begins. */
+export const solidPicture = (picture: number, struck = Infinity): SolidPicture => {
   const { pixels, colours } = vectorsPicture(picture);
-  const { width, height, pixels: text } = solidText;
+  const lines = twist[picture - struck];
+  const letters = litText(lines !== undefined && lines !== 0xffffffff ? lights - 1 : lightOf(picture));
   const all = Uint8Array.from(pixels);
-  text.forEach((colour, index) => {
-    if (colour === 0) return;
-    all[(vectorsLines + Math.floor(index / width)) * 320 + (320 - width) / 2 + (index % width)] = colour;
+  Array.from({ length: textHeight }, (_, line) => line).forEach((line) => {
+    const { pixels: text } = texts[((lines ?? 0) >>> (31 - line)) & 1] ?? texts[0];
+    all.set(text.slice(line * textWidth, (line + 1) * textWidth), (vectorsLines + line) * 320 + (320 - textWidth) / 2);
   });
-  return { pixels: all, palette: logoPalette.map((colour, index) => colours[index - 1] ?? colour) };
+  return {
+    pixels: all,
+    palette: Array.from({ length: 16 }, (_, index) => colours[index - 1] ?? letters[index - metal.from] ?? 0),
+  };
 };
-export const solidTextSize = { width: solidText.width, height: solidText.height } as const;

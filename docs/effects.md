@@ -14,8 +14,8 @@ as its tune, and then starts again.
 | Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
 | Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
 | Stars, credits and a cross | 1,214 | 50 | all of it, from the first line to the last | 329 KiB |
-| The cross, solid | 464 | 50 | a picture, 142,500 cycles on average | 159 KiB |
-| Plasma and a shadow | 1,090 | 50 | all of it, from before the first line to the last | 387 KiB |
+| The cross, solid | 460 | 50 | a picture, 142,500 cycles on average | 159 KiB |
+| Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 387 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
@@ -24,7 +24,7 @@ the second. These three also play the bass and the drums of the drops, a sample 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
 Preparing a part takes 35 to 63 frames in black, and only 8 before the solid cross. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the two
-drops a voice says the name of the group meanwhile (`sound.md`). That takes a third of the processor, and
+drops a voice says the name of the group meanwhile, the second time backwards (`sound.md`). That takes a third of the processor, and
 the dark lasts 89 and 66 frames.
 
 Where the time goes: cycles of a frame in which the processor waits, out of 160,256, over 20
@@ -260,6 +260,14 @@ needed for the cross. `vectors.md` describes how it is drawn.
   colours and follows the fade.
 - **The colours** 1 to 3 are the cross's own, new in every picture. The text does without them, so it
   keeps its colours while the light on the cross changes.
+- **The cross lights the letters.** They get darker and brighter, in 16 levels, with those of its walls that face to
+  the side or to the front, whichever catch more light. What the top catches goes up and not to them. The light follows by
+  one level per picture, as a wall that comes into sight may be brighter at once. All of this is eight
+  words of the palette in every frame.
+- **For a moment the text says something else.** On the snare of bar 44, about 4.5 seconds after the cross has come, it is struck: for 3 pictures
+  its lines are a mixture, for 12 it says HAIL TANIS, and then the same back again. Everybody can ask themselves
+  whether they have seen it. Tanis is an old friend. Only the second word is written, 12,000 cycles on each screen it changes on,
+  and the lead of the pictures has room for that.
 - **The text** is drawn once on each screen, below line 168. The cross stays above that, for which it is 15%
   smaller than in the experiment it comes from.
 - `solid_vbl` shows the old picture again if a new one is not ready, and counts that in `frames_missed`. It

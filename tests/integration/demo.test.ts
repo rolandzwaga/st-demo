@@ -28,7 +28,7 @@ import type { Star } from '../../tools/graphics/stars.ts';
 import { loadingPicture } from '../../tools/graphics/title.ts';
 import { glowSteps, placeOf, starTunnelView, tunnelFrame, tunnelView } from '../../tools/graphics/tunnel.ts';
 import type { View } from '../../tools/graphics/tunnel.ts';
-import { solidPicture } from '../../tools/graphics/vectors.ts';
+import { solidPicture, twist, twistFrame } from '../../tools/graphics/vectors.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
 import { logoPalette } from '../../tools/graphics/uncial.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
@@ -37,7 +37,7 @@ import type { FrameAction, RunSpec } from '../../tools/hatari/plan.ts';
 import { runHatari } from '../../tools/hatari/run.ts';
 import { digestOf } from '../../tools/lib/digest.ts';
 import { dubstep, frameOfBar } from '../../tools/sound/dubstep.ts';
-import { samplesPerFrame, tape, voiceFrames, voiceTape } from '../../tools/sound/tapes.ts';
+import { samplesPerFrame, tape, undone, voiceFrames, voiceTape } from '../../tools/sound/tapes.ts';
 import type { SoundFrame } from '../../tools/sound/tune.ts';
 import { labelsOf, reaching } from './moments.ts';
 
@@ -392,9 +392,13 @@ test('a cross grows that only the stars show, and each of them is where it shoul
 });
 
 test('the cross is there again, solid, and turns above two words in every frame', async () => {
-  // From when it has faded in to when it begins to fade out, and some in a row in between.
-  const moments = [...Array.from({ length: 40 }, (_, index) => 20 + index * 10), ...Array.from({ length: 9 }, (_, index) => 301 + index)]
-    .toSorted((one, other) => one - other);
+  // From when it has faded in to when it begins to fade out, and every one around the moment in which the
+  // text says something else.
+  const moments = [
+    ...Array.from({ length: 19 }, (_, index) => 20 + index * 10),
+    ...Array.from({ length: 36 }, (_, index) => 212 + index),
+    ...Array.from({ length: 16 }, (_, index) => 260 + index * 10),
+  ];
   const ownFrames = parts.solid.from + 8 - parts.solid.frame;
   const shown = `e ($${addressOf('solid_shown').toString(16)}).w`;
   const { captures, values } = await run('solid', moments.map((moment) => ({
@@ -406,9 +410,16 @@ test('the cross is there again, solid, and turns above two words in every frame'
   const pictures = moments.map((_, index) => values[index * size] ?? NaN);
   // A new one in every frame: they are counted as the frames are.
   assert.equal(new Set(pictures.map((picture, index) => picture - (moments[index] ?? NaN))).size, 1);
+  // The tune is a frame ahead of what is seen: the frame that is played next is the one asked for.
+  const struck = pictures.map((picture, index) => {
+    const [next = NaN, start = NaN] = values.slice(index * size + 4, index * size + 6);
+    return picture + twistFrame - (((next & 0xffffff) - start) / 32 - 1);
+  });
+  assert.equal(new Set(struck).size, 1);
+  assert.equal(pictures.filter((picture) => twist[picture - (struck[0] ?? NaN)] !== undefined).length, twist.length);
   captures.forEach((capture, index) => {
     const picture = pictures[index] ?? NaN;
-    const { pixels, palette } = solidPicture(picture);
+    const { pixels, palette } = solidPicture(picture, struck[0]);
     const expected: Frame = {
       width: normal.width,
       height: normal.height,
@@ -570,9 +581,11 @@ test('a sample is played in every line, and they are those of the tape', async (
   }));
 });
 
-test('the voice speaks in the dark before each drop, while the next part is prepared', async () => {
-  const [all, voiceLength] = [voiceTape(), voiceFrames * samplesPerFrame];
+test('the voice speaks in the dark before each drop, backwards the second time, while the next part is prepared', async () => {
+  const voiceLength = voiceFrames * samplesPerFrame;
   await Promise.all([12, 48].map(async (bar) => {
+    // The second time backwards. In front of the voice are 4 bytes that are not played.
+    const all = bar === 12 ? voiceTape().subarray(4) : undone(voiceTape());
     // The tune begins 18 or 19 frames after the interrupts are taken.
     const [from, frames] = [frameOfBar(bar) - 64 + 16, voiceFrames + 8];
     const result = await runHatari(

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { encodeSolidText, solidPicture, solidTextSize, vectorsLines, vectorsPicture } from '../../tools/graphics/vectors.ts';
+import {
+  encodeSolidText, solidLights, solidOther, solidTexts, twist, twistFrame, vectorsLines, vectorsPicture,
+} from '../../tools/graphics/vectors.ts';
+import { dubstep } from '../../tools/sound/dubstep.ts';
 
 const [width, height] = [320, 200];
 /** All through the movement of 2,048, and two in which we look along a side of an arm. */
@@ -42,12 +45,36 @@ test('its faces leave no holes where they meet', () => {
   });
 });
 
-test('the text is on the screen, below the cross, and has none of its colours', () => {
-  // SOLID_TEXT_GROUPS in src/effects/solid.s
-  assert.equal(solidTextSize.width, 14 * 16);
-  assert.equal(encodeSolidText().length, 14 * 8 * solidTextSize.height);
-  assert.ok(vectorsLines + solidTextSize.height <= height);
-  const below = solidPicture(0).pixels.slice(vectorsLines * width);
-  assert.ok(below.some((colour) => colour !== 0));
-  assert.ok(below.every((colour) => colour === 0 || colour > 3));
+test('both texts are on the screen, below the cross, and have none of its colours', () => {
+  solidTexts.forEach((text) => {
+    // SOLID_TEXT_GROUPS and SOLID_TEXT_LINES in src/effects/solid.s
+    assert.deepEqual([text.width, text.height], [14 * 16, 31]);
+    assert.ok(vectorsLines + text.height <= height);
+    assert.ok(text.pixels.some((colour) => colour !== 0));
+    // SOLID_METAL and SOLID_METALS
+    assert.ok(text.pixels.every((colour) => colour === 0 || (colour >= 7 && colour < 15)));
+  });
+  assert.equal(encodeSolidText().length, (14 + 14 - solidOther) * 8 * 31);
+});
+
+test('the texts differ only in the part that solid_write changes', () => {
+  const [one, other] = solidTexts;
+  const differ = one?.pixels.flatMap((colour, index) => (colour === other?.pixels[index] ? [] : [index % one.width])) ?? [];
+  assert.ok(differ.length > 0 && Math.min(...differ) >= solidOther * 16);
+});
+
+test('the text is struck on a beat of the tune, and says something else for less than half a second', () => {
+  assert.ok(dubstep.beats.includes(twistFrame));
+  assert.ok(twist.length < 25);
+  assert.ok(twist.includes(0xffffffff));
+});
+
+test('the light on the letters has 16 levels, each at least as bright as the one before', () => {
+  const words = solidLights();
+  assert.equal(words.length, 16 * 8 * 2);
+  const brightness = Array.from({ length: 16 }, (_, level) =>
+    Array.from({ length: 8 }, (_unused, index) => words.readUInt16BE((level * 8 + index) * 2))
+      .reduce((sum, colour) => sum + (colour >> 8) + ((colour >> 4) & 7) + (colour & 7), 0));
+  assert.ok(brightness.every((sum, level) => sum >= (brightness[level - 1] ?? 0)));
+  assert.ok((brightness.at(-1) ?? 0) > 2 * (brightness[0] ?? 0));
 });
