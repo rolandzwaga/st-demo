@@ -24,7 +24,8 @@
 ; Everything follows the place in the tune. What is where in each frame is in a table from tools/graphics/face.ts, which also has
 ; a model of all of it.
 ;
-; Parameter: not used
+; Parameter: which still picture this is: the face in the dark, or one of the two parts of the wall that isn't a wall, where the
+;           light stands still and the skin moves (tools/graphics/wall.ts). All have the same layout, and the wall has no flame.
 ; Memory:   FACE_MEMORY: what was packed, and what is made from it
 ; Screen:   all borders open, 230 bytes per line after the first
 ; Interrupt: face_vbl, which takes the CPU until the last line is drawn
@@ -76,17 +77,35 @@ effect_face:
         dc.l    face_vbl
         dc.l    FACE_MEMORY
 
+; For each of them: what is packed, words and bytes, and the frame of the tune with which it begins.
+face_dark:
+        dc.l    face_words_there,face_bytes_there
+        dc.w    FACE_BEGINS
+face_hands:
+        dc.l    hands_words_there,hands_bytes_there
+        dc.w    HANDS_BEGINS
+face_scream:
+        dc.l    scream_words_there,scream_bytes_there
+        dc.w    SCREAM_BEGINS
+
 ; face_init
 ;
-; In:       a5.l  its memory
+; In:       a5.l  its memory; d0.l  one of the three above
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a2-a4
 ; Stack:    4 bytes beyond the return address
 ; Interrupts: safe with them on
 face_init:
-        lea     face_words_there,a0
+        movea.l d0,a3
+        movea.l (a3)+,a0
+        movea.l (a3)+,a2
+        move.w  (a3)+,d0
+        addq.w  #1,d0
+        add.w   d0,d0
+        add.w   d0,d0
+        add.w   music_length(pc),d0
+        move.w  d0,face_base
         movea.l a5,a1
-        lea     face_bytes_there,a2
         bsr.w   unpack
         lea     face_sums(pc),a0
         bsr.w   unpack_sums
@@ -218,9 +237,10 @@ face_sums:
 face_was:       ds.l    1               ; where the flame is in the picture
 face_stack:     ds.l    1               ; the stack pointer while face_vbl uses it for its own ends
 face_was_row:   ds.w    1               ; its first line, times 4
+face_base:      ds.w    1               ; what music_at is in its frame 0
 
 ; What face_vbl still has to wait for the top border, in turns of 12 cycles.
-FACE_DELAY      equ     437
+FACE_DELAY      equ     436
 
 ; face_colours: 204 cycles. The colours of the next line, in d2-d7 and a5-a6.
 ;
@@ -268,10 +288,10 @@ face_vbl:
         bsr.w   music_tick
 
 ; Which frame it is. Before and behind this part it is the first one, which is black.
-        move.w  music_at(pc),d7
-        sub.w   music_length(pc),d7
-        lsr.w   #2,d7                   ; that is what is played next
-        subi.w  #FACE_BEGINS+1,d7
+        move.w  music_at(pc),d7         ; that is what is played next
+        sub.w   face_base(pc),d7
+        lsr.w   #2,d7
+        wait_nops 2                     ; for a whole number of turns
         move.w  d7,d6
         subi.w  #FACE_FRAMES,d6
         subx.w  d6,d6                   ; -1 if it is one of them, else 0

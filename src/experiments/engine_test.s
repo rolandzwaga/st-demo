@@ -43,7 +43,7 @@ sequence:
         dc.l    effect_picture,1024,0
         dc.l    effect_box,1366,1
         dc.l    effect_picture,1706,0
-        dc.l    effect_box,3840,1
+        dc.l    effect_box,6400,1
         dc.l    0
 
         include "borders.s"
@@ -75,4 +75,5 @@ tune:
         incbin  "dubstep.tun"
 tune_end:
 black_vbl       equ     vbl_handler     ; no samples here
+samples_room    equ     $100000         ; so nobody needs their memory
 effect_memory   equ     LOAD_ADDRESS+(tune_end-test_start+255)/256*256

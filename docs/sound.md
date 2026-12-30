@@ -16,8 +16,8 @@ below. Everything else in this section holds for them too.
 
 | | |
 |---|---|
-| Cost | 732 cycles per frame, 0.46%, whatever is played: 296 to write to the chip, 420 to get the next frame ready |
-| Memory | 48,904 bytes for the present tune of 159 seconds: 4 per frame, and the tables |
+| Cost | 744 cycles per frame, 0.46%, whatever is played: 296 to write to the chip, 424 to get the next frame ready, 8 to make it a whole number of turns for those that wait |
+| Memory | 61,672 bytes for the present tune of 210 seconds: 4 per frame, and the tables |
 | Disk | The same, packed to about a third (`packing.md`) |
 | Interrupts | None of its own. The vertical blank handlers call it. |
 
@@ -56,29 +56,31 @@ length of the tune, both start again together for as long as the demo runs.
 
 ## The format
 
-There are 7,936 frames, and what the chip gets in them repeats itself in part. As a whole not much of it does.
-There can be 8,191, as a word counts them in steps of 4. But a few registers together have few different values. So a frame is put together from tables, in three steps:
+There are 10,496 frames, and what the chip gets in them repeats itself in part. As a whole not much of it does.
+There can be 16,383, as a word counts them in steps of 4. But a few registers together have few different values. So a frame is put together from tables, in three steps:
 
 | | Bytes | |
 |---|---|---|
 | The frames | 4 each | Registers 0 and 1 as they are. A word with the number of the sound in bits 1 to 12, and the beat in bits 13 to 15. |
-| The sounds | 4 each, 3,304 of them | Which entry of each of four groups it is, a byte each |
+| The sounds | 4 each, 3,819 of them | Which entry of each of four groups it is, a byte each |
 | The groups | 4, 4, 8, 8 | Register numbers and their values, as they go to the chip |
 
 | Group | Registers | Different contents |
 |---|---|---|
-| 1 | 2, 3 | 86 |
-| 2 | 4, 6 | 184 |
-| 3 | 5, 7, 8, 10 | 242 |
-| 4 | 9, 11, 12, and 13 if the envelope has to start in this frame, otherwise 12 once more | 113 |
+| 1 | 2, 3 | 157 |
+| 2 | 9, 10 | 186 |
+| 3 | 7, 8, 11, 12 | 164 |
+| 4 | 4, 5, 6, and 13 if the envelope has to start in this frame, otherwise 6 once more | 213 |
 
 No group may have more than 256, as its number is a byte. A search through all ways to put the registers together
-found the four: there is hardly a smaller one, and one that would be has a group with exactly 256.
+found the four: in no other way is the largest group smaller. With more bars there are more contents, so an earlier way
+did not do any more when the procession came. What changes in every frame belongs into voice A, as the period of that is in the frame itself.
 
 All are big-endian. In front of them are 24 bytes: -4 for every frame, a word; the number of entries in group 3, a word; and
 the places of the sounds and of the four groups, counted from the beginning, longs. The frames end where the sounds begin.
 
-The player counts the frames from the end, from -31,744 up to 0. So the addition itself says when the tune is over, by its
+The player counts the frames from the end, from -41,984 up to 0. That is a word without its sign, so the register has -1 in its
+upper half beforehand. So the addition itself says when the tune is over, by its
 carry, and `subx` makes a mask of that. There is no branch, and it takes the same time in every frame.
 
 In a frame with samples voices A and B have no tone, so what the samples need is in the place
@@ -87,7 +89,7 @@ bass is open, 0 to 15. The volumes of A and B belong to the samples then. Regist
 register 8 says that it is such a frame.
 
 Writing register 13 restarts the envelope, so it must not be written in every
-frame. Writing 12 again instead has no effect, and takes the same time.
+frame. Writing 6 again instead has no effect, and takes the same time.
 
 `encodeTune` in `tools/sound/tune.ts` makes this, and refuses values that a register
 cannot hold and a tune that has too many different contents. `tests/unit/sound.test.ts` has a model of the player, and compares all registers
@@ -96,7 +98,8 @@ of all frames.
 ## Smaller instead of faster
 
 The player before this one took 348 cycles. It had 32 bytes for each frame, all pairs of a number and a value and the address of the next
-frame, 200 KiB for the present tune, which every effect had to do without. Now it is 40. That takes 384 cycles more in each frame.
+frame, 200 KiB for the tune of that time, which every effect had to do without. Then it was 40. That takes 384 cycles more in each frame, and
+12 more since a tune can be longer than 8,191 frames.
 
 `music_write` still takes the next frame from memory as fast as before. What is new is `music_move` and `music_fill`, and those need
 not come right after it, only before the next frame:
@@ -184,7 +187,7 @@ tune may take a state that is up to two steps off if the wave joins better there
 
 | | |
 |---|---|
-| In memory | A byte per sample below the demo, where the ROM's memory was. From there `samples_begin` makes the form that is played, a register number and a volume, 86 KB at the end of RAM. That takes 9 frames, and only when the title has used that memory for itself. |
+| In memory | A byte per sample below the demo, where the ROM's memory was. From there `samples_begin` makes the form that is played, a register number and a volume, 86 KB at the end of RAM. That takes 9 frames, and only when another effect has used that memory for itself: the title, and the stars. After the stars the crash does it, while its bombs come in, as there is no time for it before the plasma. |
 | `samples_open` | The first thing in an effect's vertical blank handler: the first sample |
 | `samples_play`, or `movep.w` | One in each line, by the effect |
 | `samples_follow` | What the next frame plays |
@@ -246,7 +249,7 @@ The tones while the bombs and the crosses turn over are in no tune: `crash_sound
 ## The dubstep track
 
 The question of roadmap phase 7: can the chip do a style that lives on deep, moving
-bass and heavy drums? 93 bars in F minor, 159 seconds. A sixteenth note is
+bass and heavy drums? 123 bars in F minor, 210 seconds. A sixteenth note is
 5 1/3 frames, which makes 140.6 beats a minute, and 256 frames for three bars.
 
 In the drops, voices A and B are the samples:
@@ -287,9 +290,20 @@ Behind the second drop 15 bars are for the endless pentagram (`effects.md`): 6 t
 riser, in which one pentagram is left and a cross draws it, and 7 with everything the chip has by itself, for the crosses. They have no
 samples, as the crosses take the time.
 
-The last 18 bars are for the burning crosses and the face. In three of them the drums get fewer and the arpeggio dies away. Then there is a heart, two falling
+18 bars are for the burning crosses and the face. In three of them the drums get fewer and the arpeggio dies away. Then there is a heart, two falling
 square waves without any noise, over one low tone: two voices a third of a hertz or so apart, which turn slowly. When the eyes are open it beats twice as
-fast. As the flame goes out it stops, and the last four bars are silent.
+fast. As the flame goes out it stops, and four bars are silent.
+
+The last 30 bars (`tools/sound/rites.ts`) are for the procession and the wall (`effects.md`). There are no bars to be heard in them any more, only what happens
+on the screen makes a sound:
+
+- **The procession.** The drum falls when a foot does, every 128/3 frames, twice in a bar. From the fourth step on two voices sing, a fifth apart: a chant that begins like the
+  *Dies irae*, the old song of the day of wrath. When the monks stand still, so does the sound, and the hoods come up in silence. With the eyes come two
+  low voices against each other, and a tritone over them. The blink cuts them off for its 7 frames.
+- **The wall.** A heart. The hands strike the wall from behind, and it creaks. Then once more, with a breath that is drawn in, and a scream: two square waves around
+  1,000 Hz that are not in tune, with noise. It is cut off, and nothing is left.
+
+They were made by calculation and by looking at recordings from Hatari: pitch, loudness, and what is silent.
 
 Effects follow the kicks and snares that fall on a beat, not the drum rolls, so that
 nothing flashes more than three times a second. A test checks that.
@@ -300,7 +314,7 @@ Research gap 6 asks which player has the best quality, cost and terms.
 
 | | Terms | Per frame | Timers |
 |---|---|---|---|
-| The tables above | Ours | 732 cycles, always | None |
+| The tables above | Ours | 744 cycles, always | None |
 | [Minymiser](https://github.com/tattlemuss/minymiser) | MIT | "a few scanlines" (its own description), varying | None |
 | [YMXR](https://github.com/odipar/YMXR) | See its licence | Not looked into | Needs them for some sounds |
 | A tracker's own player | Varies | More, as it works out the notes on the ST | Often |

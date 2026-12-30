@@ -6,14 +6,14 @@
  */
 
 import { readFace } from '../face/asset.ts';
-import { brightest, busyRow, groups, rowOf, rows } from '../face/light.ts';
-import { flameAt, lightPlaces, seenAt, view } from '../face/way.ts';
+import { brightest } from '../face/light.ts';
+import { flameAt, seenAt, view } from '../face/way.ts';
 import type { Frame } from '../frames/frame.ts';
-import { allOpen, displayedColumns, displayedLines, toOverscanMemory } from './overscan.ts';
-import { encodeTable } from './tables.ts';
+import { colourInPicture, eyeRows, flameSize, lastStep, stillFrame, stillParts } from './still.ts';
+import type { Moment, Still } from './still.ts';
 
 const { width, height } = view;
-const { picture, levels } = readFace();
+const light = readFace();
 
 /** The bars of the tune in which it is seen, behind the crosses. */
 export const [faceBar, faceBars] = [78, 15] as const;
@@ -38,20 +38,6 @@ export const faceTimes = {
   ends: 1280,
 } as const;
 
-// The light. Between two places that the disk has the ST puts one more, and each line changes from one place to the next at
-// another time than its neighbours: 4 steps for each.
-/** So many places. */
-export const allPlaces = 2 * lightPlaces - 1;
-const phases = 4;
-const lastStep = (allPlaces - 1) * phases;
-const phaseOf = (row: number): number => [0, 2, 1, 3][row & 3] ?? 0;
-/** The place whose brightnesses a row has. */
-const placeOfRow = (step: number, row: number): number => (step + phaseOf(row)) >> 2;
-
-const kept = (place: number, row: number, group: number): number => levels[(place * rows + row) * groups + group] ?? 0;
-const levelAt = (place: number, row: number, group: number): number =>
-  (kept(place >> 1, row, group) + kept((place + 1) >> 1, row, group)) >> 1;
-
 /** Colours from black to the brightest. What stands behind each is about how bright it looks, 7 for white. */
 const ramp = [
   0x000, 0x100, 0x200, 0x210, 0x310, 0x410, 0x420, 0x421, 0x521, 0x531, 0x532, 0x642, 0x643, 0x743, 0x753, 0x754, 0x764, 0x765,
@@ -68,10 +54,8 @@ const strengthNear = (wanted: number): number =>
     (index > 0 && index <= strongest && Math.abs(each - wanted) < Math.abs((strengths[best] ?? 0) - wanted) ? index : best), 0);
 const shades = strengths.map((strength) =>
   Array.from({ length: brightest + 1 }, (_, level) => colourOf((level / brightest) * strength * mostLight)));
-const shadeOf = (strength: number, row: number, level: number): number => shades[strength + (row & 1)]?.[level] ?? 0;
 
 // The flame: a picture of 16 x 16 pixels, all of them in colour 1, which is another one in every line.
-const flameSize = 16;
 const sways = 8;
 const flameHeight = 15;
 /** The bottom line is the last one, so a small flame has the lower colours. */
@@ -92,7 +76,6 @@ const flameLine = ({ size, sway }: { readonly size: number; readonly sway: numbe
 const flames = flameShapes.map((shape) => Array.from({ length: flameSize }, (_, line) => flameLine(shape, line)));
 
 // The eyes, in colour 1 as well, with black slits. Where they are shut there is the picture.
-const eyeRows = { first: 115, count: 21 } as const;
 const [eyeApart, eyeMiddle, eyeWide, eyeHigh] = [38, 126, 13, 5.2] as const;
 /** Their colours, from the upper line to the lower one. */
 export const eyeColours = [
@@ -115,16 +98,11 @@ const eyePixel = ({ open, gaze }: { readonly open: number; readonly gaze: number
   return Math.abs(slitX) < 1.7 * Math.sqrt(Math.max(0, 1 - (slitY / 6.5) ** 2)) ? 0 : 1;
 };
 
-/** Colour 0 is black, 1 the flame and the eyes, and then come the groups. */
-const colourInPicture = (x: number, y: number): number => {
-  const group = picture[y * width + x] ?? 0;
-  return group === 0 ? 0 : group + 1;
-};
 const pictureWithEyes = (shape: number): Uint8Array =>
   Uint8Array.from({ length: width * height }, (_, index) => {
     const [x, y] = [index % width, Math.floor(index / width)];
     const isNear = y > eyeRows.first && y <= eyeRows.first + eyeRows.count;
-    return (isNear ? eyePixel(eyeShapes[shape] ?? { open: 0, gaze: 0 }, x, y) : undefined) ?? colourInPicture(x, y);
+    return (isNear ? eyePixel(eyeShapes[shape] ?? { open: 0, gaze: 0 }, x, y) : undefined) ?? colourInPicture(light, x, y);
   });
 
 // What happens in each frame.
@@ -140,17 +118,6 @@ const chance = (index: number): number => {
 const wave = (at: number): number => {
   const index = Math.floor(at);
   return chance(index) + (chance(index + 1) - chance(index)) * smooth(at - index);
-};
-
-export type Moment = {
-  /** How far the flame is on its way, in quarters of the way from one place to the next. */
-  readonly step: number;
-  readonly strength: number;
-  readonly eyes: number;
-  readonly flame: number;
-  /** The upper left pixel of the flame's picture. */
-  readonly left: number;
-  readonly top: number;
 };
 
 /** Of the way: how far it goes back, up between the eyes. */
@@ -191,110 +158,15 @@ export const momentAt = (frame: number): Moment => {
 };
 const moments = Array.from({ length: faceTimes.ends }, (_, frame) => momentAt(frame));
 
-// How it is laid out in the ST's memory (docs/borders.md): the first line has 160 bytes, the others 230 and begin 4 pixels before
-// the picture does.
-const [firstLine, lineBytes, hidden, groupBytes] = [160, 230, 4, 8] as const;
-const placeInMemory = (x: number, y: number): number => firstLine + (y - 1) * lineBytes + ((x + hidden) >> 4) * groupBytes;
-
-const memoryOf = (pixels: Uint8Array): Buffer => toOverscanMemory({ width, height, pixels: [...pixels] }, allOpen);
-/** The 16 pixels in which each eye begins, and how many of these it takes. */
-const [leftEye, rightEye] = [{ from: 160 - hidden, many: 2 }, { from: 224 - hidden, many: 3 }] as const;
-
-/** For each picture of the eyes and each of their lines the words of the left one, and then those of the right one. */
-const eyeWords = (): Buffer =>
-  Buffer.concat(eyeShapes.flatMap((_, shape) => {
-    const memory = memoryOf(pictureWithEyes(shape));
-    return Array.from({ length: eyeRows.count }, (_unused, line) => [leftEye, rightEye].map(({ from, many }) => {
-      const at = placeInMemory(from, eyeRows.first + 1 + line);
-      return memory.subarray(at, at + many * groupBytes);
-    })).flat();
-  }));
-
-const words = (values: readonly number[]): Buffer =>
-  encodeTable({ entry: 'word', length: values.length, valueAt: (index) => values[index] ?? 0 });
-const longs = (values: readonly number[]): Buffer =>
-  encodeTable({ entry: 'long', length: values.length, valueAt: (index) => values[index] ?? 0 });
-
-/** Colours 0 and 1 of each row, but for the flame. */
 const eyeRowColour = (row: number): number => eyeColours[row - eyeRows.first] ?? 0;
 
-const rowNumbers = Array.from({ length: rows }, (_, row) => row);
-const rowBytes = groups; // a word for two groups
-const placeBytes = rows * rowBytes;
-
-/** For each quarter and row: how much further on than where this one ends the next one's brightnesses are, in bytes. */
-const strides = (): Buffer =>
-  words([0, 1, 2, 3].flatMap((quarter) => rowNumbers.map((row) =>
-    (placeOfRow(quarter, row + 1) - placeOfRow(quarter, row)) * placeBytes)));
-
-/** 8 bytes for each frame. */
-const script = (): Buffer =>
-  Buffer.concat(moments.map(({ step, strength, eyes, flame, left, top }) => {
-    const record = Buffer.from([step >> 2, step & 3, strength, eyes, flame * 16 + ((left + hidden) & 15), top - 1, 0, 0]);
-    record.writeUInt16BE(placeInMemory(left, top), 6);
-    return record;
-  }));
-
-/**
- * The brightnesses that the disk has: two groups to a word, which is where in the table of a strength the long with their two
- * colours is. Odd rows find it in the next table.
- */
-const levelWords = (): Buffer =>
-  words(Array.from({ length: lightPlaces }, (_, place) => rowNumbers.flatMap((row) =>
-    Array.from({ length: groups / 2 }, (_unused, pair) =>
-      ((row & 1) << 12) | (kept(place, row, 2 * pair) << 7) | (kept(place, row, 2 * pair + 1) << 2)))).flat());
-
-/** What face_init unpacks, in the order in which face.s expects it. */
-export const faceParts = () => ({
-  FACE_SCREEN: memoryOf(pictureWithEyes(0)),
-  FACE_EYES: eyeWords(),
-  FACE_FLAMES: words(flames.flat()),
-  FACE_BURNS: longs(flameColours.map((colour) => colour)),
-  FACE_ROWS: longs(rowNumbers.map(eyeRowColour)),
-  FACE_STRIDES: strides(),
-  FACE_SHADES: words(shades.flat()),
-  FACE_SCRIPT: script(),
-  FACE_LEVELS: levelWords(),
-});
-
-/** Numbers for face.s. */
-export const faceSizes: Readonly<Record<string, number>> = {
-  FACE_BEGINS: faceBar * (256 / 3),
-  FACE_FRAMES: faceTimes.ends,
-  FACE_LIGHTS: lightPlaces,
-  FACE_STRENGTHS: strengths.length,
-  FACE_LEVEL: brightest + 1,
-  FACE_LOOKS: eyeShapes.length,
-  FACE_EYE_PLACE: placeInMemory(leftEye.from, eyeRows.first + 1),
-  FACE_EYE_APART: placeInMemory(rightEye.from, 1) - placeInMemory(leftEye.from, 1),
-  FACE_EYE_LINES: eyeRows.count,
-  FACE_SHAPES: flameShapes.length,
+const face: Still = {
+  light, moments, shades, flames, flameColours, rowColour: eyeRowColour,
+  pictures: eyeShapes.map((_, shape) => pictureWithEyes(shape)),
 };
-
-const withEyes = eyeShapes.map((_, shape) => shape).map((shape) => pictureWithEyes(shape));
+export const faceParts = () => stillParts(face);
+/** The first frame of the tune that belongs to it. */
+export const faceBegins = faceBar * (256 / 3);
 
 /** What the effect shows in a frame of its part, as a capture of the whole monitor sees it. */
-export const faceFrame = (frame: number): Frame => {
-  const { step, strength, eyes, flame, left, top } = moments[frame] ?? momentAt(frame);
-  const pixels = withEyes[eyes] ?? picture;
-  const shape = flames[flame] ?? [];
-  const palettes = rowNumbers.map((row) => [
-    0, flameColours[row - (top - 1)] ?? eyeRowColour(row),
-    ...Array.from({ length: groups }, (_, group) => shadeOf(strength, row, levelAt(placeOfRow(step, row), row, group))),
-  ]);
-  const rgb = Buffer.alloc(width * height * 3);
-  for (let y = 0; y < displayedLines(allOpen).end; y += 1) {
-    const { start, end } = displayedColumns(allOpen, y);
-    for (let x = start; x < end; x += 1) {
-      const isFlame = (((shape[y - top] ?? 0) >> (15 - (x - left))) & 1) === 1 && x >= left && x < left + flameSize;
-      const index = isFlame ? 1 : pixels[y * width + x] ?? 0;
-      if (index === 0) continue;
-      // Colours 1 to 7 of the next line come in while the end of this one is drawn, and before the line at which the bottom
-      // border is opened there is no time for colours 8 to 15.
-      const early = y > 0 && index < 8 && x >= 373 + 4 * index ? 1 : 0;
-      const colour = palettes[rowOf(y) + early - (rowOf(y) === busyRow && index >= 8 ? 1 : 0)]?.[index] ?? 0;
-      rgb.set([(colour >> 8) * 0x22, ((colour >> 4) & 7) * 0x22, (colour & 7) * 0x22], (y * width + x) * 3);
-    }
-  }
-  return { width, height, rgb };
-};
+export const faceFrame = (frame: number): Frame => stillFrame(face, moments[frame] ?? momentAt(frame));

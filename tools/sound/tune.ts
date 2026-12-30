@@ -85,20 +85,20 @@ type Pair = readonly [register: number, value: number];
 
 /**
  * What the chip gets in a frame, but for registers 0 and 1, in four groups. They are put together so that each
- * has less than 256 different contents. The player (src/engine/music.s) counts on how long they are, on registers 2, 3, 7
- * and 8 where they are, and the envelope starts when its other registers are set.
+ * has as few different contents as possible: 256 is the most. The player (src/engine/music.s) counts on how long they are, on
+ * registers 2, 3, 7 and 8 where they are, and the envelope starts when its other registers are set.
  *
  * A frame with samples uses no tone of voices A and B, so what it needs is in their registers: whether it
- * goes backwards in 2, the wobble in 3. Its volumes belong to the samples. Register 12 once more is no harm.
+ * goes backwards in 2, the wobble in 3. Its volumes belong to the samples. A register once more is no harm.
  */
 const groupsOf = ({ registers, shape, samples }: SoundFrame): readonly (readonly Pair[])[] => {
   const own = (register: number): Pair => [register, registers[register] ?? 0];
-  const volume = (register: number): Pair => own(samples === undefined ? register : 12);
+  const volume = (register: number, instead: number): Pair => own(samples === undefined ? register : instead);
   return [
     samples === undefined ? [own(2), own(3)] : [[2, samples.isBackwards === true ? 1 : 0], [3, samples.wobble]],
-    [own(4), own(6)],
-    [own(5), own(7), volume(8), own(10)],
-    [volume(9), own(11), own(12), shape === undefined ? own(12) : [13, shape]],
+    [volume(9, 10), own(10)],
+    [own(11), own(7), volume(8, 12), own(12)],
+    [own(4), own(5), own(6), shape === undefined ? own(6) : [13, shape]],
   ];
 };
 
@@ -112,7 +112,7 @@ const numbered = (all: readonly Buffer[]): { readonly different: readonly Buffer
   };
 };
 
-const mostFrames = 0x2000 - 1;
+const mostFrames = 0x4000 - 1;
 const mostSounds = 0x1000;
 const mostInGroup = 0x100;
 
@@ -143,7 +143,7 @@ export const encodeTune = ({ frames, loop, beats }: Tune): Buffer => {
 
   const parts = [table, Buffer.concat(sounds.different), ...groups.map(({ different }) => Buffer.concat(different))];
   const header = Buffer.alloc(headerBytes);
-  header.writeInt16BE(-table.length, 0);
+  header.writeUInt16BE(0x10000 - table.length, 0);
   header.writeUInt16BE(groups[2]?.different.length ?? 0, 2);
   parts.slice(1).forEach((_, part) =>
     header.writeUInt32BE(headerBytes + parts.slice(0, part + 1).reduce((sum, { length }) => sum + length, 0), 4 + part * 4));

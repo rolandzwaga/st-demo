@@ -11,7 +11,7 @@ import type { AssemblySpec } from '../asm/plan.ts';
 import { bootOffsets, firstPayloadSector, sectorBytes } from '../disk/format.ts';
 import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealParts, sealPayload } from '../disk/payload.ts';
-import { faceParts, faceSizes } from '../graphics/face.ts';
+import { faceBegins, faceParts } from '../graphics/face.ts';
 import { fadeTable } from '../graphics/fade.ts';
 import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
 import { toColourWords, toPaletteWords, toPlanar } from '../graphics/planar.ts';
@@ -44,6 +44,10 @@ import {
 import { landColours, landDistances, landGlows, landLooks, landMaterials, landWaves } from '../graphics/land.ts';
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
+import { pictureChanges, processionParts, processionSizes } from '../graphics/procession.ts';
+import { placeWords, stillSizes } from '../graphics/still.ts';
+import type { StillParts } from '../graphics/still.ts';
+import { wallParts } from '../graphics/wall.ts';
 import { loadingTable } from '../graphics/loading.ts';
 import { logoPalette } from '../graphics/uncial.ts';
 import { digestOf } from '../lib/digest.ts';
@@ -54,6 +58,8 @@ import { tape, voiceTape } from '../sound/tapes.ts';
 import { encodeTune, tuneTables } from '../sound/tune.ts';
 import { parseListing } from '../measure/listing.ts';
 import { pins } from '../toolchain/pins.ts';
+import { wallTimes } from '../wall/times.ts';
+import { keep } from './kept.ts';
 import { labelAddresses, memoryUse } from './memory.ts';
 import type { MemoryUse } from './memory.ts';
 
@@ -67,8 +73,17 @@ const packedSource = join(repoRoot, 'src', 'demo', 'packed.s');
 export const engineTestSource = join(repoRoot, 'src', 'experiments', 'engine_test.s');
 const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot, 'src', name));
 
+/** What is worked out once for all builds of a process, as nothing it is made from changes. */
+const once = <T>(make: () => T): (() => T) => {
+  const made: T[] = [];
+  return () => {
+    if (made.length === 0) made.push(make());
+    return made[0] as T;
+  };
+};
+
 /** What stars_init unpacks. */
-const packedWays = () => pack(toDifferences(starWays(), 1).data);
+const packedWays = once(() => pack(toDifferences(starWays(), 1).data));
 
 /** Of entries of so many words all the first words, then all the second ones, and so on. That packs better. */
 const wordsApart = (data: Buffer, each: number): Buffer =>
@@ -77,7 +92,7 @@ const wordsApart = (data: Buffer, each: number): Buffer =>
       data.subarray(2 * (entry * each + word), 2 * (entry * each + word) + 2)))));
 
 /** What title_init unpacks, in the order in which title.s expects it, and how long the parts are. */
-const titleParts = () => {
+const titleParts = once(() => {
   const { columns, order } = stripColumns(encodeStrip(scrollText));
   const shifted = stripPairs(order);
   const [border, changes, hidden, bits, lit, sway] = [titleBorder(), titleChanges(), hiddenWords(), hiddenBits(), lightShades(), beamSway()];
@@ -98,24 +113,27 @@ const titleParts = () => {
       TITLE_PAIRED: shifted.different,
     },
   };
-};
-const packedTitle = () => pack(titleParts().data);
+});
+const packedTitle = once(() => pack(titleParts().data));
 
 const wholeWords = (data: Buffer): Buffer => Buffer.concat([data, Buffer.alloc(data.length % 2)]);
 
 /** What tunnel_init unpacks: a view as differences, and what both tunnels need. */
 const packedView = (view: View) => pack(toDifferences(encodeView(view), 1).data);
-const packedTunnel = () => pack(wholeWords(Buffer.concat([tunnelTexture().subarray(0, texturePeriod), tunnelProgram()])));
+const packedTunnel = once(() => pack(wholeWords(Buffer.concat([tunnelTexture().subarray(0, texturePeriod), tunnelProgram()]))));
 
 /** Sizes for the sources, as an include file. */
 const constants = (values: Readonly<Record<string, number>>): Buffer =>
-  Buffer.from(Object.entries(values).map(([name, value]) => `${name.padEnd(15)} equ     ${value}\n`).join(''));
+  Buffer.from(Object.entries(values).map(([name, value]) => `${name.padEnd(20)} equ     ${value}\n`).join(''));
+
+const lengthsOf = (parts: Readonly<Record<string, Buffer>>): Readonly<Record<string, number>> =>
+  Object.fromEntries(Object.entries(parts).map(([name, { length }]) => [name, length]));
 
 /** What plasma_init unpacks, in the order in which it is in memory then. */
-const packedPlasma = () =>
+const packedPlasma = once(() =>
   pack(Buffer.concat([
     plasmaPicture(pentagramField), shadowStrip(), plasmaColours(), ...waves.map(waveTable), shadowBend(),
-  ]));
+  ])));
 
 /** And how long the parts are, for plasma.s. */
 const plasmaSizes = (): Buffer =>
@@ -129,34 +147,52 @@ const plasmaSizes = (): Buffer =>
 
 /** What legion_init unpacks, with each picture as the difference from the one before it. And what is needed for the crosses. */
 const legionPictureWords = legionZoom().length / (2 * 24);
-const packedZoom = () => pack(toDifferences(legionZoom(), legionPictureWords).data);
-const packedLegion = () => pack(toDifferences(legionChain(), 1).data);
-const packedCounter = () => pack(wholeWords(Buffer.concat([legionCounts(), legionDigits()])));
+const packedZoom = once(() => pack(toDifferences(legionZoom(), legionPictureWords).data));
+const packedLegion = once(() => pack(toDifferences(legionChain(), 1).data));
+const packedCounter = once(() => pack(wholeWords(Buffer.concat([legionCounts(), legionDigits()]))));
 
-/** What face_init unpacks. */
-const facePlaceWords = faceParts().FACE_LEVELS.length / (2 * (faceSizes['FACE_LIGHTS'] ?? 0));
+/** What face_init unpacks, for the face in the dark and for both parts of the wall. */
 const scriptWords = 4;
-const packedFace = () => {
-  const { FACE_SCRIPT: script, FACE_LEVELS: brightnesses, ...rest } = faceParts();
-  return pack(Buffer.concat([
-    ...Object.values(rest), toDifferences(script, scriptWords).data, toDifferences(brightnesses, facePlaceWords).data,
+const packedStill = ({ FACE_SCRIPT: script, FACE_LEVELS: brightnesses, ...rest }: StillParts) =>
+  pack(Buffer.concat([
+    ...Object.values(rest), toDifferences(script, scriptWords).data, toDifferences(brightnesses, placeWords).data,
   ]));
-};
 const faceNumbers = (): Buffer => {
   const parts = faceParts();
   return constants({
-    ...Object.fromEntries(Object.entries(parts).map(([name, { length }]) => [name, length])),
-    ...faceSizes,
+    ...lengthsOf(parts),
+    ...stillSizes,
+    FACE_BEGINS: faceBegins,
+    HANDS_BEGINS: wallTimes.hands.begins,
+    SCREAM_BEGINS: wallTimes.scream.begins,
     FACE_SCRIPT_SUMS: toDifferences(parts.FACE_SCRIPT, scriptWords).count,
-    FACE_LEVEL_SUMS: toDifferences(parts.FACE_LEVELS, facePlaceWords).count,
+    FACE_LEVEL_SUMS: toDifferences(parts.FACE_LEVELS, placeWords).count,
   });
 };
 
+/** What monks_init unpacks: the pictures one by one, and then the tables. */
+const packedMonks = () => {
+  const { MONKS_SCRIPT: script, ...rest } = processionParts();
+  const tables = { ...rest, MONKS_SCRIPT: toDifferences(script, scriptWords).data };
+  return [...pictureChanges().map((data) => pack(data)), pack(Buffer.concat(
+    [tables.MONKS_INKS, tables.MONKS_SCRIPT, tables.MONKS_CHANGES, tables.MONKS_EYE_INKS, tables.MONKS_TOP]))];
+};
+const monksNumbers = (): Buffer => {
+  const parts = processionParts();
+  return constants({ ...lengthsOf(parts), ...processionSizes, MONKS_SCRIPT_SUMS: toDifferences(parts.MONKS_SCRIPT, scriptWords).count });
+};
+
+/** What is on the disk as it is, as it has been packed already: tools/build/kept.ts. */
+const keptStreams = once(() => keep({
+  FACE: [packedStill(faceParts())],
+  HANDS: [packedStill(wallParts('hands'))],
+  SCREAM: [packedStill(wallParts('scream'))],
+  MONKS: packedMonks(),
+}));
+
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
-const generatedFiles: Readonly<Record<string, () => Buffer>> = {
-  'face.byt': () => packedFace().bytes,
+const generatedFiles: Readonly<Record<string, () => Buffer>> = Object.fromEntries(Object.entries({
   'face.i': faceNumbers,
-  'face.wrd': () => packedFace().words,
   'fade.tab': fadeTable,
   'loading.tab': loadingTable,
   'logo.pal': () => toPaletteWords(logoPalette),
@@ -184,6 +220,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'land.mat': landMaterials,
   'land.pal': landColours,
   'land.wav': landWaves,
+  'monks.i': monksNumbers,
   'legion.byt': () => packedZoom().bytes,
   'legion.crs': legionCross,
   'legion.crv': legionCurves,
@@ -232,7 +269,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'vectors.nea': vectorsNearness,
   'vectors.shr': vectorsShares,
   'vectors.sin': vectorsSine,
-};
+}).map(([name, make]) => [name, once<Buffer>(make)]));
 
 /** Files with tables of words that pack far better as differences: where they are, and how many words apart the two are. */
 const differences: readonly {
@@ -358,9 +395,12 @@ export const build = async (spec: BuildSpec): Promise<BuildResult> => {
   // A failed build must not leave an older image to be taken for a new one.
   await Promise.all([image, manifest].map((path) => rm(path, { force: true })));
 
-  await Promise.all(
-    Object.entries(generatedFiles).map(([name, make]) => writeFile(out(name), make())),
-  );
+  const kept = keptStreams();
+  await Promise.all([
+    ...Object.entries(generatedFiles).map(([name, make]) => writeFile(out(name), make())),
+    writeFile(out('kept.bin'), kept.data),
+    writeFile(out('kept.i'), constants(kept.places)),
+  ]);
   const includeDirs = [...sourceDirs, spec.outDir];
 
   const [bootSector, code] = await Promise.all([

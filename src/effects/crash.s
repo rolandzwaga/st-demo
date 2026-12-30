@@ -74,6 +74,7 @@ crash_init:
 ;
 ; Changes:  all registers but a7
 ; Stack:    18 bytes beyond the return address
+; Memory:   the end of RAM as well, for the samples: this effect does not reach that far
 crash_frame:
         tst.w   crash_made
         bne.s   .made
@@ -85,6 +86,7 @@ crash_frame:
         bne.s   .next
         bsr.w   crash_clear
         bsr.s   crash_loom
+        bsr.w   samples_expand          ; the stars were where the samples are, and before the plasma there is no time for it
         move.w  #2,crash_made
 .next:  move.w  crash_ready(pc),d7
         move.w  d7,d0

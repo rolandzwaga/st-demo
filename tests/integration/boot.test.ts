@@ -35,7 +35,7 @@ const colours = {
 } as const;
 
 /** Long after the boot has finished, in one way or another. */
-const settledFrame = 1250;
+const settledFrame = 1800;
 
 let dir = '';
 
@@ -165,9 +165,9 @@ test('a cold boot reaches the demo without any input, the same way every time', 
   // The ROM's own screen, and the black one while the loading screen is unpacked. That takes 9
   // frames. When it begins depends on the ROM, and boots differ by up to 8 frames.
   await Promise.all([
-    bootsAlike('cold', [100, 200], { settled: 1600 }),
-    // The title is there from 600 to 850 frames after that, for 900.
-    bootsAlike('black', [1, 5], { after: reaching(await labelsOf(outDir, 'packed.lst'), 'show'), settled: 1100 }),
+    bootsAlike('cold', [100, 200], { settled: 2100 }),
+    // The title is there from some 1,370 frames after that, for 900.
+    bootsAlike('black', [1, 5], { after: reaching(await labelsOf(outDir, 'packed.lst'), 'show'), settled: 1700 }),
   ]);
 });
 
@@ -178,9 +178,9 @@ test('each side of the disk is read in one turn', async () => {
   const { image } = await build({ outDir });
   const labels = await labelsOf(outDir);
   const valueOf = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).l`;
-  // 69 sides after the first part. The disk is done in frame 695, or one later.
+  // 118 sides after the first part. The disk is done in frame 1,184, or one later.
   // A turn is 10 frames, so one more for any of them would be seen.
-  const frame = 697;
+  const frame = 1186;
   const result = await runHatari(
     {
       media: { kind: 'floppy', image },

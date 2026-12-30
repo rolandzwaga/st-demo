@@ -18,6 +18,8 @@
     "measure": "node tools/measure/cli.ts",
     "convert": "node tools/graphics/cli.ts",
     "sculpt": "node tools/face/cli.ts",
+    "sculpt:procession": "node tools/procession/cli.ts",
+    "sculpt:wall": "node tools/wall/cli.ts",
     "check": "tsc --noEmit",
     "test": "node --test \"tests/unit/**/*.test.ts\"",
     "test:integration": "node --test \"tests/integration/**/*.test.ts\""

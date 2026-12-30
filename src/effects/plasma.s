@@ -283,7 +283,6 @@ plasma_vbl:
         music_write
         music_move
         move.l  _frclock.w,d6
-        nop
         samples_play                    ; line 1
         music_fill
 

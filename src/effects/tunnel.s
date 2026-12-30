@@ -422,7 +422,7 @@ tunnel_vbl:
 
 .done:  addq.l  #8,sp                   ; the border did not open: nothing is drawn
 ; Before the first line there is no time to get the next frame of the tune ready.
-.drawn: wait_nops 8
+.drawn: wait_nops 7
         samples_play                    ; line 308
         lea     music_at(pc),a0
         music_move

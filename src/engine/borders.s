@@ -12,7 +12,7 @@
 ; a 50 Hz frame of 313 scanlines of 512 cycles.
 
 ; Found by measuring in Hatari where the writes end up.
-TOP_DELAY       equ     1359
+TOP_DELAY       equ     1358
 SYNC_NOPS       equ     67
 
 NORMAL_LINE     equ     63              ; first displayed line, 50 Hz

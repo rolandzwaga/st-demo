@@ -18,7 +18,7 @@ import type { Frame, Region } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
 import { crossProgram, crossTimes, starsWithCross } from '../../tools/graphics/cross.ts';
-import { faceFrame, faceSizes, faceTimes } from '../../tools/graphics/face.ts';
+import { faceBegins, faceFrame, faceTimes } from '../../tools/graphics/face.ts';
 import { faded, fullLevel, levelAt } from '../../tools/graphics/fade.ts';
 import {
   distances, encodeLand, flowed, landChanges, landFrames, landLimits, landMap, landPatterns, landPicture, landRays, landRows, landTune, lavaFrames, skyAt,
@@ -29,6 +29,10 @@ import { bloodHeights, levelOfLine, withBlood } from '../../tools/graphics/loadi
 import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
 import { legionPicture, legionSizes, legionTimes } from '../../tools/graphics/legion.ts';
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
+import { processionFrame } from '../../tools/graphics/procession.ts';
+import { wallFrame } from '../../tools/graphics/wall.ts';
+import { processionBegins, processionTimes, stepFrames } from '../../tools/procession/times.ts';
+import { wallTimes } from '../../tools/wall/times.ts';
 import { starColours, starsAt } from '../../tools/graphics/stars.ts';
 import type { Star } from '../../tools/graphics/stars.ts';
 import { loadingPicture } from '../../tools/graphics/title.ts';
@@ -56,7 +60,7 @@ const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
 /** When the title begins to prepare itself, or a little later, in frames since the demo took the interrupts. */
-const begin = 57;
+const begin = 66;
 
 /** A round is longer than the tune, which goes a way round in the landscape, and stands still during the crash. */
 const round = dubstep.frames.length + landFrames + crashFrames;
@@ -75,6 +79,9 @@ const parts = {
   plasma: { from: begin + 4234 + landFrames + crashFrames, entry: 6, frame: 183 },
   legion: { from: begin + 5994 + landFrames + crashFrames, entry: 7, frame: 900 },
   face: { from: begin + 7375 + landFrames + crashFrames, entry: 8, frame: 685 },
+  procession: { from: begin + 8668 + landFrames + crashFrames, entry: 9, frame: 683 },
+  hands: { from: begin + 9488 + landFrames + crashFrames, entry: 10, frame: 344 },
+  scream: { from: begin + 10100 + landFrames + crashFrames, entry: 11, frame: 437 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -89,11 +96,15 @@ let labels: ReadonlyMap<string, number> = new Map();
 let unpacking = '';
 /** How many bytes are read from the disk while the blood rises. */
 let loadedMeanwhile = 0;
+/** Where the memory of the effects begins. */
+let effectMemory = 0;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'st-demo-demo-'));
   const outDir = join(dir, 'build');
-  image = (await build({ outDir })).image;
+  const built = await build({ outDir });
+  image = built.image;
+  effectMemory = (JSON.parse(await readFile(built.manifest, 'utf8')) as { memory: { effectMemory: number } }).memory.effectMemory;
   labels = await labelsOf(outDir);
   const packed = await labelsOf(outDir, 'packed.lst');
   unpacking = reaching(packed, 'show');
@@ -340,7 +351,7 @@ const actionAt = (name: string, frame: number): FrameAction => ({
 
 test('the landscape is worked out while the voice speaks, and is what the model of it says', async () => {
   // Where the map is, and the tables behind the two screens: the equates in src/effects/land.s.
-  const memory = Math.ceil(addressOf('tune_end') / 256) * 256;
+  const memory = effectMemory;
   const map = encodeLand();
   const tables = memory + (map.length * 3) / 2 + 2 * 32000;
   const [patterns, places, ways] = [landPatterns(), landRows(), landRays()];
@@ -586,7 +597,7 @@ const chosen = (name: Part, states: readonly (readonly number[])[]): number => {
 };
 
 test('for more than ten minutes every part looks the same in every round, and no frame is lost', async () => {
-  const later = [1, 2, 3];
+  const later = [1, 2];
   const { captures, paths, states } = await run('rounds', [
     ...names.flatMap((name) => spanOf(name).map((frame) => actionAt(name, frame))),
     ...later.flatMap((index) => names.map((name) => actionAt(name, index * round + parts[name].from))),
@@ -672,6 +683,9 @@ test('the zoom is drawn while it goes on, one pentagram is left, and from it com
   }));
 });
 
+/** When the first frame of the tune would be seen, if it had not gone a way round, in frames since the demo took the interrupts. */
+const tuneStarts = (): number => parts.legion.from + 8 - parts.legion.frame - 16 - (legionSizes['LEGION_BEGINS'] ?? NaN) + 1;
+
 test('a flame goes past a face in the dark, its eyes open and follow it, and are left when it is gone', async () => {
   // Nothing is seen while it is made ready. Then the changes frame by frame, and all of the way.
   const { burns, stops, opens, looks, back, dies, dark, blinks, closes, ends } = faceTimes;
@@ -681,16 +695,61 @@ test('a flame goes past a face in the dark, its eyes open and follow it, and are
       Array.from({ length: 24 }, (_, index) => at - 4 + index)),
   ])].filter((frame) => frame < ends).toSorted((one, other) => one - other);
   // The effect counts its frames from when it is ready, the tune from where the part begins.
-  const starts = parts.legion.from + 8 - parts.legion.frame - 16 + (faceSizes['FACE_BEGINS'] ?? NaN) - (legionSizes['LEGION_BEGINS'] ?? NaN) + 1;
+  const starts = tuneStarts() + faceBegins;
   const size = stateCommands().length;
   const thirds = [0, 1, 2].map((part) => own.filter((_, index) => Math.floor((index * 3) / own.length) === part));
   await Promise.all(thirds.map(async (some, part) => {
     const { captures, values } = await run(`face-${part}`, some.map((frame) => actionAt('face', starts + frame)));
     captures.forEach((capture, index) => {
       const [, missed, entry = NaN, next = NaN, start = NaN, crash] = values.slice(index * size, (index + 1) * size);
-      const frame = tunePosition(next, start) - 1 - (faceSizes['FACE_BEGINS'] ?? NaN);
+      const frame = tunePosition(next, start) - 1 - faceBegins;
       assert.deepEqual([frame, missed, crash, (entry - addressOf('sequence')) / 12], [some[index], 0, 0, parts.face.entry]);
       assert.deepEqual(compareFrames(faceFrame(frame), decodePng(capture)), { kind: 'same' }, `frame ${frame}`);
+    });
+  }));
+});
+
+test('monks come step by step, stop and look up, and in the end only their eyes are left', async () => {
+  const { appears, bright, stops, lifts, watches, opens, dims, dark, blinks, out, last, ends } = processionTimes;
+  const own = [...new Set([
+    ...Array.from({ length: 80 }, (_, index) => 100 + index * 13),
+    // Each picture of two steps, and the changes.
+    ...Array.from({ length: Math.ceil(2 * stepFrames) }, (_, index) => 300 + index),
+    ...[appears, bright, stops, lifts, lifts + 24, watches, opens, dims, dark, blinks, out, last, ends - 16].flatMap((at) =>
+      Array.from({ length: 16 }, (_, index) => at - 4 + index)),
+  ])].filter((frame) => frame < ends).toSorted((one, other) => one - other);
+  const starts = tuneStarts() + processionBegins;
+  const size = stateCommands().length;
+  const thirds = [0, 1, 2].map((part) => own.filter((_, index) => Math.floor((index * 3) / own.length) === part));
+  await Promise.all(thirds.map(async (some, part) => {
+    const { captures, values } = await run(`procession-${part}`, some.map((frame) => actionAt('procession', starts + frame)));
+    captures.forEach((capture, index) => {
+      const [, missed, entry = NaN, next = NaN, start = NaN, crash] = values.slice(index * size, (index + 1) * size);
+      const frame = tunePosition(next, start) - 1 - processionBegins;
+      assert.deepEqual([frame, missed, crash, (entry - addressOf('sequence')) / 12], [some[index], 0, 0, parts.procession.entry]);
+      const [{ shown, early, late }, { rgb }] = [processionFrame(frame), decodePng(capture)];
+      const wrong = Array.from({ length: rgb.length / 3 }, (_, pixel) => rgb.readUIntBE(pixel * 3, 3)).findIndex((colour, pixel) =>
+        [shown, early, late].every((each) => each.rgb.readUIntBE(pixel * 3, 3) !== colour));
+      assert.equal(wrong, -1, `frame ${frame}, x ${wrong % shown.width}, y ${Math.floor(wrong / shown.width)}`);
+    });
+  }));
+});
+
+test('hands press through a wall that is a skin, and then a face, which screams', async () => {
+  const starts = tuneStarts();
+  const size = stateCommands().length;
+  await Promise.all((['hands', 'scream'] as const).map(async (act) => {
+    const { begins, lights, from, to, dark, ends } = wallTimes[act];
+    const own = [...new Set([
+      ...Array.from({ length: 60 }, (_, index) => 70 + index * 13),
+      ...[lights, from, to, dark].flatMap((at) => Array.from({ length: 16 }, (_, index) => at - 4 + index)),
+    ])].filter((frame) => frame < ends - 1).toSorted((one, other) => one - other);
+    const { captures, values } = await run(`wall-${act}`, own.map((frame) => actionAt(act, starts + begins + frame)));
+    captures.forEach((capture, index) => {
+      const [, missed, entry = NaN, next = NaN, start = NaN, crash] = values.slice(index * size, (index + 1) * size);
+      const frame = tunePosition(next, start) - 1 - begins;
+      assert.deepEqual([frame, missed, crash, (entry - addressOf('sequence')) / 12], [own[index], 0, 0, parts[act].entry]);
+      assert.deepEqual(compareFrames(wallFrame(act, frame), decodePng(capture)), { kind: 'same' }, `${act}, frame ${frame}`);
     });
   }));
 });
@@ -704,9 +763,10 @@ const brightest = (capture: Buffer): number =>
 
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
-  // screen, the nine parts, and the title of the next round.
+  // screen, all parts but the three behind the face, and the title of the next round. Those three are all dark in between,
+  // and other tests compare them frame by frame.
   const changes = [
-    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames, 6587 + crashFrames, 7867 + crashFrames].map((after) => after + landFrames),
+    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames, 6587 + crashFrames, 7867 + crashFrames + dubstep.frames.length - faceBegins - faceTimes.ends].map((after) => after + landFrames),
   ].map((after) => begin + after);
   const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
@@ -724,7 +784,7 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     const changed = levels.filter((level, at) => level !== levels[at - 1]);
     // In the end of the crash only the sign is left, which is dark red.
     // And once the endless pentagram is there, its light goes with the beat.
-    // The face comes out of the dark by its own light, and ends when its eyes are shut.
+    // The face comes out of the dark by its own light.
     const compared = index === 7 ? changed.slice(0, steps.length) : index === 8 ? changed.slice(0, fullLevel + 1) : changed;
     const expected = index === 6 ? steps.slice(fullLevel - signLevel)
       : index === 8 ? steps.slice(0, fullLevel + 1) : index === 9 ? steps.slice(fullLevel) : steps;
@@ -806,8 +866,8 @@ test('the voice speaks in the dark before the landscape and before each drop, wh
   ].map(async ({ bar, later }) => {
     // The last time backwards. In front of the voice are 4 bytes that are not played.
     const all = bar === 12 ? voiceTape().subarray(4) : undone(voiceTape());
-    // The tune begins 18 or 19 frames after the interrupts are taken.
-    const [from, frames] = [frameOfBar(bar) - 64 + 16 + later, voiceFrames + 8];
+    // The tune begins some 41 frames before the title is ready.
+    const [from, frames] = [frameOfBar(bar) - 64 + begin - 41 + later, voiceFrames + 8];
     const result = await runHatari(
       {
         media: { kind: 'floppy', image },

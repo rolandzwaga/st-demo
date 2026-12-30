@@ -452,6 +452,22 @@ and no frame is lost in ten minutes of the whole demo.
 
 Details: `docs/effects.md`, `docs/sound.md`.
 
+## Phase 14: the procession, and the wall that is no wall
+
+Goal: monks without faces come out of a cathedral, and something presses against a wall from behind. Added on 2026-12-30; neither
+planning document has it.
+
+- [x] A prototype of both on the PC, with the limits of the ST.
+- [x] The procession: a picture of the whole monitor that is new everywhere 14 times a second, with all borders open.
+- [x] The wall: hands and a face press through it, with the routine of the face in the dark.
+- [x] 30 more bars of the tune, and a player for tunes of up to 16,383 frames.
+- [x] What is packed once stays packed in memory until its effect needs it.
+
+Exit criterion, met on 2026-12-30: in Hatari some 330 frames of the procession and 240 of the wall equal their models, pixel by pixel,
+and no frame is lost in ten minutes of the whole demo.
+
+Details: `docs/effects.md`, `docs/sound.md`.
+
 ## Research gaps
 
 The seven gaps of research section 13, and where each is settled:

@@ -1,15 +1,19 @@
 /**
  * An original dubstep track for the YM2149: F minor, 140.6 beats a minute, drums in
- * half time, 93 bars, 159 seconds. docs/sound.md says how the sounds are made. Pure.
+ * half time, 123 bars, 210 seconds. docs/sound.md says how the sounds are made. Pure.
  */
 
 import { breaks, chance, solidBegins } from '../graphics/vectors.ts';
+import { processionBar } from '../procession/times.ts';
+import { wallBars } from '../wall/times.ts';
 import {
   bassAt, bassStates, drumAt as drumOnTape, drumFrames, samplesPerFrame, silenceAt, tapeSound, voiceAt,
   voiceBackAt, voiceFrames, waveLength,
 } from './tapes.ts';
 import type { BassNote, Drum, Timbre } from './tapes.ts';
 import type { SoundFrame, Tune } from './tune.ts';
+import { heartSounds, riteAt } from './rites.ts';
+import type { Sound } from './rites.ts';
 import { envelope, envelopeFrequency, envelopePeriod, mix, shapes, silent } from './voices.ts';
 import type { Shared, Voice } from './voices.ts';
 
@@ -62,7 +66,7 @@ type Chord = keyof typeof chords;
 /** One beat of the wobble bass: how often it opens and closes, or a scream, or a rest. */
 type Wobble = 1 | 2 | 3 | 4 | 'scream' | 'rest';
 
-type Section = 'intro' | 'build' | 'drop' | 'break' | 'finale' | 'fall' | 'heart';
+type Section = 'intro' | 'build' | 'drop' | 'break' | 'finale' | 'fall' | 'heart' | 'rite';
 
 type Bar = {
   readonly section: Section;
@@ -168,19 +172,14 @@ const bars: readonly Bar[] = [
   ...Array.from({ length: 7 }, () => bar('heart', 'f', heart)),
   ...Array.from({ length: 4 }, () => bar('heart', 'f', afraid)),
   ...Array.from({ length: 4 }, () => bar('heart', 'f', quiet)),
+  // The procession and the wall: no bars of a song, but what is heard there (rites.ts).
+  ...Array.from({ length: wallBars.ends - processionBar }, () => bar('rite', 'f', quiet)),
 ];
 
 const lastStep = stepsPerBar * bars.length;
 const drumAt = (step: number): string =>
   bars[Math.floor(step / stepsPerBar)]?.drums[step % stepsPerBar] ?? '.';
 
-type Sound = { readonly voice: Voice; readonly noisePeriod?: number };
-
-/** One of the two sounds of a heart: no noise, only a tone that falls. */
-const thump = (tones: readonly number[], volumes: readonly number[], age: number): Sound | undefined => {
-  const [tone, volume] = [tones[age], volumes[age]];
-  return tone === undefined || volume === undefined ? undefined : { voice: { tone, volume } };
-};
 
 /** Drums as functions of their age in frames; undefined when they have died away. */
 const drums: Readonly<Record<string, (age: number) => Sound | undefined>> = {
@@ -209,8 +208,8 @@ const drums: Readonly<Record<string, (age: number) => Sound | undefined>> = {
     age < 5
       ? { voice: { tone: 260 - age * 25, noise: true, volume: 13 - age * 2 }, noisePeriod: 7 }
       : undefined,
-  b: (age) => thump([88, 70, 60, 54, 50, 47, 45, 43, 42, 41], [15, 15, 15, 15, 14, 13, 12, 10, 8, 5], age),
-  d: (age) => thump([104, 82, 69, 61, 56, 53, 51], [13, 13, 12, 11, 9, 7, 4], age),
+  b: heartSounds[0],
+  d: heartSounds[1],
 };
 
 const drumSound = ({ frame }: Moment): Sound | undefined => {
@@ -495,6 +494,7 @@ const layersAt = (moment: Moment, now: Bar): Layers => {
         shared: { noisePeriod: 3 },
       };
     }
+    case 'rite': return riteAt(moment.frame);
     case 'build': {
       const shared: Shared = { noisePeriod: drum?.noisePeriod ?? 3 };
       // The last three beats before a drop are silent, but for a voice. The second time it speaks backwards.
