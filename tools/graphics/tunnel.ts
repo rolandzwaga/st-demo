@@ -100,6 +100,9 @@ const levelAt = (u: number, v: number): number => {
   return raised ? 2 : x > 4 && x < 11 && y > 4 && y < 11 ? 3 : 1;
 };
 
+/** After so many texels, one row after the other, the texture begins again. The effect has only these. */
+export const texturePeriod = texels / 2;
+
 /** One byte per texel, the level. The lean is less than a texel within a row: `encodeView`. */
 export const tunnelTexture = (): Buffer =>
   Buffer.from(

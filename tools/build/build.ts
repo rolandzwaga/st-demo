@@ -19,7 +19,7 @@ import { crossProgram, encodeProgram } from '../graphics/cross.ts';
 import { creditsFont, credits, encodeCredits, starColours, starWays } from '../graphics/stars.ts';
 import { pack, toDifferences, unpack } from '../pack/pack.ts';
 import { shadowBend, shadowStride, shadowStrip } from '../graphics/shadow.ts';
-import { encodeStrip, scrollText, scrollWave, stripColumns } from '../graphics/scroller.ts';
+import { encodeStrip, scrollText, scrollWave, stripColumns, stripHeight, stripPairs } from '../graphics/scroller.ts';
 import { sineTable } from '../graphics/tables.ts';
 import { beamCells, beamSway, hiddenBits, hiddenWords } from '../graphics/beam.ts';
 import { loadingPicture, titleBorder, titleChanges } from '../graphics/title.ts';
@@ -31,8 +31,10 @@ import {
   tunnelPalettes,
   tunnelProgram,
   tunnelTexture,
+  texturePeriod,
   tunnelTurn,
   tunnelView,
+  type View,
 } from '../graphics/tunnel.ts';
 import { crashEase, crashGreys, crashLoom, crashOrders, crashSprites, crashTones } from '../graphics/crash.ts';
 import { landColours, landDistances, landGlows, landLooks, landMaterials, landWaves } from '../graphics/land.ts';
@@ -61,8 +63,49 @@ const packedSource = join(repoRoot, 'src', 'demo', 'packed.s');
 export const engineTestSource = join(repoRoot, 'src', 'experiments', 'engine_test.s');
 const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot, 'src', name));
 
-/** What title_init unpacks: the picture around the loading screen, and the columns of the text. */
-const packedTitle = () => pack(Buffer.concat([titleBorder(), stripColumns(encodeStrip(scrollText)).columns]));
+/** What stars_init unpacks. */
+const packedWays = () => pack(toDifferences(starWays(), 1).data);
+
+/** Of entries of so many words all the first words, then all the second ones, and so on. That packs better. */
+const wordsApart = (data: Buffer, each: number): Buffer =>
+  Buffer.concat(Array.from({ length: each }, (_, word) =>
+    Buffer.concat(Array.from({ length: data.length / (2 * each) }, (_, entry) =>
+      data.subarray(2 * (entry * each + word), 2 * (entry * each + word) + 2)))));
+
+/** What title_init unpacks, in the order in which title.s expects it, and how long the parts are. */
+const titleParts = () => {
+  const { columns, order } = stripColumns(encodeStrip(scrollText));
+  const shifted = stripPairs(order);
+  const [border, changes, hidden, bits, lit, sway] = [titleBorder(), titleChanges(), hiddenWords(), hiddenBits(), lightShades(), beamSway()];
+  return {
+    data: Buffer.concat([
+      border, wordsApart(changes, 2), hidden, bits, toDifferences(Buffer.concat([order, shifted.order]), 1).data, lit,
+      columns, lightDegrees(), sway, scrollWave(),
+    ]),
+    sizes: {
+      TITLE_BORDER: border.length,
+      TITLE_CHANGES: changes.length,
+      TITLE_HIDDEN: hidden.length,
+      TITLE_BITS: bits.length,
+      TITLE_LIT: lit.length,
+      TITLE_SWAY: sway.length,
+      TITLE_COLUMNS: order.length / 2,
+      TITLE_DIFFERENT: columns.length / (4 * stripHeight),
+      TITLE_PAIRED: shifted.different,
+    },
+  };
+};
+const packedTitle = () => pack(titleParts().data);
+
+const wholeWords = (data: Buffer): Buffer => Buffer.concat([data, Buffer.alloc(data.length % 2)]);
+
+/** What tunnel_init unpacks: a view as differences, and what both tunnels need. */
+const packedView = (view: View) => pack(toDifferences(encodeView(view), 1).data);
+const packedTunnel = () => pack(wholeWords(Buffer.concat([tunnelTexture().subarray(0, texturePeriod), tunnelProgram()])));
+
+/** Sizes for the sources, as an include file. */
+const constants = (values: Readonly<Record<string, number>>): Buffer =>
+  Buffer.from(Object.entries(values).map(([name, value]) => `${name.padEnd(15)} equ     ${value}\n`).join(''));
 
 /** What plasma_init unpacks, in the order in which it is in memory then. */
 const packedPlasma = () =>
@@ -72,14 +115,13 @@ const packedPlasma = () =>
 
 /** And how long the parts are, for plasma.s. */
 const plasmaSizes = (): Buffer =>
-  Buffer.from([
-    `PLASMA_SCREEN   equ     ${plasmaPicture(pentagramField).length}`,
-    `PLASMA_TEXT     equ     ${shadowStrip().length}`,
-    `PLASMA_STRIDE   equ     ${shadowStride}`,
-    `PLASMA_COLOURS  equ     ${plasmaColours().length}`,
-    `PLASMA_WAVE     equ     ${waveTable(waves[0]).length}`,
-    '',
-  ].join('\n'));
+  constants({
+    PLASMA_SCREEN: plasmaPicture(pentagramField).length,
+    PLASMA_TEXT: shadowStrip().length,
+    PLASMA_STRIDE: shadowStride,
+    PLASMA_COLOURS: plasmaColours().length,
+    PLASMA_WAVE: waveTable(waves[0]).length,
+  });
 
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
@@ -113,29 +155,28 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'solid.brk': solidBreaks,
   'solid.lit': solidLights,
   'solid.txt': encodeSolidText,
+  'stars.byt': () => packedWays().bytes,
   'stars.crs': () => encodeProgram(crossProgram()),
   'stars.fnt': creditsFont,
   'stars.pal': () => toPaletteWords(starColours),
   'stars.txt': () => encodeCredits(credits),
-  'stars.way': starWays,
+  'stars.wrd': () => packedWays().words,
   'title.bem': beamCells,
-  'title.bit': hiddenBits,
   'title.byt': () => packedTitle().bytes,
-  'title.chg': titleChanges,
-  'title.deg': lightDegrees,
-  'title.hid': hiddenWords,
-  'title.lit': lightShades,
-  'title.swy': beamSway,
-  'title.tab': scrollWave,
+  'title.i': () => constants(titleParts().sizes),
   'title.wrd': () => packedTitle().words,
-  'title.txt': () => stripColumns(encodeStrip(scrollText)).order,
   'tunnel.lgt': tunnelLights,
   'tunnel.pal': tunnelPalettes,
-  'tunnel.prg': tunnelProgram,
+  'tunnel.byt': () => packedTunnel().bytes,
+  'tunnel.i': () => constants({
+    TUNNEL_TEXELS: texturePeriod, TUNNEL_VIEW: encodeView(tunnelView).length, TUNNEL_PROGRAM: tunnelProgram().length,
+  }),
   'tunnel.tab': tunnelTurn,
-  'tunnel.tex': tunnelTexture,
-  'tunnel.viw': () => encodeView(tunnelView),
-  'tunnel2.viw': () => encodeView(starTunnelView),
+  'tunnel.wrd': () => packedTunnel().words,
+  'tunnel1.byt': () => packedView(tunnelView).bytes,
+  'tunnel1.wrd': () => packedView(tunnelView).words,
+  'tunnel2.byt': () => packedView(starTunnelView).bytes,
+  'tunnel2.wrd': () => packedView(starTunnelView).words,
   'vectors.nea': vectorsNearness,
   'vectors.shr': vectorsShares,
   'vectors.sin': vectorsSine,
@@ -143,10 +184,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
 
 /** Tables of words that pack far better as differences: how many words apart the two are. */
 const differences: readonly { readonly label: string; readonly file: string; readonly apart: number }[] = [
-  { label: 'stars_ways', file: 'stars.way', apart: 1 },
   { label: 'tune', file: 'dubstep.tun', apart: 8 },
-  { label: 'tunnel_view', file: 'tunnel.viw', apart: 1 },
-  { label: 'tunnel_star', file: 'tunnel2.viw', apart: 1 },
 ];
 
 /**

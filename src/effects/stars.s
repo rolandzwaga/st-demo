@@ -54,11 +54,15 @@ STARS_SHADES    equ     STARS_NEWS+STARS_PICTURES*STARS_NEW
 STARS_BITS      equ     STARS_SHADES+FADE_FULL*32 ; for each star: its bit in a list for drawing
 STARS_PLACES    equ     STARS_BITS+STARS*2 ; and its place
 STARS_ROOM      equ     STARS_PLACES+STARS*2
-; In that room, for stars_init: a way, twice, and tables for pixels and lines.
+STARS_REACH     equ     32000           ; see stars_way
+; In that room, for stars_init: a way, twice, tables for pixels and lines, and 64 ways of 128 steps, 2
+; bytes each, which are packed until then.
 STARS_WAY       equ     0
 STARS_X         equ     STARS_WAY+2*STARS_STEPS*4
 STARS_Y         equ     STARS_X+2*STARS_RIGHT*4
-STARS_MEMORY    equ     STARS_ROOM+STARS_Y+4*STARS_DOWN*2
+stars_ways      equ     effect_memory+STARS_ROOM+STARS_Y+4*STARS_DOWN*2
+STARS_WAYS_BYTES equ    STARS_WAYS/4*STARS_STEPS*2
+STARS_MEMORY    equ     stars_ways+STARS_WAYS_BYTES-effect_memory
 
 ; The credits: frames per page, in the last ones of which its letters are wiped out.
 STARS_PAGES     equ     3
@@ -86,8 +90,14 @@ effect_stars:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a2-a4, a6
 ; Stack:    24 bytes beyond the return address
-; Takes:    5.2 million cycles, 33 frames, measured in Hatari
+; Takes:    32 frames, measured in Hatari, 3 of them to unpack
 stars_init:
+        lea     stars_ways_words,a0
+        lea     stars_ways,a1
+        lea     stars_ways_bytes,a2
+        bsr.w   unpack
+        lea     stars_sums(pc),a0
+        bsr.w   unpack_sums
 ; For every distance from the middle: which word of a line that is, and which bit.
         movea.l a5,a6
         adda.l  #STARS_ROOM,a6
@@ -137,22 +147,26 @@ stars_init:
 .way:   move.w  d7,-(sp)
 
         lea     STARS_WAY(a6),a3
-        move.w  #STARS_STEPS-1,d1
-.step:  moveq   #0,d0
+        moveq   #0,d4                   ; the first half is dim
+.half:  moveq   #STARS_STEPS/2/4-1,d1
+.step:  rept    4
+        moveq   #0,d0
         move.b  (a0)+,d0                ; pixels from the middle
         add.w   d0,d0
         add.w   d0,d0
         swap    d0
         move.b  (a0)+,d0                ; lines from it
         add.w   d0,d0
-        cmpi.w  #STARS_STEPS/2,d1
-        bcc.s   .dim
-        addi.w  #STARS_DOWN*2,d0
-.dim:   move.l  d0,(a3)
+        add.w   d4,d0
         move.l  d0,STARS_STEPS*4(a3)
-        addq.l  #4,a3
+        move.l  d0,(a3)+
+        endr
         dbra    d1,.step
-
+        tst.w   d4
+        bne.s   .there
+        move.w  #STARS_DOWN*2,d4
+        bra.s   .half
+.there:
         move.l  a0,-(sp)
         lea     STARS_X(a6),a3
         lea     STARS_Y(a6),a4
@@ -214,14 +228,21 @@ stars_init:
 stars_nothing:
         rts
 
+; The ways are only differences when they are unpacked: for unpack_sums.
+STARS_SUMS      equ     (STARS_WAYS_BYTES/2-1)&-16
+stars_sums:
+        dc.l    stars_ways+STARS_WAYS_BYTES-2*STARS_SUMS-2
+        dc.w    STARS_SUMS,2
+        dc.l    0
+
 ; stars_way: the 8 stars of one way, in all 16 lists of either kind.
 ;
 ; In:       a1 = their place in the first list for removing
 ;           a2 = the line of the first list for drawing, d5.w = the star in that line
 ;           a3 = table of pixels, a4 = table of lines, a6 = the room; d6.w = step at the start
 ; Out:      a1, a2, d5, d6  those of the next way
-; Changes:  d0-d4, d7, a0
-; Stack:    8 bytes beyond the return address
+; Changes:  d0-d3, d7, a0
+; Stack:    12 bytes beyond the return address
 stars_way:
         lea     STARS_WAY(a6),a0
         adda.w  d6,a0
@@ -233,25 +254,34 @@ stars_way:
         move.w  d5,d0
         add.w   d0,d0
         add.w   d0,d0
-        lea     stars_order(pc,d0.w),a6
+        lea     stars_order(pc),a6
+        adda.w  d0,a6
         movea.l a2,a5
         adda.w  (a6)+,a5                ; its bit
         movea.w (a6),a6
         adda.l  a2,a6                   ; its place
-        move.w  #STARS_OLD,d1
-        move.w  #STARS_NEW,d4
-        moveq   #STARS_PICTURES-1,d7
-.next:  move.w  (a0)+,d0
+        adda.w  #STARS_REACH,a5         ; so that a word reaches all of the next 8 lists
+        adda.w  #STARS_REACH,a6
+        move.l  #STARS_PICTURES/2*STARS_NEW,d1
+        moveq   #2-1,d7
+.next:
+stars_out       set     0
+stars_in        set     -STARS_REACH
+        rept    STARS_PICTURES/2
+        move.w  (a0)+,d0
         move.l  (a3,d0.w),d3
         move.w  (a0)+,d0
-        move.w  d3,(a5)
+        move.w  d3,stars_in(a5)
         swap    d3
         add.w   (a4,d0.w),d3
-        move.w  d3,(a1)
-        move.w  d3,(a6)
-        adda.w  d1,a1
-        adda.w  d4,a5
-        adda.w  d4,a6
+        move.w  d3,stars_out(a1)
+        move.w  d3,stars_in(a6)
+stars_out       set     stars_out+STARS_OLD
+stars_in        set     stars_in+STARS_NEW
+        endr
+        adda.l  #STARS_PICTURES/2*STARS_OLD,a1
+        adda.l  d1,a5
+        adda.l  d1,a6
         dbra    d7,.next
         movea.l (sp)+,a1
         addq.l  #2,a1

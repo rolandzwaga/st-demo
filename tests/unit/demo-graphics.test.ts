@@ -28,7 +28,7 @@ import {
   shadowTop,
   shadowWords,
 } from '../../tools/graphics/shadow.ts';
-import { encodeStrip, scrollText, scrollWave, stripColumns, stripHeight } from '../../tools/graphics/scroller.ts';
+import { encodeStrip, scrollText, scrollWave, stripColumns, stripHeight, stripPairs } from '../../tools/graphics/scroller.ts';
 import { changesPerFrame, crossProgram, crossScale, crossTimes, encodeProgram, isBehindCross, starsWithCross } from '../../tools/graphics/cross.ts';
 import { credits, creditsFont, encodeCredits, quarter, starsAt, starWays } from '../../tools/graphics/stars.ts';
 import { inTitle, loadingPicture, titleBorder, titleChanges, titlePicture } from '../../tools/graphics/title.ts';
@@ -42,6 +42,7 @@ import {
   tunnelPalettes,
   tunnelProgram,
   tunnelProgramBefore,
+  texturePeriod,
   tunnelTexture,
   tunnelView,
 } from '../../tools/graphics/tunnel.ts';
@@ -211,6 +212,19 @@ test('the different columns, in their order, make the whole text', () => {
   assert.deepEqual(Buffer.concat(wordsOf(order).map((number) => columns.subarray(number * size, (number + 1) * size))), strip);
 });
 
+test('for the text further to the left there is a column for each two that are beside each other', () => {
+  const numbers = wordsOf(stripColumns(encodeStrip(scrollText)).order);
+  const { different, order } = stripPairs(stripColumns(encodeStrip(scrollText)).order);
+  const pairs = wordsOf(order);
+  const twoAt = (index: number): string => `${numbers[index]},${numbers[index + 1] ?? 0}`;
+  // title_init makes a column where the next number comes for the first time.
+  const made = pairs.reduce<readonly string[]>((all, pair, index) => (pair === all.length ? [...all, twoAt(index)] : all), []);
+  assert.equal(made.length, different);
+  assert.ok(pairs.every((pair, index) => made[pair] === twoAt(index)));
+  assert.equal(numbers[0], 0);
+  assert.ok(stripColumns(encodeStrip(scrollText)).columns.subarray(0, 4 * stripHeight).every((byte) => byte === 0));
+});
+
 test('a page of credits is centred, ends with a negative word, and has a fixed size', () => {
   const words = signedWordsOf(encodeCredits([['', 'AB']]));
   assert.equal(words.length, 160);
@@ -231,7 +245,9 @@ test('both tunnels fill the screen, in every degree of light', () => {
     assert.equal(new Set(words.map((word) => word >> 12)).size, lights);
   });
   assert.ok(tunnelTexture().every((level) => level < 4));
-  assert.equal(tunnelTexture().length, 4096);
+  // The effect has it only as far as it does not repeat.
+  assert.equal(tunnelTexture().length, 2 * texturePeriod);
+  assert.deepEqual(tunnelTexture().subarray(texturePeriod), tunnelTexture().subarray(0, texturePeriod));
   const palettes = wordsOf(tunnelPalettes());
   assert.ok(palettes.every(isStColour));
   assert.ok(palettes.every((colour, index) => index % 16 !== 0 || colour === 0), 'the border is black');

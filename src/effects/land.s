@@ -527,7 +527,7 @@ land_init:
         lea     land_colours,a1
         lea     LAND_SHADES,a0
         moveq   #LAND_SHADE/2,d3
-        bsr.w   fade_shades
+        jsr     fade_shades             ; out of reach of a branch
         lea     LAND_SHADES+LAND_SKY_END,a0
         moveq   #FADE_FULL-1,d0
 .end:   move.w  #-1,(a0)

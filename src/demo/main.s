@@ -81,9 +81,9 @@ tape_copy:
 sequence:
         dc.l    effect_title,932,0
         dc.l    effect_land,683,0       ; in the dark until the drop would come: then the tune takes a way round
-        dc.l    effect_tunnel,724,tunnel_view
+        dc.l    effect_tunnel,725,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,1210,0
+        dc.l    effect_stars,1209,0
         dc.l    effect_solid,1323,0
         dc.l    effect_plasma,1094,0
         dc.l    0

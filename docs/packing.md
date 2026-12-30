@@ -69,8 +69,8 @@ be taken apart. A new word takes about 40 cycles with its bit, the shortest copy
 
 **Differences.** The path of a star is a table of numbers that change a little from one to
 the next. Nothing repeats in it, so nothing can be packed. The differences between them are
-nearly always the same few. The build stores five tables like that, and `unpack_sums`
-adds them up again in 6 frames:
+nearly always the same few. The build stores such tables like that, and `unpack_sums`
+adds them up again: the tune when the disk is unpacked, the others when an effect needs them.
 
 | | Bytes | Packed | As differences |
 |---|---|---|---|
@@ -113,14 +113,25 @@ assembled.
 
 ## Packed in memory
 
-Everything the effects need stays in memory all through the demo, and with the solid cross that was 14 KB more
-than there is. So two pictures of the title are packed there as well: what is around the loading screen, and
-the letters of the text. They are 59,256 bytes, and 26,557 packed. `title_init` unpacks them to a place that is not in use
-yet. That takes 10 frames in black.
+What an effect needs stays in memory all through the demo, or it would have to come from the disk again in
+every round. Every byte of that is one less for each effect to work in. So what only one of them needs is packed in memory as
+well, and its init routine unpacks it to where it works:
 
-The plasma has packed all of its data as well: the picture, the text and the tables, 96,970 bytes, and 25,931 packed.
-Every byte that is saved like this is one more for each of the other effects. `plasma_init` needs 20 frames
-to unpack it. The demo is 408,964 bytes in memory now instead of 479,620, and takes as many sectors as before.
+| | Bytes | Packed | Frames to unpack, worked out |
+|---|---|---|---|
+| Title: the picture around the loading screen, the columns of the text, the lights and waves, what the letters change and hide | 78,906 | 36,593 | 13 |
+| Tunnels: for each its view, and the texture and the program for both | 40,420 | 9,463 | 3 for one |
+| Stars: their ways | 16,384 | 3,172 | 3 |
+| Plasma: the picture, the text, the tables | 96,970 | 25,931 | 20 |
+
+The dark did not get longer for it. The setups of the title, the tunnels and the stars got faster by as much, and
+before the plasma a voice speaks for longer than that. The disk has as many sectors as before.
+
+A part of what is unpacked is only needed for the setup. It lies where something else is written later: that of the title
+where the colours of the lines go, that of the tunnel where its palettes go.
+
+What is not packed: the loading screen, which has to be there at once; the changes of the stars for the cross, 39,680 bytes that become
+30,950, for 6 more frames in the dark; and what the solid cross needs, as there are only 12 dark frames before it.
 
 ## Sources
 

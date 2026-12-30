@@ -11,9 +11,9 @@ over. It never returns to the ROM.
 sequence:
         dc.l    effect_title,932,0
         dc.l    effect_land,683,0
-        dc.l    effect_tunnel,724,tunnel_view
+        dc.l    effect_tunnel,725,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,1210,0
+        dc.l    effect_stars,1209,0
         dc.l    effect_solid,1323,0
         dc.l    effect_plasma,1094,0
         dc.l    0
@@ -134,11 +134,11 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$E84`-`$FFFF` | 60 KiB | The samples and the voice as they are on the disk, a byte each (`sound.md`). The landscape borrows `$1000`-`$1D69` for tables that need a short address, and puts the samples back. |
 | `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
 | `main`-`data_start` | 37 KiB | Code |
-| `data_start`-`stack_end` | 189 KiB | Data: pictures and tables |
+| `data_start`-`stack_end` | 135 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune`-`effect_memory` | 160 KiB | The tune as it is played. It is loaded here at half that size, with the samples behind it. |
-| `effect_memory` to the end of RAM | 541 KiB | The running effect's. The title needs the most and leaves 104 KiB, so that is what can still be added to code and data. |
-| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 128 KiB in front of them, the plasma 254. |
+| `effect_memory` to the end of RAM | 594 KiB | The running effect's. The title needs the most and leaves 202 KiB, so that is what can still be added to code and data. |
+| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 221 KiB in front of them, the plasma 307. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

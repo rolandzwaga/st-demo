@@ -16,8 +16,9 @@
 ; tunnel_init writes the two routines from it. A little of each half is drawn before the
 ; first line. In every line a sample of the music is played as well: samples.s.
 ;
-; Parameter: address of the view, made by encodeView in tools/graphics/tunnel.ts
-; Memory:   TUNNEL_MEMORY: two screens, four textures of 32 KiB, the code, the colours
+; Parameter: the view, made by encodeView in tools/graphics/tunnel.ts and packed: address of the
+;           addresses of its words and its bytes
+; Memory:   TUNNEL_MEMORY: two screens, four textures of 16 KiB, the code, the colours
 ; Screen:   all borders open
 ; Interrupt: tunnel_vbl
 ; PSG:      plays the samples; follows the beat and the wobble of the tune
@@ -27,7 +28,7 @@
 ; Uses the macros of borders.s, open_top above all.
 TUNNEL_ROWS     equ     68              ; of blocks
 TUNNEL_GROUPS   equ     26              ; of 4 blocks, in a row
-TUNNEL_TEXELS   equ     64*64
+        include "tunnel.i"              ; generated: TUNNEL_TEXELS, TUNNEL_VIEW, TUNNEL_PROGRAM
 TUNNEL_TEXTURE  equ     2*TUNNEL_TEXELS*4 ; bytes: it is there twice
 TUNNEL_GLOW     equ     8               ; palettes, from a beat on
 TUNNEL_COLOURS  equ     TUNNEL_GLOW*PALETTE_COLOURS ; of all of them
@@ -42,7 +43,11 @@ TUNNEL_CODE     equ     TUNNEL_TEXTURES+4*TUNNEL_TEXTURE
 TUNNEL_HALF     equ     38256           ; bytes for one of the halves: programBytes
 TUNNEL_BEFORE   equ     4868            ; of these, the routine for before the first line
 TUNNEL_SHADES   equ     TUNNEL_CODE+2*TUNNEL_HALF ; the palettes at every brightness
-TUNNEL_MEMORY   equ     TUNNEL_SHADES+FADE_FULL*TUNNEL_COLOURS*2
+; What tunnel_init unpacks is needed until it works out the colours, and lies where those go to:
+tunnel_seen     equ     effect_memory+TUNNEL_SHADES ; a word per block
+tunnel_texture  equ     tunnel_seen+TUNNEL_VIEW ; a byte per texel, as far as it does not repeat
+tunnel_program  equ     tunnel_texture+TUNNEL_TEXELS ; a byte per instruction
+TUNNEL_MEMORY   equ     (tunnel_program+TUNNEL_PROGRAM-effect_memory+3)&-4
 
 effect_tunnel:
         dc.l    tunnel_init
@@ -57,9 +62,20 @@ effect_tunnel:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a0-a4, a6
 ; Stack:    12 bytes beyond the return address
+; Takes:    75 frames for the first tunnel, measured in Hatari, while the voice speaks
 tunnel_init:
         move.l  d0,-(sp)
         bsr.w   samples_begin
+        movea.l (sp)+,a4
+        lea     tunnel_seen,a1
+        movem.l (a4),a0/a2
+        bsr.w   unpack
+        lea     tunnel_sums(pc),a0
+        bsr.w   unpack_sums
+        lea     tunnel_words,a0
+        lea     tunnel_texture,a1
+        lea     tunnel_bytes,a2
+        bsr.w   unpack
 
 ; The textures. An entry has the pixels of one block in planes 0 and 1, a word each. The
 ; first texture has them at the left of the word, the others 4 pixels further each time.
@@ -87,7 +103,7 @@ tunnel_init:
         dbra    d7,.shift
 
 ; The light, in planes 2 and 3 of both screens.
-        movea.l (sp),a1
+        lea     tunnel_seen,a1
         lea     TUNNEL_FIRST+4(a5),a0
         movea.l a0,a3
         adda.l  #TUNNEL_SCREEN,a3
@@ -131,7 +147,7 @@ tunnel_at       set     tunnel_at+TUNNEL_LINE
 
 ; The code. A program byte has a register in bits 0 to 2 and in bits 3 to 5 what to do:
 ; 0 to 3 fetch the next block, 4 store a line, 5 something else, which bits 0 to 2 tell.
-        movea.l (sp)+,a1                ; the blocks of the next group
+        lea     tunnel_seen,a1          ; the blocks of the next group
         move.w  #TUNNEL_FIRST-TUNNEL_MIDDLE,d5 ; its address on the screen
         moveq   #TUNNEL_GROUPS,d6       ; how many are left in the row
         movea.l a5,a0
@@ -208,10 +224,17 @@ tunnel_at       set     tunnel_at+TUNNEL_LINE
 ; How the block of each place in a group is fetched, and what to add to its place in the
 ; texture. a3 and a4 point into the second and the fourth texture.
 tunnel_fetches:
-        dc.w    $202b,$8000             ; move.l x(a3),d0
+        dc.w    $202b,-TUNNEL_TEXTURE   ; move.l x(a3),d0
         dc.w    $80ab,$0000             ; or.l x(a3),d0
-        dc.w    $80ac,$8000             ; or.l x(a4),d0
+        dc.w    $80ac,-TUNNEL_TEXTURE   ; or.l x(a4),d0
         dc.w    $80ac,$0000
+
+; The view has only differences when it is unpacked: for unpack_sums.
+TUNNEL_SUMS     equ     (TUNNEL_VIEW/2-1)&-16
+tunnel_sums:
+        dc.l    tunnel_seen+TUNNEL_VIEW-2*TUNNEL_SUMS-2
+        dc.w    TUNNEL_SUMS,2
+        dc.l    0
 
 ; Everything else in a program: the number of words less 1, and the instructions. The
 ; addresses in a0 and a1, $ffff8260 and $ffff820a, have in their bits 8 and 9 just what high
