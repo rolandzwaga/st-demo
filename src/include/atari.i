@@ -38,6 +38,7 @@ mfp_mask_b      equ     $fffffa15       ; .b  the same: timers C, D, keyboard, .
 ; rasters, borders and other stuff" by Stefan Posthuma, ST NEWS volume 4 issue 3.
 mfp_enable_a    equ     $fffffa07
 mfp_service_a   equ     $fffffa0f
+mfp_vectors     equ     $fffffa17       ; .b  bit 3: 0 if the end of an interrupt need not be reported in mfp_service_a
 timer_b_control equ     $fffffa1b
 timer_b_data    equ     $fffffa21
 timer_b_vector  equ     $120

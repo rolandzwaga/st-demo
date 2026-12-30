@@ -306,6 +306,9 @@ export type LakePicture = {
 /** Colours of the surface, in the sky: blood, and its edge. */
 export const edgeColours = [0x200, 0x311, 0x632] as const;
 
+/** The first line that can have colours of its own. */
+const firstOwn = 6;
+
 /** What `lake.s` shows in picture n, which is seen in frames 2n and 2n+1. Its arms are those of layer `layer`. */
 export const lakePicture = (picture: number, layer: number = Math.floor(picture / 2)): LakePicture => {
   const { pixels: sky } = readEnding().sky;
@@ -353,7 +356,7 @@ export const lakePicture = (picture: number, layer: number = Math.floor(picture 
   return {
     pixels,
     colours: upTo(lakeLines, (line) => {
-      const murk = line >= full ? murkAt(picture, line) : undefined;
+      const murk = line >= (full < firstOwn ? 0 : full) ? murkAt(picture, full < firstOwn ? Math.max(line, firstOwn) : line) : undefined;
       if (line < mixed) return murk === undefined ? upper : [...upTo(8, () => murk), ...upper.slice(8)];
       if (murk !== undefined) return [murk, murk, murk, murk, ...lower];
       const four = line < horizon ? between : waterColours()[(waves[line - horizon]?.step ?? 0) + steps];
