@@ -80,6 +80,7 @@ effect_plasma:
         dc.l    samples_end
         dc.l    plasma_vbl
         dc.l    PLASMA_MEMORY
+        dc.l    PLASMA_MEMORY
 
 ; plasma_init
 ;
@@ -87,7 +88,7 @@ effect_plasma:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d5, a2-a4
 ; Stack:    4 bytes beyond the return address
-; Takes:    4.4 million cycles, 28 frames, measured in Hatari, 20 of them to unpack
+; Takes:    24 frames, measured in Hatari, 17 of them to unpack; and the tape of samples, while the voice speaks
 plasma_init:
         bsr.w   samples_begin
         lea     plasma_words_there,a0

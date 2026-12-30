@@ -30,6 +30,7 @@ import {
   starTunnelView,
   tunnelLights,
   tunnelPalettes,
+  programPlaces,
   tunnelProgram,
   tunnelTexture,
   texturePeriod,
@@ -45,7 +46,7 @@ import { landColours, landDistances, landGlows, landLooks, landMaterials, landWa
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
 import { pictureChanges, processionParts, processionSizes } from '../graphics/procession.ts';
-import { placeWords, stillSizes } from '../graphics/still.ts';
+import { stillSizes } from '../graphics/still.ts';
 import type { StillParts } from '../graphics/still.ts';
 import { wallParts } from '../graphics/wall.ts';
 import { loadingTable } from '../graphics/loading.ts';
@@ -120,7 +121,10 @@ const wholeWords = (data: Buffer): Buffer => Buffer.concat([data, Buffer.alloc(d
 
 /** What tunnel_init unpacks: a view as differences, and what both tunnels need. */
 const packedView = (view: View) => pack(toDifferences(encodeView(view), 1).data);
-const packedTunnel = once(() => pack(wholeWords(Buffer.concat([tunnelTexture().subarray(0, texturePeriod), tunnelProgram()]))));
+const packedTunnel = once(() => pack(Buffer.concat([
+  // 16 times the shade, as there are 16 bytes for each in tunnel_pixels.
+  Buffer.from(tunnelTexture().subarray(0, texturePeriod).map((shade) => shade * 16)), programPlaces(tunnelProgram()),
+])));
 
 /** Sizes for the sources, as an include file. */
 const constants = (values: Readonly<Record<string, number>>): Buffer =>
@@ -153,10 +157,8 @@ const packedCounter = once(() => pack(wholeWords(Buffer.concat([legionCounts(), 
 
 /** What face_init unpacks, for the face in the dark and for both parts of the wall. */
 const scriptWords = 4;
-const packedStill = ({ FACE_SCRIPT: script, FACE_LEVELS: brightnesses, ...rest }: StillParts) =>
-  pack(Buffer.concat([
-    ...Object.values(rest), toDifferences(script, scriptWords).data, toDifferences(brightnesses, placeWords).data,
-  ]));
+const packedStill = ({ FACE_PICTURE: picture, FACE_SCRIPT: script, FACE_LEVELS: brightnesses, ...rest }: StillParts) =>
+  [picture, Buffer.concat([...Object.values(rest), toDifferences(script, scriptWords).data]), brightnesses].map((part) => pack(part));
 const faceNumbers = (): Buffer => {
   const parts = faceParts();
   return constants({
@@ -166,7 +168,6 @@ const faceNumbers = (): Buffer => {
     HANDS_BEGINS: wallTimes.hands.begins,
     SCREAM_BEGINS: wallTimes.scream.begins,
     FACE_SCRIPT_SUMS: toDifferences(parts.FACE_SCRIPT, scriptWords).count,
-    FACE_LEVEL_SUMS: toDifferences(parts.FACE_LEVELS, placeWords).count,
   });
 };
 
@@ -184,9 +185,9 @@ const monksNumbers = (): Buffer => {
 
 /** What is on the disk as it is, as it has been packed already: tools/build/kept.ts. */
 const keptStreams = once(() => keep({
-  FACE: [packedStill(faceParts())],
-  HANDS: [packedStill(wallParts('hands'))],
-  SCREAM: [packedStill(wallParts('scream'))],
+  FACE: packedStill(faceParts()),
+  HANDS: packedStill(wallParts('hands')),
+  SCREAM: packedStill(wallParts('scream')),
   MONKS: packedMonks(),
 }));
 
@@ -258,7 +259,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = Object.fromEntrie
   'tunnel.pal': tunnelPalettes,
   'tunnel.byt': () => packedTunnel().bytes,
   'tunnel.i': () => constants({
-    TUNNEL_TEXELS: texturePeriod, TUNNEL_VIEW: encodeView(tunnelView).length, TUNNEL_PROGRAM: tunnelProgram().length,
+    TUNNEL_TEXELS: texturePeriod, TUNNEL_VIEW: encodeView(tunnelView).length, TUNNEL_PROGRAM: programPlaces(tunnelProgram()).length,
   }),
   'tunnel.tab': tunnelTurn,
   'tunnel.wrd': () => packedTunnel().words,

@@ -60,7 +60,7 @@ const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
 /** When the title begins to prepare itself, or a little later, in frames since the demo took the interrupts. */
-const begin = 66;
+const begin = 65;
 
 /** A round is longer than the tune, which goes a way round in the landscape, and stands still during the crash. */
 const round = dubstep.frames.length + landFrames + crashFrames;
@@ -70,18 +70,18 @@ const round = dubstep.frames.length + landFrames + crashFrames;
  * count of frames, out of as many captures as `span`: 8 before it is expected, and 8 after.
  */
 const parts = {
-  title: { from: begin + 600, entry: 0, frame: 591 },
+  title: { from: begin + 593, entry: 0, frame: 591 },
   land: { from: begin + 1300, entry: 1, frame: 319 },
   tunnel: { from: begin + 1210 + landFrames, entry: 2, frame: 230 },
-  starTunnel: { from: begin + 1911 + landFrames, entry: 3, frame: 247 },
-  stars: { from: begin + 2695 + landFrames, entry: 4, frame: 346 },
+  starTunnel: { from: begin + 1889 + landFrames, entry: 3, frame: 247 },
+  stars: { from: begin + 2693 + landFrames, entry: 4, frame: 346 },
   solid: { from: begin + 3735 + landFrames, entry: 5, frame: 203 },
   plasma: { from: begin + 4234 + landFrames + crashFrames, entry: 6, frame: 183 },
   legion: { from: begin + 5994 + landFrames + crashFrames, entry: 7, frame: 900 },
-  face: { from: begin + 7375 + landFrames + crashFrames, entry: 8, frame: 685 },
-  procession: { from: begin + 8668 + landFrames + crashFrames, entry: 9, frame: 683 },
-  hands: { from: begin + 9488 + landFrames + crashFrames, entry: 10, frame: 344 },
-  scream: { from: begin + 10100 + landFrames + crashFrames, entry: 11, frame: 437 },
+  face: { from: begin + 7352 + landFrames + crashFrames, entry: 8, frame: 685 },
+  procession: { from: begin + 8650 + landFrames + crashFrames, entry: 9, frame: 683 },
+  hands: { from: begin + 9471 + landFrames + crashFrames, entry: 10, frame: 344 },
+  scream: { from: begin + 10082 + landFrames + crashFrames, entry: 11, frame: 437 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];

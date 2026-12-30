@@ -468,6 +468,35 @@ and no frame is lost in ten minutes of the whole demo.
 
 Details: `docs/effects.md`, `docs/sound.md`.
 
+## Phase 15: every cycle once more
+
+Goal: the same pictures from less code time, less memory and less of the disk. Added on 2026-12-30.
+
+- [x] The unpacker takes 13 to 17% fewer cycles, and the packer knows what each piece costs it.
+- [x] Only the memory that has to be empty is cleared.
+- [x] The setups of the title, the tunnels, the stars, the face, the wall and the procession are faster.
+- [x] 28 KiB more memory for new parts, 67 sectors fewer on the disk.
+
+| Dark frames before | Were | Are |
+|---|---|---|
+| The title | 51 | 42 |
+| The second tunnel | 50 | 27 |
+| The stars | 39 | 36 |
+| The face | 76 | 53 |
+| The procession | 91 | 72 |
+| The two parts of the wall | 62 and 65 | 44 and 46 |
+
+Before the landscape, the first tunnel and the plasma a voice speaks, and before the other two parts there were only 12 and 16.
+
+Tried, and left out: unpacking the monks where they are shown, with the picture before in front of it. That saves 15 more dark frames in a
+round of four minutes, but takes 12 KB of memory for good. The routines that run in every frame have no loop left that is worth it: with open borders
+every cycle of a line is planned, and the others have at least a seventh of their time to spare.
+
+Exit criterion, met on 2026-12-30: in Hatari every picture that a model or a golden frame describes is the same, pixel by pixel, and no frame is
+lost in ten minutes of the whole demo.
+
+Details: `docs/packing.md`, `docs/engine.md`.
+
 ## Research gaps
 
 The seven gaps of research section 13, and where each is settled:

@@ -78,7 +78,7 @@ test('the unpacker makes copies of every kind, and adds up differences', async (
     ...noise(257, 2000),
     ...noise(257, 2000),
     ...block,
-    ...Array<number>(0xffff - 700).fill(7),
+    ...Array<number>(0x7fff - 700).fill(7),
     ...block,
   ]);
   const packed = pack(Buffer.concat([differences.data, rest]));
@@ -144,7 +144,7 @@ test('the demo is in memory as it was assembled, and does not need more of the d
     readonly payload: { readonly storedBytes: number };
   };
   // Not a share of what it is in memory: much of that is packed there as well.
-  assert.ok(payload.storedBytes <= 501_000, JSON.stringify(payload));
+  assert.ok(payload.storedBytes <= 467_000, JSON.stringify(payload));
 });
 
 test('without the room to unpack it stops with the colour for that', async () => {

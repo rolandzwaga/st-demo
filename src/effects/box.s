@@ -25,6 +25,7 @@ effect_box:
         dc.l    box_shutdown
         dc.l    vbl_handler
         dc.l    BOX_MEMORY
+        dc.l    BOX_MEMORY
 
 ; box_init
 ;

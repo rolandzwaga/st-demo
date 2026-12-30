@@ -43,10 +43,12 @@ TUNNEL_CODE     equ     TUNNEL_TEXTURES+4*TUNNEL_TEXTURE
 TUNNEL_HALF     equ     38256           ; bytes for one of the halves: programBytes
 TUNNEL_BEFORE   equ     4868            ; of these, the routine for before the first line
 TUNNEL_SHADES   equ     TUNNEL_CODE+2*TUNNEL_HALF ; the palettes at every brightness
+TUNNEL_LEVELS   equ     16              ; of the light
+TUNNEL_BOTH     equ     TUNNEL_LEVELS*TUNNEL_LEVELS*16 ; bytes for any two of them
 ; What tunnel_init unpacks is needed until it works out the colours, and lies where those go to:
 tunnel_seen     equ     effect_memory+TUNNEL_SHADES ; a word per block
 tunnel_texture  equ     tunnel_seen+TUNNEL_VIEW ; a byte per texel, as far as it does not repeat
-tunnel_program  equ     tunnel_texture+TUNNEL_TEXELS ; a byte per instruction
+tunnel_program  equ     tunnel_texture+TUNNEL_TEXELS ; a word per instruction
 TUNNEL_MEMORY   equ     (tunnel_program+TUNNEL_PROGRAM-effect_memory+3)&-4
 
 effect_tunnel:
@@ -55,14 +57,15 @@ effect_tunnel:
         dc.l    samples_end
         dc.l    tunnel_vbl
         dc.l    TUNNEL_MEMORY
+        dc.l    2*TUNNEL_SCREEN
 
 ; tunnel_init
 ;
-; In:       a5.l  its memory, cleared; d0.l  the view
+; In:       a5.l  its memory, the two screens cleared; d0.l  the view
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a0-a4, a6
 ; Stack:    12 bytes beyond the return address
-; Takes:    75 frames for the first tunnel, measured in Hatari, while the voice speaks
+; Takes:    24 frames, measured in Hatari. For the first tunnel it has the tape of samples made as well, while the voice speaks
 tunnel_init:
         move.l  d0,-(sp)
         bsr.w   samples_begin
@@ -78,136 +81,112 @@ tunnel_init:
         bsr.w   unpack
 
 ; The textures. An entry has the pixels of one block in planes 0 and 1, a word each. The
-; first texture has them at the left of the word, the others 4 pixels further each time.
-        movea.l a5,a0
-        adda.l  #TUNNEL_TEXTURES,a0
+; first texture has them at the left of the word, the others 4 pixels further each time. Each is there twice.
         lea     tunnel_texture,a1
         lea     tunnel_pixels(pc),a4
-        movea.l a0,a2
-        adda.l  #TUNNEL_TEXELS*4,a2
+        movea.l a5,a0
+        adda.l  #TUNNEL_TEXTURES+$8000,a0
+        moveq   #0,d0
         move.w  #TUNNEL_TEXELS-1,d7
-.texel: moveq   #0,d0
-        move.b  (a1)+,d0
-        add.w   d0,d0
-        add.w   d0,d0
-        move.l  (a4,d0.w),d0
-        move.l  d0,(a0)+
-        move.l  d0,(a2)+
+.texel: move.b  (a1)+,d0                ; 16 times the shade
+        movem.l (a4,d0.w),d1-d4         ; 52
+        move.l  d1,TUNNEL_TEXTURE/2-$8000(a0)
+        move.l  d2,TUNNEL_TEXTURE-$8000(a0)
+        move.l  d2,TUNNEL_TEXTURE+TUNNEL_TEXTURE/2-$8000(a0)
+        move.l  d3,2*TUNNEL_TEXTURE-$8000(a0)
+        move.l  d3,2*TUNNEL_TEXTURE+TUNNEL_TEXTURE/2-$8000(a0)
+        move.l  d4,3*TUNNEL_TEXTURE-$8000(a0)
+        move.l  d4,3*TUNNEL_TEXTURE+TUNNEL_TEXTURE/2-$8000(a0)
+        move.l  d1,-$8000(a0)
+        addq.l  #4,a0
         dbra    d7,.texel
-        lea     -TUNNEL_TEXELS*4(a0),a1
-        movea.l a2,a0                   ; the next texture
-        move.w  #3*2*TUNNEL_TEXELS/4-1,d7
-.shift: rept    4
-        move.l  (a1)+,d0                ; TUNNEL_TEXTURE behind where it is read
-        lsr.l   #4,d0
-        move.l  d0,(a0)+
-        endr
-        dbra    d7,.shift
+        ifne    TUNNEL_TEXTURE-$4000
+        fail    "tunnel_init: that is not where the textures are"
+        endc
 
-; The light, in planes 2 and 3 of both screens.
+; The light, in planes 2 and 3 of both screens. First what two blocks beside each other look like, for any two lights: 4 lines
+; of 8 pixels at the right of the words, and once more 8 pixels further to the left. The code goes over that later.
+        movea.l a5,a3
+        adda.l  #TUNNEL_CODE,a3
+        lea     TUNNEL_BOTH(a3),a4
+        lea     tunnel_lights,a1
+        moveq   #TUNNEL_LEVELS-1,d7
+.left:  movem.l (a1)+,d0-d3
+        lsl.l   #4,d0
+        lsl.l   #4,d1
+        lsl.l   #4,d2
+        lsl.l   #4,d3
+        lea     tunnel_lights,a2
+        moveq   #TUNNEL_LEVELS-1,d6
+tunnel_both macro
+        move.l  \1,d4
+        or.l    (a2)+,d4
+        move.l  d4,(a4)+
+        lsl.l   #8,d4
+        move.l  d4,(a3)+
+        endm
+.right: tunnel_both d0
+        tunnel_both d1
+        tunnel_both d2
+        tunnel_both d3
+        dbra    d6,.right
+        dbra    d7,.left
+; Each word of the view has its light in bits 12 to 15. For two blocks the picture is at 256 times the first light and 16 times
+; the second one.
         lea     tunnel_seen,a1
         lea     TUNNEL_FIRST+4(a5),a0
-        movea.l a0,a3
-        adda.l  #TUNNEL_SCREEN,a3
-        moveq   #TUNNEL_ROWS-1,d7
-.row:   moveq   #TUNNEL_GROUPS-1,d6
-.group: moveq   #0,d0                   ; 16 times the light of each block
-        moveq   #0,d1
-        moveq   #0,d2
-        moveq   #0,d3
-        move.b  (a1),d0
-        move.b  2(a1),d1
-        move.b  4(a1),d2
-        move.b  6(a1),d3
+        movea.l a0,a6
+        adda.l  #TUNNEL_SCREEN,a6
+        movea.l a5,a3                   ; the left halves, and behind them the right ones
+        adda.l  #TUNNEL_CODE,a3
+        lea     TUNNEL_BOTH(a3),a4
+        move.w  #TUNNEL_ROWS*TUNNEL_GROUPS-1,d7
+        swap    d7
+        move.w  #TUNNEL_GROUPS,d7
+.group: movep.l 0(a1),d0                ; 24    the upper bytes of 4 words
         addq.l  #8,a1
-        moveq   #~15,d4
-        and.w   d4,d0
-        and.w   d4,d1
-        and.w   d4,d2
-        and.w   d4,d3
-        lea     tunnel_lights,a2
+        move.l  d0,d1
+        andi.l  #$f000f000,d0           ; 16
+        lsr.l   #4,d0                   ; 16
+        andi.l  #$00f000f0,d1
+        or.l    d1,d0
+        movem.l (a4,d0.w),d1-d4         ; 52    the right half
+        swap    d0
+        or.l    (a3,d0.w),d1            ; 20 each
+        or.l    4(a3,d0.w),d2
+        or.l    8(a3,d0.w),d3
+        or.l    12(a3,d0.w),d4
 tunnel_at       set     0
-        rept    4
-        move.l  (a2,d0.w),d4
-        lsl.l   #4,d4
-        or.l    (a2,d1.w),d4
-        lsl.l   #4,d4
-        or.l    (a2,d2.w),d4
-        lsl.l   #4,d4
-        or.l    (a2,d3.w),d4
-        addq.l  #4,a2
-        move.l  d4,tunnel_at(a0)
-        move.l  d4,tunnel_at(a3)
+        irp     line,d1,d2,d3,d4
+        move.l  \line,tunnel_at(a0)     ; 16 each
+        move.l  \line,tunnel_at(a6)
 tunnel_at       set     tunnel_at+TUNNEL_LINE
         endr
         addq.l  #8,a0
-        addq.l  #8,a3
-        dbra    d6,.group
+        addq.l  #8,a6
+        subq.w  #1,d7
+        bne.s   .group
         lea     4*TUNNEL_LINE-8*TUNNEL_GROUPS(a0),a0
-        lea     4*TUNNEL_LINE-8*TUNNEL_GROUPS(a3),a3
-        dbra    d7,.row
+        lea     4*TUNNEL_LINE-8*TUNNEL_GROUPS(a6),a6
+        move.w  #TUNNEL_GROUPS,d7
+        subi.l  #TUNNEL_GROUPS<<16,d7
+        bpl.s   .group
 
-; The code. A program byte has a register in bits 0 to 2 and in bits 3 to 5 what to do:
-; 0 to 3 fetch the next block, 4 store a line, 5 something else, which bits 0 to 2 tell.
-        lea     tunnel_seen,a1          ; the blocks of the next group
+; The code. In the program there is for each instruction where the routine is that writes it, from tunnel_steps on. Those are
+; for one register each. a4 = tunnel_groups has 8 bytes for each register, about the group in it: where that is in the view,
+; and its next line on the screen.
+        lea     tunnel_seen,a1          ; the next group
+        move.w  #TUNNEL_TEXELS*4-1,d3
+        move.w  #TUNNEL_LINE,d4
         move.w  #TUNNEL_FIRST-TUNNEL_MIDDLE,d5 ; its address on the screen
         moveq   #TUNNEL_GROUPS,d6       ; how many are left in the row
         movea.l a5,a0
         adda.l  #TUNNEL_CODE,a0
+        lea     tunnel_steps(pc),a3
         lea     tunnel_groups(pc),a4
         moveq   #2-1,d7
 .half:  lea     tunnel_program,a2
-.next:  moveq   #0,d0
-        move.b  (a2)+,d0
-        moveq   #7,d1
-        and.w   d0,d1
-        lsr.w   #3,d0
-        cmpi.w  #4,d0
-        beq.s   .store
-        bhi.s   .other
-
-        lsl.w   #3,d1                   ; 8 bytes for each register
-        lea     (a4,d1.w),a3
-        tst.w   d0
-        bne.s   .begun
-        move.l  a1,(a3)
-        addq.l  #8,a1
-        move.w  d5,4(a3)
-        addq.w  #8,d5
-        subq.w  #1,d6
-        bne.s   .begun
-        moveq   #TUNNEL_GROUPS,d6
-        addi.w  #4*TUNNEL_LINE-8*TUNNEL_GROUPS,d5
-.begun: movea.l (a3),a6
-        move.w  (a6)+,d2
-        move.l  a6,(a3)
-        lsl.w   #6,d1                   ; the register, in bits 9 to 11
-        add.w   d0,d0
-        add.w   d0,d0
-        or.w    tunnel_fetches(pc,d0.w),d1
-        move.w  d1,(a0)+
-        lsl.w   #2,d2
-        andi.w  #TUNNEL_TEXELS*4-1,d2
-        or.w    tunnel_fetches+2(pc,d0.w),d2
-        move.w  d2,(a0)+
-        bra.s   .next
-
-.store: move.w  #$2540,d0               ; move.l d0,x(a2)
-        or.w    d1,d0
-        move.w  d0,(a0)+
-        lsl.w   #3,d1
-        lea     4(a4,d1.w),a3
-        move.w  (a3),(a0)+
-        addi.w  #TUNNEL_LINE,(a3)
-        bra.s   .next
-
-.other: lsl.w   #3,d1
-        lea     tunnel_others(pc,d1.w),a3
-        move.w  (a3)+,d0                ; words, less 1
-.word:  move.w  (a3)+,(a0)+
-        dbra    d0,.word
-        cmpi.w  #5*8,d1
-        bne.w   .next
+        bsr.s   tunnel_write
         dbra    d7,.half
 
         lea     tunnel_palettes,a1
@@ -223,13 +202,111 @@ tunnel_at       set     tunnel_at+TUNNEL_LINE
         adda.l  #TUNNEL_SHADES+(TUNNEL_GLOW-1)*PALETTE_COLOURS*2,a1
         rts
 
-; How the block of each place in a group is fetched, and what to add to its place in the
-; texture. a3 and a4 point into the second and the fourth texture.
-tunnel_fetches:
-        dc.w    $202b,-TUNNEL_TEXTURE   ; move.l x(a3),d0
-        dc.w    $80ab,$0000             ; or.l x(a3),d0
-        dc.w    $80ac,-TUNNEL_TEXTURE   ; or.l x(a4),d0
-        dc.w    $80ac,$0000
+; tunnel_write: write the code for one half.
+;
+; In:       a0.l  where to; a1.l  the next group in the view; a2.l  the program; a3 = tunnel_steps; a4 = tunnel_groups
+;           d3.w = TUNNEL_TEXELS*4-1; d4.w = TUNNEL_LINE; d5.w  the next group on the screen; d6.w  how many are left in its row
+; Out:      a0, a1, d5, d6  for the next half
+; Changes:  d0, d2, a2, a6
+; Stack:    nothing beyond the return address
+; Takes:    88 to 128 cycles for a block, 68 for a line that is stored
+tunnel_next macro
+        move.w  (a2)+,d0                ; 8
+        jmp     (a3,d0.w)               ; 16
+        endm
+; tunnel_fetch: a block, from its word of the view in d2. \1 = 0 to 3, its place in the group; \2 the register. The first two
+; are fetched with a3, which points into the second texture, the others with a4 in the fourth.
+tunnel_fetch macro
+        ifeq    \1
+        move.w  #$202b|\2<<9,(a0)+      ; 12    move.l x(a3),dn
+        endc
+        ifeq    \1-1
+        move.w  #$80ab|\2<<9,(a0)+      ; or.l x(a3),dn
+        endc
+        ifgt    \1-1
+        move.w  #$80ac|\2<<9,(a0)+      ; or.l x(a4),dn
+        endc
+        add.w   d2,d2                   ; 8     4 bytes for each texel
+        add.w   d2,d2
+        and.w   d3,d2                   ; 4
+        ifeq    \1&1
+        subi.w  #TUNNEL_TEXTURE,d2      ; 8
+        endc
+        move.w  d2,(a0)+                ; 8
+        tunnel_next
+        endm
+tunnel_write:
+        tunnel_next
+
+        cnop    0,4
+tunnel_steps:
+tunnel_register set     0
+        rept    8
+        move.w  (a1),d2                 ; 8     the first block of a group
+        move.l  a1,tunnel_register*8(a4) ; 16
+        addq.l  #8,a1                   ; 8
+        move.w  d5,tunnel_register*8+4(a4) ; 12
+        addq.w  #8,d5
+        subq.w  #1,d6
+        bne.s   .same\@
+        moveq   #TUNNEL_GROUPS,d6
+        addi.w  #4*TUNNEL_LINE-8*TUNNEL_GROUPS,d5
+.same\@:
+        tunnel_fetch 0,tunnel_register
+tunnel_register set     tunnel_register+1
+        ds.b    tunnel_register*64-(*-tunnel_steps)
+        endr
+tunnel_at       set     8*64
+tunnel_block    set     1
+        rept    3
+tunnel_register set     0
+        rept    8
+        movea.l tunnel_register*8(a4),a6 ; 16
+        move.w  tunnel_block*2(a6),d2   ; 12
+        tunnel_fetch tunnel_block,tunnel_register
+tunnel_register set     tunnel_register+1
+tunnel_at       set     tunnel_at+32
+        ds.b    tunnel_at-(*-tunnel_steps)
+        endr
+tunnel_block    set     tunnel_block+1
+        endr
+tunnel_register set     0
+        rept    8
+        move.w  #$2540|tunnel_register,(a0)+ ; 12 move.l dn,x(a2)
+        move.w  tunnel_register*8+4(a4),(a0)+ ; 16
+        add.w   d4,tunnel_register*8+4(a4) ; 16
+        tunnel_next
+tunnel_register set     tunnel_register+1
+tunnel_at       set     tunnel_at+32
+        ds.b    tunnel_at-(*-tunnel_steps)
+        endr
+; Everything else. The addresses in a0 and a1, $ffff8260 and $ffff820a, have in their bits 8 and 9 just what high
+; resolution and 50 Hz need, and a5 is 0. So the code needs no data register for that.
+tunnel_other macro
+        tunnel_next
+tunnel_at       set     tunnel_at+32
+        ds.b    tunnel_at-(*-tunnel_steps)
+        endm
+        move.w  #$4e71,(a0)+            ; nop
+        tunnel_other
+        move.l  #$30884e71,(a0)+        ; the left border, and the stabiliser: move.w a0,(a0); nop
+        move.w  #$308d,(a0)+            ; move.w a5,(a0)
+        tunnel_other
+        move.l  #$328d3289,(a0)+        ; the right border: move.w a5,(a1); move.w a1,(a1)
+        tunnel_other
+        move.w  #$328d,(a0)+            ; the lower border
+        tunnel_other
+        move.w  #$3289,(a0)+
+        tunnel_other
+        move.w  #$4e75,(a0)+            ; the end of a half
+        rts
+tunnel_at       set     tunnel_at+32
+        ds.b    tunnel_at-(*-tunnel_steps)
+        move.l  #$3e1e0f88,(a0)+        ; a sample. a0 is not far from the sound chip:
+        move.w  #psg_select-shift_mode,(a0)+ ; move.w (a6)+,d7; movep.w d7,x(a0)
+        tunnel_other
+        move.w  #$4e75,(a0)+            ; the end of what is before the first line
+        tunnel_next
 
 ; The view has only differences when it is unpacked: for unpack_sums.
 TUNNEL_SUMS     equ     (TUNNEL_VIEW/2-1)&-16
@@ -238,41 +315,12 @@ tunnel_sums:
         dc.w    TUNNEL_SUMS,2
         dc.l    0
 
-; Everything else in a program: the number of words less 1, and the instructions. The
-; addresses in a0 and a1, $ffff8260 and $ffff820a, have in their bits 8 and 9 just what high
-; resolution and 50 Hz need, and a5 is 0. So no data register is needed.
-        cnop    0,8
-tunnel_others:
-        dc.w    0
-        nop
-        cnop    0,8
-        dc.w    3-1                     ; the left border, and the stabiliser
-        move.w  a0,(a0)
-        nop
-        move.w  a5,(a0)
-        dc.w    2-1                     ; the right border
-        move.w  a5,(a1)
-        move.w  a1,(a1)
-        cnop    0,8
-        dc.w    0                       ; the lower border
-        move.w  a5,(a1)
-        cnop    0,8
-        dc.w    0
-        move.w  a1,(a1)
-        cnop    0,8
-        dc.w    0                       ; the end of a half
-        rts
-        cnop    0,8
-        dc.w    3-1                     ; a sample. a0 is not far from the sound chip.
-        move.w  (a6)+,d7
-        movep.w d7,psg_select-shift_mode(a0)
-        cnop    0,8
-        dc.w    0                       ; the end of what is before the first line
-        rts
-
 ; Four pixels at the left of a word in each level, a word per plane.
-tunnel_pixels:
-        dc.l    $00000000,$f0000000,$0000f000,$f000f000
+tunnel_pixels:                          ; and 4, 8 and 12 pixels further to the right
+        dc.l    $00000000,$00000000,$00000000,$00000000
+        dc.l    $f0000000,$0f000000,$00f00000,$000f0000
+        dc.l    $0000f000,$00000f00,$000000f0,$0000000f
+        dc.l    $f000f000,$0f000f00,$00f000f0,$000f000f
 
 ; There is nothing to do between two frames: tunnel_vbl counts them itself, and has the time for all the rest.
 tunnel_frame:

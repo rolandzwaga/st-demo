@@ -14,6 +14,7 @@ effect_picture:
         dc.l    picture_nothing
         dc.l    borders_vbl
         dc.l    0
+        dc.l    0
 
 ; Out:      a0, a1  as the contract says
 ; Changes:  nothing else

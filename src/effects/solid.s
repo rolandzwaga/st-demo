@@ -61,6 +61,7 @@ effect_solid:
         dc.l    solid_nothing
         dc.l    solid_vbl
         dc.l    SOLID_MEMORY
+        dc.l    SOLID_MEMORY
 
 ; solid_next_screen: the screen after \1
 solid_next_screen macro

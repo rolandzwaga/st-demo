@@ -72,6 +72,17 @@ export const [firstLine, lineBytes, hidden, groupBytes] = [160, 230, 4, 8] as co
 export const placeInMemory = (x: number, y: number): number => firstLine + (y - 1) * lineBytes + ((x + hidden) >> 4) * groupBytes;
 
 const memoryOf = (pixels: Uint8Array): Buffer => toOverscanMemory({ width, height, pixels: [...pixels] }, allOpen);
+/** So many words of a line can be seen. */
+const columns = Math.ceil((width + hidden) / 16) * (groupBytes / 2);
+/** The picture as it packs best: the first line, and of the others the first word of each, then the second word of each, and so on. */
+const columnsOf = (memory: Buffer): Buffer => {
+  const lines = (memory.length - firstLine) / lineBytes;
+  const wordAt = (line: number, column: number): number => memory.readUInt16BE(firstLine + line * lineBytes + column * 2);
+  const all = Array.from({ length: lineBytes / 2 }, (_, column) => column);
+  const down = Array.from({ length: lines }, (_, line) => line);
+  if (all.slice(columns).some((column) => down.some((line) => wordAt(line, column) !== 0))) throw new Error('There is something beside the picture');
+  return Buffer.concat([memory.subarray(0, firstLine), words(all.slice(0, columns).flatMap((column) => down.map((line) => wordAt(line, column))))]);
+};
 /** The 16 pixels in which each eye begins, and how many of these it takes. */
 const [leftEye, rightEye] = [{ from: 160 - hidden, many: 2 }, { from: 224 - hidden, many: 3 }] as const;
 
@@ -86,21 +97,31 @@ const eyeWords = (pictures: readonly Uint8Array[]): Buffer =>
   }));
 
 const words = (values: readonly number[]): Buffer =>
-  encodeTable({ entry: 'word', length: values.length, valueAt: (index) => values[index] ?? 0 });
+  encodeTable({ entry: 'word', length: values.length, valueAt: (index) => ((values[index] ?? 0) << 16) >> 16 });
 const longs = (values: readonly number[]): Buffer =>
   encodeTable({ entry: 'long', length: values.length, valueAt: (index) => values[index] ?? 0 });
 
 const rowNumbers = Array.from({ length: rows }, (_, row) => row);
 const rowBytes = groups; // a word for two groups
 const placeBytes = rows * rowBytes;
+/**
+ * The colours of any two brightnesses are in a table for each strength, a long each: for each first one all the second ones. The
+ * tables of two strengths lie in each other: for each first brightness the row of one of them and then that of the other.
+ */
+const tableRow = 4 * (brightest + 1);
+const tablePair = 2 * tableRow * (brightest + 1);
+/** From the table of a strength to that of the next one. */
+const nextTable = (strength: number): number => ((strength & 1) === 0 ? tableRow : tablePair - tableRow);
 
 /**
- * For each quarter and row: how much further on than where this one ends the next one's brightnesses are, in bytes. Behind the last
- * row it comes once more: what is drawn last in the last line has the colours of the next one already.
+ * For even strengths and for odd ones, for each quarter and row: how much further on than where this one ends the next one's brightnesses are, in bytes, and how much
+ * further on its tables, as odd rows have those of the next strength. Behind the last row it comes once more: what is drawn last in
+ * the last line has the colours of the next one already.
  */
 const strides = (): Buffer =>
-  words([0, 1, 2, 3].flatMap((quarter) => rowNumbers.map((row) =>
-    row === rows - 1 ? -rowBytes : (placeOfRow(quarter, row + 1) - placeOfRow(quarter, row)) * placeBytes)));
+  words([0, 1].flatMap((strength) => [0, 1, 2, 3].flatMap((quarter) => rowNumbers.flatMap((row) =>
+    row === rows - 1 ? [-rowBytes, 0]
+      : [(placeOfRow(quarter, row + 1) - placeOfRow(quarter, row)) * placeBytes, nextTable(strength) * ((row & 1) === 0 ? 1 : -1)]))));
 
 /** 8 bytes for each frame. */
 const script = (moments: readonly Moment[]): Buffer =>
@@ -112,12 +133,15 @@ const script = (moments: readonly Moment[]): Buffer =>
 
 /**
  * The brightnesses that the disk has: two groups to a word, which is where in the table of a strength the long with their two
- * colours is. Odd rows find it in the next table.
+ * colours is. The bit between them stays free, so that the ST can add two words. Of each row only how it differs from the one above it, the first one of a place from the last one of the place before:
+ * light changes little from one row to the next.
  */
-const levelWords = ({ levels }: Grouped): Buffer =>
-  words(Array.from({ length: lightPlaces }, (_, place) => rowNumbers.flatMap((row) =>
+const levelWords = ({ levels }: Grouped): Buffer => {
+  const all = Array.from({ length: lightPlaces }, (_, place) => rowNumbers.flatMap((row) =>
     Array.from({ length: groups / 2 }, (_unused, pair) =>
-      ((row & 1) << 12) | (kept(levels, place, row, 2 * pair) << 7) | (kept(levels, place, row, 2 * pair + 1) << 2)))).flat());
+      (kept(levels, place, row, 2 * pair) << 8) | (kept(levels, place, row, 2 * pair + 1) << 2)))).flat();
+  return words(all.map((word, index) => word - (all[index - groups / 2] ?? 0)));
+};
 
 /** A table with nothing behind what is known. */
 const filled = (data: Buffer, bytes: number): Buffer => {
@@ -131,7 +155,7 @@ export const stillParts = ({ light, moments, shades, pictures, flames, flameColo
   if (shades.length !== strengthCount) throw new Error(`${shades.length} strengths, not ${strengthCount}`);
   const [first = new Uint8Array(), last] = [pictures[0], moments.at(-1)];
   return {
-    FACE_SCREEN: memoryOf(first),
+    FACE_PICTURE: columnsOf(memoryOf(first)),
     FACE_EYES: filled(eyeWords(pictures), lookCount * eyeBytes),
     FACE_FLAMES: filled(words(flames.flat()), flameCount * flameSize * 2),
     FACE_BURNS: filled(longs(flameColours), flameSize * 4),
@@ -144,12 +168,12 @@ export const stillParts = ({ light, moments, shades, pictures, flames, flameColo
 };
 
 export type StillParts = ReturnType<typeof stillParts>;
-/** From a brightness of one place on the disk to the same one of the next. */
-export const placeWords = placeBytes / 2;
 
 /** Numbers for face.s. */
 export const stillSizes: Readonly<Record<string, number>> = {
   FACE_FRAMES: scriptFrames,
+  FACE_SCREEN: memoryOf(new Uint8Array(width * height)).length,
+  FACE_COLUMNS: columns,
   FACE_LIGHTS: lightPlaces,
   FACE_STRENGTHS: strengthCount,
   FACE_LEVEL: brightest + 1,

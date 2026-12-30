@@ -117,6 +117,7 @@ effect_land:
         dc.l    land_shutdown
         dc.l    land_vbl
         dc.l    LAND_MEMORY
+        dc.l    LAND_MEMORY
 
 ; land_frame: the next picture, or nothing if it would not be seen any more. It takes nearly two frames, so the engine
 ; calls this in every other one. Picture n is seen from frame 2n+1 on.

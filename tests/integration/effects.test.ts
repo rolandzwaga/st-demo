@@ -196,7 +196,7 @@ const payloadWith = async (
       '        bra.w   sequence_run',
       'table:  dc.l    tested,100,0',
       '        dc.l    0',
-      `tested: dc.l    init,frame,nothing,vbl_handler,${memory}`,
+      `tested: dc.l    init,frame,nothing,vbl_handler,${memory},${memory}`,
       'init:   lea     screen,a0',
       '        lea     colours,a1',
       'nothing: rts',
