@@ -18,7 +18,7 @@ way round in the landscape, stands still in the crash and then repeats a part of
 | Stars, credits and a cross | 1,210 | 50 | all of it, from the first line to the last | 329 KiB |
 | The cross, solid | 408 | 50 | a picture, 142,500 cycles on average | 311 KiB |
 | The crash, and a cross of pentagrams | 915 | 50 | a picture, 109,500 cycles on average | the same |
-| Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 387 KiB |
+| Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 202 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
@@ -349,8 +349,14 @@ and drawing them does not have to know anything about it.
   text come before all that: of 30 lines before the first line is displayed, of the others two at a time.
 - Each line of the text bends with the wave that moves the plasma, so it can begin at any
   pixel. Shifting takes too long. So the text is in memory 16 times, each time one pixel
-  further to the left, 364 KiB in all. `plasma_init` makes 15 of them in 17 frames, with `addx.l`,
-  which shifts 32 pixels in 8 cycles.
+  further to the left. All of it would be 364 KiB. Only 29 words of each line are kept, those that
+  can be seen and the next ones: 16 windows, 62 KiB. They move through the memory, one word for
+  every 16 pixels of the text. So nothing in them has to be copied. Only the column that comes next is
+  new, 68 words in each window.
+- That column is made in lines 192 to 242, when all of the text is drawn: 17 of the 68 lines in each
+  frame. So it takes 4 frames, and the text needs 5 or 6 to get there. For each line a long word is
+  shifted pixel by pixel, and written to one window after the other: to 6, 6 and 4 of them, in three
+  lines of the monitor.
 - There is only one screen. The text is written while lines 35 to 190 are displayed, and falls on
   lines 137 to 204, so each line is there before the beam is.
 - No register is free to say where each part of a line comes from and goes to. The stack
@@ -383,6 +389,9 @@ Four things follow from that:
 - In line 229 the lower border is opened. There is no time for colours 8 to 15, which stay
   those of the line before.
 - Colour 0 is black and never used in the picture, as it is also the colour of the border.
+
+The picture, the text and the tables are packed until the plasma begins (`packing.md`). Before that and the
+windows it took 387 KiB, and left 0.9 KiB of the memory.
 
 `plasmaFrame` in `tools/graphics/plasma.ts` computes the whole monitor picture with all of
 this, and a test compares it with a capture, pixel by pixel.

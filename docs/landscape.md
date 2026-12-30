@@ -95,4 +95,4 @@ The engine sleeps until a frame begins, and any interrupt wakes it. Timer B woul
 ## What might still make it faster
 
 A program for each direction of the rays: then every second step along a ray needs no addition. That should save about
-5,000 cycles, 2%, for some 20 KiB of program. It is an estimate; nobody has tried it. The demo has no room for it any more.
+5,000 cycles, 2%, for some 20 KiB of program. It is an estimate; nobody has tried it.

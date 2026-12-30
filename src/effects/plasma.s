@@ -14,6 +14,11 @@
 ; for is displayed. So one screen is enough. Each of its lines can begin at any pixel:
 ; the text is there 16 times, each time one pixel further to the left.
 ;
+; Not all of it: only the 29 words of each line around those that are seen. These 16 windows move
+; through the memory as the text moves on, a word for every 16 pixels, and nothing in them has to
+; be copied. While the lines below the text are displayed, plasma_vbl shifts the column that
+; comes next, 17 lines of it in each frame. So that takes 4 frames, and the text needs 5 or 6 to
+; get there.
 ;
 ;       cycle   508  open the left border
 ;                16  256 cycles: a sample, 36, 11 words of the text, 204, and 16 for the loop
@@ -24,32 +29,50 @@
 ;               460  colours 8 to 15
 ;
 ; Parameter: not used
-; Memory:   PLASMA_MEMORY: its colours at the 6 darker levels of a fade, 15 copies of the
-;           text, and where each part of a line of the text comes from and goes to
+; Memory:   PLASMA_MEMORY: the picture, the text and the tables, which are packed until then; its
+;           colours at the 6 darker levels of a fade; where each part of a line of the text comes
+;           from and goes to; the windows
 ; Screen:   all borders open, 230 bytes per line after the first
 ; Interrupt: plasma_vbl, which takes the CPU until the last line is drawn
 ; PSG:      plays the samples (samples.s); follows the wobble of the tune
 ; Per frame: next to nothing outside the interrupt
 ; Can be ended at any frame.
-PLASMA_COLOURS  equ     plasma_colours_end-plasma_colours ; bytes
+        include "plasma.i"              ; generated: PLASMA_SCREEN, _TEXT, _STRIDE, _COLOURS, _WAVE
 PLASMA_CYCLE    equ     128*PALETTE_COLOURS*2 ; from here on they repeat
 ; From tools/graphics/shadow.ts:
 PLASMA_ROWS     equ     68              ; lines of the text
-PLASMA_STRIDE   equ     (plasma_text_end-plasma_text-56)/PLASMA_ROWS&~1
 PLASMA_LAST     equ     PLASMA_STRIDE*8 ; pixels until all of it has gone by
 PLASMA_SPEED    equ     3               ; pixels per frame
 PLASMA_TOP      equ     103             ; its first line in the picture, and plane 3:
 PLASMA_PLACE    equ     plasma_screen+160+(PLASMA_TOP-1)*230+6
-PLASMA_TEXT     equ     plasma_text_end-plasma_text ; bytes
-; The effect's memory:
-PLASMA_LIST     equ     (FADE_FULL-1)*PLASMA_COLOURS
-PLASMA_PAIRS    equ     PLASMA_LIST+(PLASMA_ROWS+1)*8 ; room for one line more: see plasma_vbl
-PLASMA_COPIES   equ     PLASMA_PAIRS+(PLASMA_ROWS+1)*2*8
+; The effect's memory. First what is unpacked, in the order of tools/build/build.ts:
+plasma_screen   equ     effect_memory   ; the picture
+plasma_text     equ     plasma_screen+PLASMA_SCREEN ; PLASMA_ROWS lines of PLASMA_STRIDE bytes, and some more
+plasma_colours  equ     plasma_text+PLASMA_TEXT ; 233 palettes
+plasma_wave1    equ     plasma_colours+PLASMA_COLOURS ; 532 words, 0 to 2048 in steps of 32
+plasma_wave2    equ     plasma_wave1+PLASMA_WAVE ; 532 words, 0 to 1280 in steps of 32
+plasma_bend     equ     plasma_wave2+PLASMA_WAVE ; 256+PLASMA_ROWS words, 0 to 16: pixels
+; Then what is made from it:
+plasma_levels   equ     plasma_bend+(256+PLASMA_ROWS)*2 ; the colours at the 6 darker levels of a fade
+; For the end of each line of the text from where and to where, and behind that (PLASMA_PAIRS) the
+; same for its other two parts. Room for one line more: see plasma_vbl.
+plasma_goes     equ     plasma_levels+(FADE_FULL-1)*PLASMA_COLOURS
+PLASMA_PAIRS    equ     (PLASMA_ROWS+1)*8
+plasma_windows  equ     plasma_goes+PLASMA_PAIRS+(PLASMA_ROWS+1)*2*8
+; A line of a window: the words that can be seen, wherever in the first one it begins; the word
+; that is being made; and one that is written with it, but is of no use yet.
+PLASMA_WORDS    equ     PLASMA_PART*2+PLASMA_REST+1
+PLASMA_WIDTH    equ     2*(PLASMA_WORDS+2) ; bytes from one line of a window to the next
+PLASMA_WINDOW   equ     PLASMA_ROWS*PLASMA_WIDTH ; bytes from one window to the next
+PLASMA_MIDDLE   equ     PLASMA_WINDOW*15/2 ; from the first one: 16 bits with a sign reach all of them
+PLASMA_FEEDS    equ     4               ; frames for a column
+PLASMA_FED      equ     PLASMA_ROWS/PLASMA_FEEDS ; its lines in a frame, each in 3 of the monitor's
 ; How a line of the text is drawn, 26 words: 11 and 11, and before all of these the last 4.
 PLASMA_PART     equ     11
 PLASMA_REST     equ     4
 PLASMA_EARLY    equ     30              ; lines of which the rest is drawn before the first line
-PLASMA_MEMORY   equ     PLASMA_COPIES+15*PLASMA_TEXT
+; At the end the windows are as much further on as a line of the text is long.
+PLASMA_MEMORY   equ     (plasma_windows+16*PLASMA_WINDOW+PLASMA_STRIDE+PLASMA_WIDTH-effect_memory+3)&-4
 
 effect_plasma:
         dc.l    plasma_init
@@ -62,13 +85,17 @@ effect_plasma:
 ;
 ; In:       a5.l  its memory
 ; Out:      a0, a1  as the contract says
-; Changes:  d0-d7, a2-a4
+; Changes:  d0-d5, a2-a4
 ; Stack:    4 bytes beyond the return address
-; Takes:    4.2 million cycles, 26 frames, measured in Hatari
+; Takes:    4.4 million cycles, 28 frames, measured in Hatari, 20 of them to unpack
 plasma_init:
         bsr.w   samples_begin
-        move.l  a5,plasma_shades        ; the darkest first
-        movea.l a5,a0
+        lea     plasma_words_there,a0
+        lea     plasma_screen,a1
+        lea     plasma_bytes_there,a2
+        bsr.w   unpack
+        lea     plasma_levels,a0
+        move.l  a0,plasma_shades        ; the darkest first
         moveq   #1,d3
 .level: move.w  d3,d0
         bsr.w   fade_table_of
@@ -83,41 +110,34 @@ plasma_init:
         cmpi.w  #FADE_FULL,d3
         bne.s   .level
 
-; The copies of the text, each from the one before it, from the end to the beginning.
+; Where the 16 windows on the text are.
         lea     plasma_banks,a3
-        lea     plasma_text,a4
-        move.l  a4,(a3)+
-        movea.l a5,a2
-        adda.l  #PLASMA_COPIES,a2
-.copy:  lea     PLASMA_TEXT(a4),a0
-        lea     PLASMA_TEXT(a2),a1
-        moveq   #0,d0
-        add.l   d0,d0                   ; clears X
-.shift: lea     -32(a0),a0
-        movem.l (a0),d0-d7
-        addx.l  d7,d7
-        addx.l  d6,d6
-        addx.l  d5,d5
-        addx.l  d4,d4
-        addx.l  d3,d3
-        addx.l  d2,d2
-        addx.l  d1,d1
-        addx.l  d0,d0
-        movem.l d0-d7,-(a1)
-        cmpa.l  a4,a0                   ; leaves X alone
-        bne.s   .shift
-        move.l  a2,(a3)+
-        movea.l a2,a4
-        lea     PLASMA_TEXT(a2),a2
-        cmpa.l  #plasma_banks_end,a3
-        bne.s   .copy
+        move.l  #plasma_windows,d0
+        moveq   #16-1,d1
+.window:
+        move.l  d0,(a3)+
+        addi.l  #PLASMA_WINDOW,d0
+        dbra    d1,.window
+
+; The text begins with more empty words than are seen of a line, but its first letter sweeps into
+; the last of them. That column is shifted here. plasma_vbl does all that follow.
+        lea     plasma_text+2*(PLASMA_WORDS-1),a2
+        lea     plasma_windows+2*(PLASMA_WORDS-1),a3
+        moveq   #PLASMA_ROWS-1,d1
+.tip:   move.l  (a2),d2
+        movea.l a3,a4
+        moveq   #16-1,d0
+.shift: move.l  d2,(a4)
+        add.l   d2,d2
+        lea     PLASMA_WINDOW(a4),a4
+        dbra    d0,.shift
+        lea     PLASMA_STRIDE(a2),a2
+        lea     PLASMA_WIDTH(a3),a3
+        dbra    d1,.tip
 
 ; Where the parts of its lines go to.
-        movea.l a5,a0
-        adda.l  #PLASMA_LIST,a0
-        move.l  a0,plasma_list
-        movea.l a5,a1
-        adda.l  #PLASMA_PAIRS,a1
+        lea     plasma_goes,a0
+        lea     PLASMA_PAIRS(a0),a1
         move.l  #PLASMA_PLACE,d0
         moveq   #PLASMA_ROWS-1,d1
 .place: addq.l  #4,a1
@@ -138,8 +158,8 @@ plasma_init:
 
 ; plasma_frame: the brightness of the next picture, and how far the text has moved in it.
 ;
-; In:       a5.l  its memory; d0.l  frame
-; Changes:  d0-d1, a5
+; In:       d0.l  frame
+; Changes:  d0-d1, a0
 ; Stack:    none beyond the return address
 ; Interrupts: safe with them on. Has to be done before the next one: see borders.s
 plasma_frame:
@@ -155,17 +175,26 @@ plasma_frame:
         beq.s   .full
         subq.w  #1,d0
         mulu.w  #PLASMA_COLOURS,d0
-        adda.l  d0,a5
-        move.l  a5,plasma_shades
+        lea     plasma_levels,a0
+        adda.l  d0,a0
+        move.l  a0,plasma_shades
         rts
 .full:  move.l  #plasma_colours,plasma_shades
         rts
 
 plasma_shades:  ds.l    1               ; the colours at the present brightness
-plasma_banks:   ds.l    16              ; the text, 0 to 15 pixels further to the left
-plasma_banks_end:
-plasma_list:    ds.l    1               ; for each half of a line: from where, and to where
-plasma_stack:   ds.l    1               ; the stack pointer while plasma_vbl uses it for the list
+plasma_banks:   ds.l    16              ; the windows on the text, 0 to 15 pixels further to the left
+plasma_stack:   ds.l    1               ; the stack pointer while plasma_vbl uses it for its own ends
+plasma_fed:     ds.l    1               ; the word of the text that is shifted next
+; For each of the PLASMA_FEEDS frames in which a column is shifted: from where, and to where. As
+; for a text that has not moved yet.
+plasma_feeds:
+row     set     0
+        rept    PLASMA_FEEDS
+        dc.l    plasma_text+2*PLASMA_WORDS+row*PLASMA_STRIDE
+        dc.l    plasma_windows+PLASMA_MIDDLE+2*PLASMA_WORDS+row*PLASMA_WIDTH
+row     set     row+PLASMA_FED
+        endr
 plasma_moved:   ds.w    1               ; the first pixel of the text that is seen
 
 ; What plasma_vbl still has to wait for the top border, in turns of 12 cycles.
@@ -210,6 +239,18 @@ plasma_at       set     plasma_at+8
         endr
         endm
 
+; plasma_shift: d2.l to \2 of the windows, from window \1 on, and one pixel further to the left
+; for each. 16 cycles for each, and 8 between two.
+plasma_shift macro
+plasma_into     set     (\1)*PLASMA_WINDOW-PLASMA_MIDDLE
+        move.l  d2,plasma_into(sp)
+        rept    \2-1
+plasma_into     set     plasma_into+PLASMA_WINDOW
+        add.l   d2,d2
+        move.l  d2,plasma_into(sp)
+        endr
+        endm
+
 ; plasma_line: 256 cycles, from cycle 272 of a line to 16 of the next one. After it 256 more
 ; are left, in which d2-d7 and a5-a6 are free.
 plasma_line macro
@@ -228,8 +269,9 @@ plasma_line macro
 ;
 ; Changes:  nothing
 ; Stack:    80 bytes beyond the exception frame. While the text is drawn, the stack pointer
-;           goes through plasma_list. Nothing may need a stack then, and nothing does.
-; Memory:   as borders_vbl, all of the palette, plasma_list, plane 3 of plasma_screen, and what
+;           goes through plasma_goes, and after that down the windows. Nothing may need a
+;           stack then, and nothing does.
+; Memory:   as borders_vbl, all of the palette, plasma_goes, plane 3 of plasma_screen, the windows, and what
 ;           samples_open and samples_close change
 ; PAL:      as borders_vbl. It draws the text in lines 26 to 31, and while lines 35 to 189 are
 ;           displayed. The text is in lines 137 to 204, so each line of it is there before it
@@ -262,13 +304,13 @@ plasma_vbl:
         lea     plasma_bend,a0
         adda.w  d7,a0
         lea     plasma_banks,a1
-        movea.l plasma_list,a3
-        lea     PLASMA_PAIRS-PLASMA_LIST(a3),a4
+        lea     plasma_goes,a3
+        lea     PLASMA_PAIRS(a3),a4
         move.w  plasma_moved,d1
         moveq   #0,d4                   ; from the first line of the text to this one
-        move.w  #PLASMA_STRIDE,d5
+        move.w  #PLASMA_WIDTH,d5
         moveq   #(PLASMA_ROWS+2)/3-1,d0
-        wait_nops 1
+        wait_nops 3
 .rows:
 plasma_row      set     0
         rept    3
@@ -300,11 +342,11 @@ plasma_row      set     plasma_row+8
         lea     shift_mode.w,a0
         lea     sync_mode.w,a1
         move.l  sp,plasma_stack
-        movea.l plasma_list,sp
+        lea     plasma_goes,sp
         move.l  a6,usp
         moveq   #PLASMA_EARLY/5-1,d0
         move.w  d7,d4                   ; plasma_sample changes d7
-        wait_nops 1
+        wait_nops 3
 .early: rept    5
         plasma_words PLASMA_REST
         endr
@@ -381,7 +423,53 @@ plasma_row      set     plasma_row+8
         plasma_line
         plasma_sample
 PLASMA_DRAWN    equ     (PLASMA_ROWS-PLASMA_EARLY)/2+1+PLASMA_ROWS*2+1
-        move.w  #LAST_LINE-FIRST_LINE-1-PLASMA_DRAWN,d0
+; The next column of the windows: where it is in the text, and where in the windows. 220 cycles.
+        move.w  plasma_moved(pc),d2     ; 12
+        lsr.w   #4,d2                   ; 16
+        add.w   d2,d2                   ; 4
+        moveq   #PLASMA_FEEDS-1,d3      ; 4
+        and.w   (_frclock+2).w,d3       ; 12
+        lsl.w   #3,d3                   ; 12
+        lea     plasma_feeds,a6         ; 12
+        movem.l (a6,d3.w),a5-a6         ; 36
+        adda.w  d2,a5                   ; 8
+        adda.w  d2,a6                   ; 8
+        movea.l a6,sp                   ; 4
+        move.l  a5,plasma_fed           ; 20
+        move.w  #PLASMA_FED,d0          ; 8
+        wait_nops 16
+; Three lines of the monitor for one of the text. The long has the word for a window, and one
+; behind it that gets its last pixels when its own turn comes.
+.feed:  plasma_line
+        plasma_sample
+        movea.l plasma_fed(pc),a5       ; 16
+        move.l  (a5),d2                 ; 12
+        plasma_shift 0,6                ; 136
+        lea     PLASMA_STRIDE(a5),a5    ; 8
+        move.l  a5,plasma_fed           ; 20
+        wait_nops 7
+        plasma_line
+        plasma_sample
+        movea.l plasma_fed(pc),a5
+        move.l  -PLASMA_STRIDE(a5),d2   ; 16
+        lsl.l   #6,d2                   ; 20
+        plasma_shift 6,6                ; 136
+        wait_nops 8
+        plasma_line
+        plasma_sample
+        movea.l plasma_fed(pc),a5
+        move.l  -PLASMA_STRIDE(a5),d2
+        lsl.l   #8,d2                   ; 24
+        lsl.l   #4,d2                   ; 16
+        plasma_shift 12,4               ; 88
+        lea     PLASMA_WIDTH(sp),sp     ; 8
+        wait_nops 9
+        subq.w  #1,d0
+        bne.w   .feed
+
+        plasma_line
+        plasma_sample
+        move.w  #LAST_LINE-FIRST_LINE-1-PLASMA_DRAWN-3*PLASMA_FED-1,d0
         wait_nops 53
 .upper: plasma_line
         plasma_sample

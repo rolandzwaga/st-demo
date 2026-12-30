@@ -18,7 +18,7 @@ import { pentagramField, plasmaColours, plasmaPicture, waves, waveTable } from '
 import { crossProgram, encodeProgram } from '../graphics/cross.ts';
 import { creditsFont, credits, encodeCredits, starColours, starWays } from '../graphics/stars.ts';
 import { pack, toDifferences, unpack } from '../pack/pack.ts';
-import { shadowBend, shadowStrip } from '../graphics/shadow.ts';
+import { shadowBend, shadowStride, shadowStrip } from '../graphics/shadow.ts';
 import { encodeStrip, scrollText, scrollWave, stripColumns } from '../graphics/scroller.ts';
 import { sineTable } from '../graphics/tables.ts';
 import { beamCells, beamSway, hiddenBits, hiddenWords } from '../graphics/beam.ts';
@@ -64,6 +64,23 @@ const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot,
 /** What title_init unpacks: the picture around the loading screen, and the columns of the text. */
 const packedTitle = () => pack(Buffer.concat([titleBorder(), stripColumns(encodeStrip(scrollText)).columns]));
 
+/** What plasma_init unpacks, in the order in which it is in memory then. */
+const packedPlasma = () =>
+  pack(Buffer.concat([
+    plasmaPicture(pentagramField), shadowStrip(), plasmaColours(), ...waves.map(waveTable), shadowBend(),
+  ]));
+
+/** And how long the parts are, for plasma.s. */
+const plasmaSizes = (): Buffer =>
+  Buffer.from([
+    `PLASMA_SCREEN   equ     ${plasmaPicture(pentagramField).length}`,
+    `PLASMA_TEXT     equ     ${shadowStrip().length}`,
+    `PLASMA_STRIDE   equ     ${shadowStride}`,
+    `PLASMA_COLOURS  equ     ${plasmaColours().length}`,
+    `PLASMA_WAVE     equ     ${waveTable(waves[0]).length}`,
+    '',
+  ].join('\n'));
+
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'fade.tab': fadeTable,
@@ -76,12 +93,9 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'dubstep.tun': () => encodeTune(dubstep),
   'samples.tap': tape,
   'voice.tap': voiceTape,
-  'plasma.pal': plasmaColours,
-  'plasma.scr': () => plasmaPicture(pentagramField),
-  'plasma1.tab': () => waveTable(waves[0]),
-  'plasma2.tab': () => waveTable(waves[1]),
-  'plasma3.tab': shadowBend,
-  'plasma.txt': shadowStrip,
+  'plasma.byt': () => packedPlasma().bytes,
+  'plasma.i': plasmaSizes,
+  'plasma.wrd': () => packedPlasma().words,
   'raster.pal': () => toColourWords(rasterColours),
   'crash.byt': () => pack(crashLoom()).bytes,
   'crash.eas': crashEase,
@@ -129,7 +143,6 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
 
 /** Tables of words that pack far better as differences: how many words apart the two are. */
 const differences: readonly { readonly label: string; readonly file: string; readonly apart: number }[] = [
-  { label: 'plasma_wave1', file: 'plasma1.tab', apart: 1 },
   { label: 'stars_ways', file: 'stars.way', apart: 1 },
   { label: 'tune', file: 'dubstep.tun', apart: 8 },
   { label: 'tunnel_view', file: 'tunnel.viw', apart: 1 },
