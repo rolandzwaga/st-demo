@@ -61,6 +61,7 @@ box_shutdown:
 box_frame:
         moveq   #0,d1
         move.b  music_beat,d1
+        lsr.w   #BEAT_SHIFT,d1
         cmpi.w  #BOX_GLOW,d1
         bls.s   .glow
         moveq   #BOX_GLOW,d1

@@ -205,7 +205,7 @@ the last visible one:
 
 The samples take the time of 55 groups of four blocks. So 64 of the 884 groups of each half are drawn in lines 4 to
 33, before the first one is displayed. That is why one register fewer collects blocks: it has the
-samples. The interrupt also does what `tunnel_frame` did before: with the samples there is no time
+samples. The interrupt also does all that would be for `tunnel_frame`: with the samples and the next frame of the tune there is no time
 behind the last line.
 
 The first tunnel drew 80 x 50 blocks with the borders closed, in three degrees of

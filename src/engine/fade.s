@@ -128,11 +128,17 @@ fade_follow:
         moveq   #FADE_FULL,d2
         cmpi.l  #FADE_TIME,d1
         bcc.s   .set
-        divu.w  #FADE_FRAMES,d1
-        addq.w  #1,d1
-        move.w  d1,d2
+        move.b  fade_steps(pc,d1.w),d2  ; a division would take 140 cycles, and the tunnel has not got them
 .set:   move.w  d2,fade_level
         rts
+
+fade_steps:                             ; the level for each frame of a fade
+fade_step       set     1
+        rept    FADE_FULL-1
+        dcb.b   FADE_FRAMES,fade_step
+fade_step       set     fade_step+1
+        endr
+        even
 
 fade_level:     dc.w    FADE_FULL
 ; For each level 128 bytes: what becomes of the lower byte of a colour, green and blue,

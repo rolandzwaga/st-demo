@@ -241,7 +241,7 @@ stars_sums:
 ;           a2 = the line of the first list for drawing, d5.w = the star in that line
 ;           a3 = table of pixels, a4 = table of lines, a6 = the room; d6.w = step at the start
 ; Out:      a1, a2, d5, d6  those of the next way
-; Changes:  d0-d3, d7, a0
+; Changes:  d0-d3, a0
 ; Stack:    12 bytes beyond the return address
 stars_way:
         lea     STARS_WAY(a6),a0
@@ -263,8 +263,8 @@ stars_way:
         adda.w  #STARS_REACH,a5         ; so that a word reaches all of the next 8 lists
         adda.w  #STARS_REACH,a6
         move.l  #STARS_PICTURES/2*STARS_NEW,d1
-        moveq   #2-1,d7
-.next:
+stars_half      set     0
+        rept    2
 stars_out       set     0
 stars_in        set     -STARS_REACH
         rept    STARS_PICTURES/2
@@ -279,10 +279,13 @@ stars_in        set     -STARS_REACH
 stars_out       set     stars_out+STARS_OLD
 stars_in        set     stars_in+STARS_NEW
         endr
+        ifeq    stars_half
         adda.l  #STARS_PICTURES/2*STARS_OLD,a1
         adda.l  d1,a5
         adda.l  d1,a6
-        dbra    d7,.next
+        endc
+stars_half      set     1
+        endr
         movea.l (sp)+,a1
         addq.l  #2,a1
         addq.w  #1,d5

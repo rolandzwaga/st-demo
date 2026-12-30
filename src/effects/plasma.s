@@ -280,23 +280,24 @@ plasma_line macro
 plasma_vbl:
         samples_open
         addq.l  #1,_frclock.w
-        bsr.w   music_tick              ; always takes the same time
-        samples_play                    ; line 1
-        samples_follow
-
-; Where the waves are in this frame.
+        music_write
+        music_move
         move.l  _frclock.w,d6
+        nop
+        samples_play                    ; line 1
+        music_fill
+
+; Where the waves are in this frame. The bass moves them a frame ahead.
         sub.l   effect_started,d6
-        movea.l music_next,a2
         moveq   #0,d7
-        move.b  PLAY_WOBBLE(a2),d7
+        move.b  music_ready+PLAY_WOBBLE(pc),d7
         add.w   d7,d7                   ; 2 lines per step of the volume
         add.w   d6,d7                   ; 3 lines per frame
         add.w   d6,d7
         add.w   d6,d7
         andi.w  #$ff,d7
         add.w   d7,d7
-        wait_nops 58
+        wait_nops 2
         samples_play                    ; line 2
 
 ; Where each line of the text begins. It bends with the first wave. Three of them take a line of
@@ -383,7 +384,8 @@ plasma_row      set     plasma_row+8
         movem.l (a4,d2.w),d2-d7/a5-a6
         movem.l d2-d5,palette.w
         movem.l d6-d7/a5-a6,palette+16.w
-        wait_nops 84
+        samples_follow d2,a5
+        wait_nops 59
         plasma_sample                   ; line 33
 
         open_top PLASMA_DELAY
@@ -504,4 +506,4 @@ PLASMA_DRAWN    equ     (PLASMA_ROWS-PLASMA_EARLY)/2+1+PLASMA_ROWS*2+1
 
 .done:  move.l  usp,a6
         movea.l plasma_stack,sp
-        samples_close
+        samples_close SAMPLES_TAIL

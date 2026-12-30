@@ -17,6 +17,7 @@ RASTER          equ     0
 STACK_SIZE      equ     1024
 
         org     LOAD_ADDRESS
+demo_start:
         bra.w   start
         include "crash_record.s"
 start:  jmp     main                    ; behind the picture, out of reach of a branch
@@ -34,17 +35,17 @@ loading_end:
 main:
         lea     stack_top,sp
         bsr.w   exceptions_install
-        lea     tape,a0                 ; now, as the drives take two seconds to stop
-        lea     effect_memory,a1        ; the loading screen is further up
-        bsr.s   tape_copy
         lea     tune,a0
-        bsr.w   music_expand
+        bsr.w   music_prepare
         bsr.w   drives_wait_off
         jsr     loading_end_wait
         bsr.w   interrupts_take
-        lea     effect_memory,a0        ; now, as the ROM does not need its memory any more
+; The tape goes where it stays, now that the ROM does not need its memory any more.
+        lea     tape,a0
         lea     samples_tape,a1
-        bsr.s   tape_copy
+        move.w  #(voice_end-tape)/4-1,d0
+.tape:  move.l  (a0)+,(a1)+
+        dbra    d0,.tape
 ; The loading screen goes the way of every part: darker, level by level.
         moveq   #FADE_FULL-1,d7
 .fade:  move.w  d7,fade_level
@@ -61,18 +62,6 @@ main:
         bsr.w   music_play
         lea     sequence,a0
         bra.w   sequence_run
-
-; tape_copy: move the tape of samples out of the way.
-;
-; In:       a0.l  the tape; a1.l  where to
-; Changes:  d0, a0, a1
-; Stack:    none beyond the return address
-; Interrupts: safe
-tape_copy:
-        move.w  #(voice_end-tape)/4-1,d0
-.next:  move.l  (a0)+,(a1)+
-        dbra    d0,.next
-        rts
 
 ; What the demo consists of: effect, frames, parameter. It follows the tune, at 85 1/3
 ; frames per bar: the first drop is bars 12 to 28, the second one bars 48 to 60. An effect
@@ -126,20 +115,17 @@ stack_end:
         ds.b    STACK_SIZE
 stack_top:
 
-; The tune takes twice as much when it is ready to be played, so the tape behind it has to get
-; out of the way first. From the next 256-byte boundary to the end of RAM the memory belongs to
-; the effect that is running. Effects with samples leave the end of it to them.
-        cnop    0,256
+; The tape is only here until main has moved it. From the next 256-byte boundary to the end of RAM the
+; memory belongs to the effect that is running. Effects with samples leave the end of it to them.
 tune:
         incbin  "dubstep.tun"
 tune_end:
+effect_memory   equ     LOAD_ADDRESS+(tune_end-demo_start+255)/256*256
 tape:                                   ; a byte per sample
         incbin  "samples.tap"
 tape_end:
         incbin  "voice.tap"             ; what the effects do not play: samples_vbl
 voice_end:
-TUNE_ROOM_BYTES equ     (tune_end-tune-TUNE_RECORDS)/TUNE_BYTES*PLAY_BYTES
-effect_memory   equ     tune+(TUNE_ROOM_BYTES+255)/256*256
 vectors_memory  equ     effect_memory
 RAM_END         equ     $100000
 samples_room    equ     RAM_END-2*(tape_end-tape)

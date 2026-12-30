@@ -135,7 +135,7 @@ effect_title:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d5, a2-a4
 ; Stack:    12 bytes beyond the return address
-; Takes:    42 frames, measured in Hatari, with the one it waits at the end
+; Takes:    42 frames, measured in Hatari
 title_init:
         clr.w   samples_ready           ; this effect needs the memory of the samples
 ; The middle of the picture is the loading screen, but for some words near its edge. The
@@ -267,7 +267,6 @@ title_init:
         move.w  #1,fade_level
         bsr.w   title_prepare
 
-        bsr.w   frame_sleep             ; it is ready a frame before the title has to be there
         movea.l a5,a0
         lea     loading_colours,a1
 title_nothing:
@@ -581,6 +580,7 @@ title_prepare:
 ; they are now, and it does not matter that these are other ones in the next frame.
         moveq   #0,d0
         move.b  music_beat,d0
+        lsr.w   #BEAT_SHIFT,d0
         cmpi.w  #TITLE_GLOW-1,d0
         bls.s   .glow
         moveq   #TITLE_GLOW-1,d0

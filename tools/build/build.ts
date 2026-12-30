@@ -47,7 +47,7 @@ import { exec, succeeded } from '../lib/exec.ts';
 import { dubstep } from '../sound/dubstep.ts';
 import { registerTest } from '../sound/register-test.ts';
 import { tape, voiceTape } from '../sound/tapes.ts';
-import { encodeTune } from '../sound/tune.ts';
+import { encodeTune, tuneTables } from '../sound/tune.ts';
 import { parseListing } from '../measure/listing.ts';
 import { pins } from '../toolchain/pins.ts';
 import { labelAddresses, memoryUse } from './memory.ts';
@@ -182,9 +182,14 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'vectors.sin': vectorsSine,
 };
 
-/** Tables of words that pack far better as differences: how many words apart the two are. */
-const differences: readonly { readonly label: string; readonly file: string; readonly apart: number }[] = [
-  { label: 'tune', file: 'dubstep.tun', apart: 8 },
+/** Files with tables of words that pack far better as differences: where they are, and how many words apart the two are. */
+const differences: readonly {
+  readonly label: string;
+  readonly file: string;
+  readonly tables: (file: Buffer) => readonly { readonly at: number; readonly length: number }[];
+  readonly apart: number;
+}[] = [
+  { label: 'tune', file: 'dubstep.tun', tables: tuneTables, apart: 2 },
 ];
 
 /**
@@ -214,7 +219,6 @@ const kib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 
 const memoryReport = (memory: MemoryUse): readonly string[] => [
   `memory       code ${memory.codeBytes}, data ${memory.dataBytes}, stack ${memory.stackBytes} bytes`,
-  `             the tune takes ${memory.workBytes} bytes behind that`,
   ...memory.effects.map(({ name, bytes, freeBytes }) => `             ${name} works in ${bytes} bytes, ${kib(freeBytes)} left`),
 ];
 
@@ -248,12 +252,14 @@ const packedFiles = (
   loadAddress: number,
   addressOf: (label: string) => number,
 ): Readonly<Record<string, Buffer>> => {
-  const tables = differences.map(({ label, file, apart }) => {
-    const [at, table] = [addressOf(label) - loadAddress, generatedFiles[file]?.() ?? Buffer.alloc(0)];
-    if (table.length === 0 || !code.subarray(at, at + table.length).equals(table)) {
+  const tables = differences.flatMap(({ label, file, tables: tablesOf, apart }) => {
+    const [begin, contents] = [addressOf(label) - loadAddress, generatedFiles[file]?.() ?? Buffer.alloc(0)];
+    if (contents.length === 0 || !code.subarray(begin, begin + contents.length).equals(contents)) {
       throw new Error(`${file} is not at ${label}`);
     }
-    return { at, apart, ...toDifferences(table, apart) };
+    return tablesOf(contents).map(({ at, length }) => ({
+      at: begin + at, apart, ...toDifferences(contents.subarray(at, at + length), apart),
+    }));
   });
   const changed = tables.reduce(
     (all, { at, data }) => Buffer.concat([all.subarray(0, at), data, all.subarray(at + data.length)]),

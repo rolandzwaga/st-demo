@@ -15,10 +15,8 @@ SAMPLES_COUNT   equ     samples_tape_end-samples_tape ; a multiple of 4
 SAMPLES_BYTES   equ     2*SAMPLES_COUNT
 SAMPLES_TAIL    equ     5               ; lines at the end of a frame that samples_hbl has
 
-; What the tune says about a frame, as music_expand leaves it.
-PLAY_SAMPLE     equ     1               ; the first sample, two bytes with one between them
-PLAY_BACK       equ     5               ; not 0 if they go backwards, which only samples_vbl does
-PLAY_SAMPLED    equ     16              ; not 8 if the frame has samples
+; Where in music_ready (music.s) the first sample is, two bytes with one between them.
+PLAY_SAMPLE     equ     1
 
 ; samples_expand: make the tape ready, unless it is still there.
 ;
@@ -72,12 +70,12 @@ samples_end:
 ; while the program goes on at interrupt level 1.
 ;
 ; Changes:  nothing
-; Stack:    22 bytes beyond the exception frame, and samples_black on top
+; Stack:    34 bytes beyond the exception frame, and samples_black on top
 ; Memory:   _frclock, vector $68, samples_on, samples_awake, samples_next, what music_tick changes
 samples_vbl:
         addq.l  #1,_frclock.w
-        movem.l d0/a0-a1,-(sp)
-        movea.l music_next(pc),a0       ; what music_tick is about to play
+        movem.l d0-d1/a0-a3,-(sp)
+        lea     music_ready(pc),a0      ; what music_tick is about to play
         cmpi.b  #8,PLAY_SAMPLED(a0)
         beq.s   .none
         moveq   #0,d0
@@ -91,10 +89,10 @@ samples_vbl:
 .ahead:
         move.w  #1,samples_on
         move.w  #1,samples_awake
-        move.b  #$21,3*4(sp)            ; the program's status register: level 1
+        move.b  #$21,6*4(sp)            ; the program's status register: level 1
         move.w  #$2100,sr               ; the lines do not wait for music_tick either
 .tick:  bsr.w   music_tick
-        movem.l (sp)+,d0/a0-a1
+        movem.l (sp)+,d0-d1/a0-a3
         rte
 .none:  move.l  #samples_hbl,hbl_vector.w ; for the next effect
         tst.w   samples_on
@@ -102,7 +100,7 @@ samples_vbl:
         move.l  #samples_over,hbl_vector.w ; not yet: this is the first frame without
         clr.w   samples_on
 .quiet: move.w  #1,samples_awake
-        move.b  #$23,3*4(sp)
+        move.b  #$23,6*4(sp)
         bra.s   .tick
 
 ; samples_over: level 2 interrupt handler for a line that comes after the last sample, if the
@@ -222,30 +220,30 @@ samples_play macro
         move.b  (a6)+,psg_data.w
         endm
 
-; samples_follow: 124 cycles, always. Finds out what the next frame plays. For any time after
-; music_tick, when the tune is a frame ahead.
+; samples_follow: 100 cycles, always. Finds out what the next frame plays. For any time after
+; music_fill, when the tune is a frame ahead.
 ;
-; Changes:  d0, a0
+; Changes:  its two parameters, a data and an address register
 samples_follow macro
-        movea.l music_next(pc),a0       ; 16
-        moveq   #0,d0                   ; 4
-        movep.w PLAY_SAMPLE(a0),d0      ; 16
-        cmpi.b  #8,PLAY_SAMPLED(a0)     ; 16
+        lea     music_ready(pc),\2      ; 8
+        moveq   #0,\1                   ; 4
+        movep.w PLAY_SAMPLE(\2),\1      ; 16
+        cmpi.b  #8,PLAY_SAMPLED(\2)     ; 16
         bne.s   .there\@                ; 12 if it has samples
-        moveq   #0,d0                   ; or 8 and 4: none, which is the first thing on the tape
+        moveq   #0,\1                   ; or 8 and 4: none, which is the first thing on the tape
 .there\@:
-        add.l   d0,d0                   ; 8
-        addi.l  #samples_room,d0        ; 16
-        move.l  d0,samples_first        ; 20
+        add.l   \1,\1                   ; 8
+        addi.l  #samples_room,\1        ; 16
+        move.l  \1,samples_first        ; 20
         endm
 
-; samples_close: restores them, leaves the lines that are left to samples_hbl, and returns to
-; the program in such a way that it can be interrupted for that.
+; samples_close: restores them, leaves the lines that are left, as many as its parameter says, to samples_hbl, and
+; returns to the program in such a way that it can be interrupted for that.
 samples_close macro
         move.l  a6,samples_next
         movem.l (sp)+,d0-d7/a0-a6
         move.l  usp,a6
-        move.w  #SAMPLES_TAIL,samples_left
+        move.w  #\1,samples_left
         move.w  #1,samples_awake
         move.w  #1,samples_on
         move.b  #$21,(sp)               ; the status register's upper half: level 1

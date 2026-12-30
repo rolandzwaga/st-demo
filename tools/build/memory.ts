@@ -18,8 +18,6 @@ export type MemoryUse = {
   readonly codeBytes: number;
   readonly dataBytes: number;
   readonly stackBytes: number;
-  /** What the payload needs behind itself: the tune as it is played. */
-  readonly workBytes: number;
   /** Where the memory of the running effect begins. */
   readonly effectMemory: number;
   readonly effects: readonly EffectMemory[];
@@ -94,13 +92,12 @@ export const memoryUse = (
   // The loading screen lies in front of the code.
   const loadingBytes = (labels.get('loading_end') ?? 0) - (labels.get('loading_start') ?? 0);
   const payloadEnd = loadAddress + payload.length;
-  // Behind the stack there may be the tune and the samples.
+  // Behind the stack there may be the tune, and the samples, which are moved away.
   const stackBytes = (labels.get('stack_top') ?? payloadEnd) - stackEnd;
   return {
     codeBytes: dataStart - loadAddress - loadingBytes,
-    dataBytes: payloadEnd - stackBytes - dataStart + loadingBytes,
+    dataBytes: Math.min(payloadEnd, effectMemory) - stackBytes - dataStart + loadingBytes,
     stackBytes,
-    workBytes: effectMemory - payloadEnd,
     effectMemory,
     effects,
     peakAddress: endOf(Math.max(0, ...effects.map(({ bytes }) => bytes))),

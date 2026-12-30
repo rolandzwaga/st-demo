@@ -110,11 +110,13 @@ const addressOf = (label: string): number => {
 };
 
 const stateCommands = (): readonly string[] => [
-  ...['effect_frame', 'frames_missed', 'sequence_now', 'music_next', 'music_start'].map(
-    (label) => `e ($${addressOf(label).toString(16)}).l`,
-  ),
+  ...['effect_frame', 'frames_missed', 'sequence_now'].map((label) => `e ($${addressOf(label).toString(16)}).l`),
+  ...['music_at', 'music_length'].map((label) => `e ($${addressOf(label).toString(16)}).w`),
   'e ($10004).w',
 ];
+
+/** The frame of the tune that the chip gets next: both numbers are words, and 4 for each frame. */
+const tunePosition = (at: number, length: number): number => ((at - length) & 0xffff) / 4;
 
 const run = async (
   name: string,
@@ -315,9 +317,9 @@ test('the letters are beamed onto the seal line by line, until the whole logo is
   assert.ok((states[0]?.[0] ?? NaN) < beamStart && (states.at(-1)?.[0] ?? NaN) > beamStart + beamSteps);
 });
 
-/** The frame of the tune at an address in it. The highest byte of the address is the beat. */
+/** The frame of the tune that the player is at. */
 const tuneFrameAt = (next: number, start: number): SoundFrame | undefined =>
-  dubstep.frames[((next & 0xffffff) - start) / 32 % dubstep.frames.length];
+  dubstep.frames[tunePosition(next, start) % dubstep.frames.length];
 
 /** How far the bass was open when the handler of this frame looked. */
 const volumeOf = (next: number, start: number): number => {
@@ -334,7 +336,7 @@ const actionAt = (name: string, frame: number): FrameAction => ({
 
 test('the landscape is worked out while the voice speaks, and is what the model of it says', async () => {
   // Where the map is, and the tables behind the two screens: the equates in src/effects/land.s.
-  const memory = addressOf('tune') + dubstep.frames.length * 32;
+  const memory = Math.ceil(addressOf('tune_end') / 256) * 256;
   const map = encodeLand();
   const tables = memory + (map.length * 3) / 2 + 2 * 32000;
   const [patterns, places, ways] = [landPatterns(), landRows(), landRays()];
@@ -411,7 +413,7 @@ test('a landscape is flown over at 25 pictures a second, and every pixel is wher
     const back = landTune.returns - landTune.to;
     const heard =
       beyond === 0 ? landTune.leaves : beyond < back ? landTune.to + beyond : landTune.again + beyond - back;
-    assert.equal(((next & 0xffffff) - start) / 32, heard === landTune.again ? landTune.returns : heard, `the tune in frame ${frame}`);
+    assert.equal(tunePosition(next, start), heard === landTune.again ? landTune.returns : heard, `the tune in frame ${frame}`);
   });
 });
 
@@ -436,7 +438,7 @@ test('both tunnels fill the whole monitor, and every block shows its place in th
     // Drawn in two frames, and shown in the two after them.
     const picture = Math.floor((frame - 2) / 2);
     // The volume was that of the frame before it was begun.
-    const begun = next - (frame - 2 * picture + 1) * 32;
+    const begun = next - (frame - 2 * picture + 1) * 4;
     const place = placeOf(picture, Math.floor(volumeOf(begun, start) / 2));
     const shown = decodePng(capture);
     assert.ok(
@@ -510,7 +512,7 @@ test('the cross is there again, solid, and turns above two words in every frame'
   // The tune is a frame ahead of what is seen: the frame that is played next is the one asked for.
   const struck = pictures.map((picture, index) => {
     const [next = NaN, start = NaN] = values.slice(index * size + 4, index * size + 6);
-    return picture + twistFrame - (((next & 0xffffff) - start) / 32 - 1);
+    return picture + twistFrame - (tunePosition(next, start) - 1);
   });
   // The tune crackles when the picture breaks up: tools/sound/dubstep.ts.
   assert.deepEqual([...new Set(struck)], [twistFrame - solidBegins]);
@@ -564,7 +566,7 @@ test('then it freezes, there are bombs, and out of them comes the cross again, o
       rgb: Buffer.from([...pixels].flatMap((colour) => rgbOf(palette[colour] ?? 0))),
     };
     assert.deepEqual(compareFrames(expected, screenOf(capture)), { kind: 'same' }, `frame ${clock}`);
-    const heard = ((next & 0xffffff) - start) / 32;
+    const heard = tunePosition(next, start);
     const since = clock - crashTimes.swap - crashPictures.leap;
     assert.equal(heard, since < 0 ? crashTune.stops : crashTune.again + since + 1, `the tune in frame ${clock}`);
   });
@@ -715,7 +717,7 @@ test('a sample is played in every line, and they are those of the tape', async (
     [0, 1, 2, 3].forEach((frame) => {
       const own = written.slice(frame * samplesPerFrame, (frame + 1) * samplesPerFrame);
       assert.deepEqual(own.map(({ line }) => line), lines, `${name}, frame ${frame}`);
-      const place = tuneFrameAt(next - (4 - frame) * 32, start)?.samples?.from ?? NaN;
+      const place = tuneFrameAt(next - (4 - frame) * 4, start)?.samples?.from ?? NaN;
       assert.deepEqual(
         own.map(({ sample }) => sample),
         [...all.subarray(place, place + samplesPerFrame)],
@@ -801,7 +803,7 @@ test('the tune has samples only while somebody plays them, and the tape stays as
   const without = looks.filter((_, index) => {
     const [, , , next = NaN, start = NaN] = states[index] ?? [];
     // The landscape comes to the first frame of the drop, but goes on elsewhere instead of playing it.
-    const isLeft = vectors[index] === addressOf('land_vbl') && ((next & 0xffffff) - start) / 32 === landTune.leaves;
+    const isLeft = vectors[index] === addressOf('land_vbl') && tunePosition(next, start) === landTune.leaves;
     return tuneFrameAt(next, start)?.samples !== undefined && !players.includes(vectors[index] ?? NaN) && !isLeft;
   });
   assert.deepEqual(without, []);

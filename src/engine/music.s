@@ -5,126 +5,161 @@
 ; chip selects the floppy drives, so its registers 14 and 15 and the two direction
 ; bits in register 7 are left as they are.
 
-; A tune as the host makes it is two longs and then records of 16 bytes:
-TUNE_FRAMES     equ     0               ; number of records
-TUNE_LOOP       equ     4               ; record to go on with after the last
-TUNE_RECORDS    equ     8
-TUNE_BYTES      equ     16
+; A tune as the host makes it (tools/sound/tune.ts). The places are bytes from its beginning on:
+TUNE_LENGTH     equ     0               ; .w    -4 for each frame
+TUNE_MIXERS     equ     2               ; .w    how many entries the group with register 7 has
+TUNE_PLACES     equ     4               ; .l    of the sounds, which the frames are in front of, and of the groups
+TUNE_GROUPS     equ     4               ; there are
 
-; music_expand turns them into records of 32 bytes, in the same place: 14 pairs of a register number and
-; its value, then the address of the next record. That address has the number of
-; frames since the latest beat in its highest byte, which the 68000 does not look at.
-PLAY_BYTES      equ     32
-PLAY_MIXER      equ     15              ; where the value of register 7 is
-PLAY_WOBBLE     equ     7               ; and of register 3: how far the bass is open, 0 to 15, in
-                                        ; frames with samples. They use no tone of voice B.
-TUNE_SAMPLED    equ     6               ; the bit of the value of register 7 that says there are
+; A frame is ready to be played when it is 14 pairs of a register number and its value in music_ready.
+; Where these are in there:
+PLAY_BACK       equ     5               ; register 2, not 0 if the samples go backwards
+PLAY_WOBBLE     equ     7               ; register 3: how far the bass is open, 0 to 15, if there are samples
+PLAY_SAMPLED    equ     16              ; the number 8, or another one if there are samples
+BEAT_SHIFT      equ     5               ; music_beat is the frames since the latest beat, up to 7, times 32
 
-; music_tick: play one frame. Called by the vertical blank handlers.
+; music_write: 296 cycles, always. Tells the chip what is in music_ready.
 ;
 ; The chip looks at bit 1 of the address only, so it is also at $8804 and $8806, and
 ; one movep.l writes two registers. (Hatari's psg.c, from tests on an STF.)
 ;
-; Changes:  d0, a0, a1
+; Changes:  d0, a1; leaves a0 at music_at
+music_write macro
+        lea     music_ready(pc),a0      ; 8
+        lea     psg_select.w,a1         ; 8
+        rept    7
+        move.l  (a0)+,d0                ; 12
+        movep.l d0,0(a1)                ; 28, as the chip makes the CPU wait
+        endr
+        endm
+
+; music_move: 52 cycles, always, and music_fill: 368. The one after the other they put the next frame into
+; music_ready. An effect without room for both in one piece can do something else in between.
+;
+; Frames are counted from the end of the tune, so the addition says when it is over.
+;
+; In:       a0.l  music_at
+; Changes:  d0-d1, a0, a3; music_fill needs d0, a0 and a3 from music_move, and changes a1 and a2 as well
+music_move macro
+        move.w  (a0),d0                 ; 8
+        addq.w  #4,d0                   ; 4
+        subx.w  d1,d1                   ; 4: -1 at the end, otherwise 0
+        and.w   music_length-music_at(a0),d1 ; 12
+        add.w   d1,d0                   ; 4
+        move.w  d0,(a0)+                ; 8
+        movea.l (a0)+,a3                ; 12
+        endm
+
+music_fill macro
+        move.l  (a3,d0.w),d0            ; 20: beat and sound, registers 0 and 1
+        lea     music_ready+4(pc),a1    ; 8
+        movep.w d0,-3(a1)               ; 16
+        swap    d0                      ; 4
+        move.w  d0,music_beat-music_ready-4(a1) ; 12
+        andi.w  #$1fff,d0               ; 8
+        add.w   d0,d0                   ; 4
+        adda.w  d0,a3                   ; 8
+        rept    2
+        moveq   #0,d0                   ; 4
+        move.b  (a3)+,d0                ; 8
+        add.w   d0,d0                   ; 4
+        add.w   d0,d0                   ; 4
+        movea.l (a0)+,a2                ; 12
+        move.l  (a2,d0.w),(a1)+         ; 28
+        endr
+        rept    2
+        moveq   #0,d0
+        move.b  (a3)+,d0
+        add.w   d0,d0
+        add.w   d0,d0
+        add.w   d0,d0
+        movea.l (a0)+,a2
+        adda.w  d0,a2                   ; 8
+        move.l  (a2)+,(a1)+             ; 20
+        move.l  (a2),(a1)+              ; 20
+        endr
+        endm
+
+; music_tick: play one frame, and get the next one ready. Called by the vertical blank handlers, but for those that
+; use the macros.
+;
+; Changes:  d0-d1, a0-a3
 ; Stack:    none beyond the return address
-; Memory:   music_next; the sound chip's registers 0 to 13
+; Memory:   the variables below; the sound chip's registers 0 to 13
 ; Interrupts: only to be called from the vertical blank interrupt
-; Takes:    348 cycles, measured in Hatari, whatever is played, also when
+; Takes:    732 cycles, measured in Hatari, whatever is played, also when
 ;           the tune starts again: borders_vbl depends on it
 ; Needs supervisor mode.
 music_tick:
-        movea.l music_next(pc),a0
-        lea     psg_select.w,a1
-        rept    7
-        move.l  (a0)+,d0
-        movep.l d0,0(a1)
-        endr
-        lea     music_next(pc),a1
-        move.l  (a0),(a1)
+        music_write
+        music_move
+        music_fill
         rts
 
-; music_expand: make a tune ready to be played, where it is.
+; music_prepare: make a tune ready to be played, once. The chip's register 7 also has the directions of its
+; ports, which are to stay as the ROM has set them.
 ;
-; In:       a0.l  the tune, at an even address, with PLAY_BYTES of room for each of its records
-;                 from there on; not one that is being played
-; Changes:  d0-d6, a1-a4
+; In:       a0.l  the tune, at an even address
+; Changes:  d0-d1, a0
 ; Stack:    2 bytes beyond the return address
-; Memory:   the room
+; Memory:   the group of the tune with register 7
 ; Interrupts: safe with them on or off, and leaves the level as it was
-; Takes:    about 813 cycles per record, measured in Hatari
 ; Needs supervisor mode.
-music_expand:
+music_prepare:
         move.w  sr,-(sp)
         move.w  #$2700,sr               ; music_tick selects registers too
         move.b  #PSG_MIXER,psg_select.w
-        move.b  psg_select.w,d4         ; reads the selected register
+        move.b  psg_select.w,d1         ; reads the selected register
         move.w  (sp)+,sr
-        andi.b  #MIXER_PORTS,d4
-
-; From the last record to the first: each is written behind those that are still to be read.
-        move.l  TUNE_FRAMES(a0),d6
-        move.l  TUNE_LOOP(a0),d5
-        lsl.l   #5,d5                   ; times PLAY_BYTES
-        add.l   a0,d5                   ; what comes after the record: the loop, after the last
-        move.l  d6,d0
-        lsl.l   #4,d0                   ; times TUNE_BYTES
-        lea     TUNE_RECORDS(a0,d0.l),a1
-        lea     (a0,d0.l),a2
-        adda.l  d0,a2
-.record:
-        lea     -TUNE_BYTES(a1),a1
-        movem.l (a1),d0-d3              ; the first one lies where it goes to
-        lea     music_record(pc),a3
-        movem.l d0-d3,(a3)
-        lea     -PLAY_BYTES(a2),a2
-        movea.l a2,a4
-        moveq   #0,d0
-.pair:  move.b  d0,(a4)+                ; registers 0 to 12
-        move.b  (a3)+,(a4)+
-        addq.b  #1,d0
-        cmpi.b  #13,d0
-        bne.s   .pair
-        move.b  (a3)+,(a4)+             ; the pair that has its own number
-        move.b  (a3)+,(a4)+
-        move.l  d5,(a4)
-        move.b  (a3),(a4)               ; frames since the latest beat
-        move.l  a2,d5
-
-; In a frame with samples the two volumes are left alone. Their pairs write register 12 again.
-        move.b  PLAY_MIXER(a2),d0
-        btst    #TUNE_SAMPLED,d0
-        beq.s   .mixer
-        move.w  24(a2),d1
-        move.w  d1,16(a2)
-        move.w  d1,18(a2)
-.mixer: andi.b  #~MIXER_PORTS,d0
-        or.b    d4,d0
-        move.b  d0,PLAY_MIXER(a2)
-        subq.l  #1,d6
-        bne.s   .record
+        andi.b  #MIXER_PORTS,d1
+        move.w  TUNE_MIXERS(a0),d0
+        adda.l  TUNE_PLACES+3*4(a0),a0
+        subq.w  #1,d0
+.next:  or.b    d1,3(a0)                ; register 5, then 7
+        addq.l  #8,a0
+        dbra    d0,.next
         rts
-
-music_record:   ds.b    TUNE_BYTES
 
 ; music_play: start a tune with the next frame.
 ;
-; In:       a0.l  the tune, as music_expand left it
-; Changes:  nothing
-; Stack:    none beyond the return address
+; In:       a0.l  the tune, after music_prepare
+; Changes:  d0-d1, a0-a3
+; Stack:    6 bytes beyond the return address
 ; Memory:   the variables below
-; Interrupts: safe
+; Interrupts: safe with them on or off, and leaves the level as it was
 music_play:
-        move.l  a0,music_start
-        move.l  a0,music_next
+        move.w  sr,-(sp)
+        ori.w   #$0700,sr
+        lea     music_length(pc),a1
+        move.w  TUNE_LENGTH(a0),(a1)
+        lea     music_places(pc),a1
+        lea     TUNE_PLACES(a0),a2
+        moveq   #1+TUNE_GROUPS-1,d1
+.place: move.l  a0,d0
+        add.l   (a2)+,d0
+        move.l  d0,(a1)+
+        dbra    d1,.place
+        moveq   #0,d0
+        bsr.s   music_jump
+        move.w  (sp)+,sr
         rts
 
-; music_stop: silence, from the next frame on.
+; music_jump: go on with another frame of the tune, now.
 ;
-; Changes:  a0
-; Stack, memory, interrupts: as music_play
-music_stop:
-        lea     music_silence(pc),a0
-        bra.s   music_play
+; In:       d0.w  its number
+; Changes:  d0-d1, a0-a3
+; Stack:    none beyond the return address
+; Memory:   the variables below
+; Interrupts: only for the vertical blank interrupt, before music_tick, or with that off
+music_jump:
+        lea     music_at(pc),a0
+        subq.w  #1,d0
+        lsl.w   #2,d0
+        add.w   music_length(pc),d0
+        move.w  d0,(a0)                 ; the one before it
+        music_move
+        music_fill
+        rts
 
 ; music_position: where the tune is.
 ;
@@ -133,23 +168,25 @@ music_stop:
 ; Stack:    none beyond the return address
 ; Interrupts: safe
 music_position:
-        move.l  music_next(pc),d0
-        sub.l   music_start(pc),d0
-        andi.l  #$00ffffff,d0
-        lsr.l   #5,d0
+        moveq   #0,d0
+        move.w  music_at(pc),d0
+        sub.w   music_length(pc),d0
+        lsr.w   #2,d0
         rts
 
-; All volumes at 0, which is enough, and nothing else touched.
-music_silence:
-        rept    4
-        dc.b    8,0,9,0,10,0
-        endr
-        dc.b    8,0,9,0
-        dc.l    $ff000000+music_silence
+; The next frame as the chip will get it. Before the first music_play all volumes are 0, which is enough for silence.
+music_ready:
+        dc.b    0,0,1,0                 ; music_fill changes only the values of these two
+        dc.b    8,0,9,0,8,0,9,0
+        dcb.l   4,$08000a00
+; What music_move and music_fill need, in the order in which they read it.
+music_at:       dc.w    -4              ; which frame that is: 4 for each, counted from the end
+music_places:   dc.l    music_silence+4 ; the end of the frames and beginning of the sounds
+                dcb.l   TUNE_GROUPS,music_silence+8
+music_length:   dc.w    -4
+music_beat:     ds.w    1               ; .b    for effects: frames since the latest beat, for what the chip has now
 
-; Silent until the first music_play.
-music_beat:                             ; .b  for effects: frames since the latest beat
-music_next:
-        dc.l    $ff000000+music_silence
-music_start:
-        dc.l    music_silence
+; A tune of one frame. Registers 0 and 1 are 0 in it, which is no harm.
+music_silence:  dc.w    7<<13,0         ; long since a beat, sound 0
+                dc.b    0,0,0,0
+                dc.b    8,0,9,0,8,0,10,0

@@ -88,7 +88,7 @@ test('the chip holds what the tune says for the frame, under both effects', asyn
   const outDir = join(dir, 'demo');
   const { image } = await build({ outDir, payload: engineTestSource });
   const labels = await labelsOf(outDir);
-  const long = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).l`;
+  const word = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).w`;
   const frames = [80, 81, 130, 180, 580, 780, 1057, 1280, 1450, 1880];
   const { ok, log } = await runHatari(
     {
@@ -98,7 +98,7 @@ test('the chip holds what the tune says for the frame, under both effects', asyn
       after: reaching(labels, 'interrupts_take'),
       actions: frames.map((frame) => ({
         frame,
-        debuggerCommands: ['info ym', long('music_next'), long('music_start')],
+        debuggerCommands: ['info ym', word('music_at'), word('music_length')],
       })),
     },
     { outDir: join(dir, 'demo-run') },
@@ -110,8 +110,7 @@ test('the chip holds what the tune says for the frame, under both effects', asyn
   assert.equal(chip.length, 16 * frames.length);
   const length = dubstep.frames.length;
   frames.forEach((frame, index) => {
-    // The highest byte of the address is the beat.
-    const position = (((values[index * 2] ?? NaN) & 0xffffff) - (values[index * 2 + 1] ?? NaN)) / 32;
+    const position = (((values[index * 2] ?? NaN) - (values[index * 2 + 1] ?? NaN)) & 0xffff) / 4;
     const { registers = [], samples } = dubstep.frames[(position - 1 + length) % length] ?? {};
     const held = chip
       .slice(index * 16, index * 16 + 13)

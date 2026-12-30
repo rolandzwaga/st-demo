@@ -390,6 +390,8 @@ Work:
       Hatari's source is the reference.
 - [x] See what a record laid out for the player saves, and what it costs in memory:
       32 bytes per frame instead of 16, made on the ST, 128 KiB for this tune.
+      (Given back on 2026-12-30: the player puts the frames together from tables, in 732
+      cycles, and the tune takes 33 KiB instead of 160. `docs/sound.md`.)
 - [x] Measure each candidate with `npm run measure`: four ways to write the chip.
 
 Exit criterion, met on 2026-12-28: the fastest of the versions measured that still

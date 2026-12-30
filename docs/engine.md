@@ -98,7 +98,7 @@ And `frame` must not begin anything that would not be done by `sequence_due`.
 **Samples.** An effect with a handler of its own can play the sampled sounds of the tune
 (`sound.md`). It has to call `samples_begin` in `init`, have `samples_end` as its `shutdown`, begin its
 handler with `samples_open`, use `samples_follow` in it, end it with `samples_close` before
-line 308, and play one sample in every line in between. The end of RAM, from `samples_room` on,
+line 308, and play one sample in every line in between. Instead of `music_tick` it can use the three macros that this consists of, where it has the time. The end of RAM, from `samples_room` on,
 is not its own then, and the build checks that. `frame` runs at interrupt level 1 and is interrupted by the last
 lines of the frame. If it is late, the borders stay open and no frame is lost, as long as it is done in the
 next one. An effect that uses the end of RAM for itself has to clear `samples_ready`.
@@ -133,12 +133,12 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$800`-`$E83` | 2 KiB | Was the ROM's. The variables of `vectors.s`, up to `$9FD`; the rest is free |
 | `$E84`-`$FFFF` | 60 KiB | The samples and the voice as they are on the disk, a byte each (`sound.md`). The landscape borrows `$1000`-`$1D69` for tables that need a short address, and puts the samples back. |
 | `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
-| `main`-`data_start` | 37 KiB | Code |
+| `main`-`data_start` | 39 KiB | Code |
 | `data_start`-`stack_end` | 135 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
-| `tune`-`effect_memory` | 160 KiB | The tune as it is played. It is loaded here at half that size, with the samples behind it. |
-| `effect_memory` to the end of RAM | 594 KiB | The running effect's. The title needs the most and leaves 202 KiB, so that is what can still be added to code and data. |
-| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 221 KiB in front of them, the plasma 307. |
+| `tune`-`effect_memory` | 32 KiB | The tune (`sound.md`). The samples are behind it until the demo has the ROM's memory for them. |
+| `effect_memory` to the end of RAM | 721 KiB | The running effect's. The title needs the most and leaves 329 KiB, so that is what can still be added to code and data. |
+| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 348 KiB in front of them, the plasma 434. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

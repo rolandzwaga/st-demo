@@ -20,14 +20,15 @@ RASTER          equ     1
 STACK_SIZE      equ     1024
 
         org     LOAD_ADDRESS
+test_start:
         bra.w   main
         include "crash_record.s"
 
 main:
         lea     stack_top,sp
         bsr.w   exceptions_install
-        lea     tune,a0                 ; now, as the drives take two seconds to stop
-        bsr.w   music_expand
+        lea     tune,a0
+        bsr.w   music_prepare
         bsr.w   drives_wait_off
         bsr.w   interrupts_take
 ; The tune and the sequence start in the same frame and are equally long.
@@ -69,12 +70,9 @@ stack_end:
         ds.b    STACK_SIZE
 stack_top:
 
-; The tune, which takes twice as much when it is ready to be played, and from the next 256-byte
-; boundary to the end of RAM the memory of the effect that is running.
-        cnop    0,256
+; The tune, and from the next 256-byte boundary to the end of RAM the memory of the effect that is running.
 tune:
         incbin  "dubstep.tun"
 tune_end:
 black_vbl       equ     vbl_handler     ; no samples here
-TUNE_ROOM_BYTES equ     (tune_end-tune-TUNE_RECORDS)/TUNE_BYTES*PLAY_BYTES
-effect_memory   equ     tune+(TUNE_ROOM_BYTES+255)/256*256
+effect_memory   equ     LOAD_ADDRESS+(tune_end-test_start+255)/256*256

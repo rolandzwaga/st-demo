@@ -181,12 +181,12 @@ land_copy_low:
 ; it cannot do while a picture is drawn, lets the lava flow, and starts the colours of the sky.
 ;
 ; Changes:  nothing
-; Stack:    36 bytes beyond the exception frame
-; Memory:   _frclock, the palette, music_next and what music_tick changes, effect_frame, fade_level, land_flow,
+; Stack:    44 bytes beyond the exception frame
+; Memory:   _frclock, the palette, what music_jump and music_tick change, effect_frame, fade_level, land_flow,
 ;           land_sky_next, land_timer, timer B
 land_vbl:
         addq.l  #1,_frclock.w
-        movem.l d0-d2/a0-a1,-(sp)
+        movem.l d0-d2/a0-a3,-(sp)
         clr.w   (palette+2).w
 
         bsr.w   music_position
@@ -199,9 +199,8 @@ land_vbl:
         bcc.s   .tick
         move.w  d0,d1                   ; even if this began late the way round is as long as ever
         addi.w  #LAND_DRUMS-LAND_LEAVES,d1
-.jump:  mulu.w  #PLAY_BYTES,d1
-        movea.l music_start,a0
-        move.l  -4(a0,d1.l),music_next  ; as the frame before that one has it
+.jump:  move.w  d1,d0
+        bsr.w   music_jump
 .tick:  bsr.w   music_tick
         tst.w   land_begun
         beq.s   .colours
@@ -242,7 +241,7 @@ land_vbl:
         move.b  #LAND_SKY_LINES,timer_b_data.w ; and this is what it goes on with
         move.w  (a0)+,land_timer+2
         move.l  a0,land_sky_next
-.done:  movem.l (sp)+,d0-d2/a0-a1
+.done:  movem.l (sp)+,d0-d2/a0-a3
         rte
 
 ; land_timer: interrupt handler, level 6: every LAND_SKY_LINES lines the next colour of the sky, down to the
