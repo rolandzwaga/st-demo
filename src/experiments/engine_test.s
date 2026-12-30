@@ -43,7 +43,7 @@ sequence:
         dc.l    effect_picture,1024,0
         dc.l    effect_box,1366,1
         dc.l    effect_picture,1706,0
-        dc.l    effect_box,1024,1
+        dc.l    effect_box,2304,1
         dc.l    0
 
         include "borders.s"

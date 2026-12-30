@@ -1,6 +1,6 @@
 /**
  * An original dubstep track for the YM2149: F minor, 140.6 beats a minute, drums in
- * half time, 60 bars, 102 seconds. docs/sound.md says how the sounds are made. Pure.
+ * half time, 75 bars, 128 seconds. docs/sound.md says how the sounds are made. Pure.
  */
 
 import { breaks, chance, solidBegins } from '../graphics/vectors.ts';
@@ -62,7 +62,7 @@ type Chord = keyof typeof chords;
 /** One beat of the wobble bass: how often it opens and closes, or a scream, or a rest. */
 type Wobble = 1 | 2 | 3 | 4 | 'scream' | 'rest';
 
-type Section = 'intro' | 'build' | 'drop' | 'break';
+type Section = 'intro' | 'build' | 'drop' | 'break' | 'finale';
 
 type Bar = {
   readonly section: Section;
@@ -142,6 +142,22 @@ const bars: readonly Bar[] = [
   ...growling(verse),
   ...answer,
   ...growling(answer),
+  // The endless pentagram, and from the finale on the crosses (tools/graphics/legion.ts).
+  bar('break', 'f', sparse),
+  bar('break', 'db', steady),
+  bar('break', 'ab', steady),
+  bar('break', 'eb', busy),
+  bar('break', 'f', steady),
+  bar('break', 'db', fill),
+  bar('break', 'ab', hats),
+  bar('build', 'eb', 'r.r.r.r.rrrrrrrr'),
+  bar('finale', 'f', busy),
+  bar('finale', 'db', pushed),
+  bar('finale', 'ab', steady),
+  bar('finale', 'eb', busy),
+  bar('finale', 'f', pushed),
+  bar('finale', 'db', busy),
+  bar('finale', 'eb', fill),
 ];
 
 const lastStep = stepsPerBar * bars.length;
@@ -431,6 +447,11 @@ const layersAt = (moment: Moment, now: Bar): Layers => {
     case 'break': {
       const { voice, shared } = quietBass(bassLines.break);
       return { voices: [voice, melodyVoice(moment), third(answered(moment, 9))], shared };
+    }
+    // The bass of the fills, the melody, and the arpeggio on top.
+    case 'finale': {
+      const { voice, shared } = quietBass(bassLines.fill);
+      return { voices: [voice, melodyVoice(moment), third(pluck(moment, 13, 0))], shared };
     }
     case 'build': {
       const shared: Shared = { noisePeriod: drum?.noisePeriod ?? 3 };

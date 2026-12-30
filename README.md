@@ -12,8 +12,8 @@ By Spirits of Doom, back from the grave after almost forty years. A loading scre
 fills with blood, a logo in the manner of the great pixel artists that is beamed onto its seal
 line by line, with light moving over it and a text in the opened border, a flight up a river of lava,
 two more through a textured tunnel, 2,048 stars
-with something in their way, that same thing again, solid and turning, until the whole demo breaks down, or seems to, and a plasma over the whole monitor, with 14 new colours in
-every line and a text that falls on it as a shadow. All of it to a dubstep track for the
+with something in their way, that same thing again, solid and turning, until the whole demo breaks down, or seems to, a plasma over the whole monitor, with 14 new colours in
+every line and a text that falls on it as a shadow, and a dive into a pentagram without an end, which comes apart into 666 inverted crosses. All of it to a dubstep track for the
 ST's sound chip, with sampled bass and drums: one sample in every line of the screen.
 [docs/effects.md](docs/effects.md) tells how it works.
 

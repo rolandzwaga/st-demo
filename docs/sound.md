@@ -17,7 +17,7 @@ below. Everything else in this section holds for them too.
 | | |
 |---|---|
 | Cost | 732 cycles per frame, 0.46%, whatever is played: 296 to write to the chip, 420 to get the next frame ready |
-| Memory | 33,144 bytes for the present tune of 102 seconds: 4 per frame, and the tables |
+| Memory | 41,224 bytes for the present tune of 128 seconds: 4 per frame, and the tables |
 | Disk | The same, packed to about a third (`packing.md`) |
 | Interrupts | None of its own. The vertical blank handlers call it. |
 
@@ -56,21 +56,21 @@ length of the tune, both start again together for as long as the demo runs.
 
 ## The format
 
-There are 5,120 frames, and what the chip gets in them repeats itself in part. Not much as a whole: 4,048 frames are
+There are 6,400 frames, and what the chip gets in them repeats itself in part. Not much as a whole: 4,326 frames are
 different. But a few registers together have few different values. So a frame is put together from tables, in three steps:
 
 | | Bytes | |
 |---|---|---|
 | The frames | 4 each | Registers 0 and 1 as they are. A word with the number of the sound in bits 1 to 12, and the beat in bits 13 to 15. |
-| The sounds | 4 each, 2,367 of them | Which entry of each of four groups it is, a byte each |
+| The sounds | 4 each, 3,077 of them | Which entry of each of four groups it is, a byte each |
 | The groups | 4, 4, 8, 8 | Register numbers and their values, as they go to the chip |
 
 | Group | Registers | Different contents |
 |---|---|---|
 | 1 | 2, 3 | 85 |
 | 2 | 4, 6 | 168 |
-| 3 | 5, 7, 8, 10 | 170 |
-| 4 | 9, 11, 12, and 13 if the envelope has to start in this frame, otherwise 12 once more | 100 |
+| 3 | 5, 7, 8, 10 | 177 |
+| 4 | 9, 11, 12, and 13 if the envelope has to start in this frame, otherwise 12 once more | 108 |
 
 No group may have more than 256, as its number is a byte. A search through all ways to put the registers together
 found the four: there is hardly a smaller one, and one that would be has a group with exactly 256.
@@ -78,7 +78,7 @@ found the four: there is hardly a smaller one, and one that would be has a group
 All are big-endian. In front of them are 24 bytes: -4 for every frame, a word; the number of entries in group 3, a word; and
 the places of the sounds and of the four groups, counted from the beginning, longs. The frames end where the sounds begin.
 
-The player counts the frames from the end, from -20,480 up to 0. So the addition itself says when the tune is over, by its
+The player counts the frames from the end, from -25,600 up to 0. So the addition itself says when the tune is over, by its
 carry, and `subx` makes a mask of that. There is no branch, and it takes the same time in every frame.
 
 In a frame with samples voices A and B have no tone, so what the samples need is in the place
@@ -96,7 +96,7 @@ of all frames.
 ## Smaller instead of faster
 
 The player before this one took 348 cycles. It had 32 bytes for each frame, all pairs of a number and a value and the address of the next
-frame, 160 KiB for the present tune, which every effect had to do without. Now it is 33. That takes 384 cycles more in each frame.
+frame, 200 KiB for the present tune, which every effect had to do without. Now it is 40. That takes 384 cycles more in each frame.
 
 `music_write` still takes the next frame from memory as fast as before. What is new is `music_move` and `music_fill`, and those need
 not come right after it, only before the next frame:
@@ -246,7 +246,7 @@ The tones while the bombs and the crosses turn over are in no tune: `crash_sound
 ## The dubstep track
 
 The question of roadmap phase 7: can the chip do a style that lives on deep, moving
-bass and heavy drums? 60 bars in F minor, 102 seconds, 80 KB. A sixteenth note is
+bass and heavy drums? 75 bars in F minor, 128 seconds. A sixteenth note is
 5 1/3 frames, which makes 140.6 beats a minute, and 256 frames for three bars.
 
 In the drops, voices A and B are the samples:
@@ -282,6 +282,10 @@ the whole, as the root mean square of 16-bit samples per second:
 | | Introduction | Break | Drops |
 |---|---|---|---|
 | Loudness | 1,100 to 1,800, then about 4,000 | 2,200 to 4,600 | 5,300 to 7,200 |
+
+The last 15 bars are for the endless pentagram (`effects.md`): 6 that begin as quietly as the break and get busier, two with the
+riser, in which one pentagram is left and a cross draws it, and 7 with everything the chip has by itself, for the crosses. They have no
+samples, as the crosses take the time.
 
 Effects follow the kicks and snares that fall on a beat, not the drum rolls, so that
 nothing flashes more than three times a second. A test checks that.

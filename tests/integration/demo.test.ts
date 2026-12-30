@@ -26,6 +26,7 @@ import {
 import { litPalette } from '../../tools/graphics/lights.ts';
 import { bloodHeights, levelOfLine, withBlood } from '../../tools/graphics/loading.ts';
 import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
+import { legionPicture, legionTimes } from '../../tools/graphics/legion.ts';
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
 import { starColours, starsAt } from '../../tools/graphics/stars.ts';
 import type { Star } from '../../tools/graphics/stars.ts';
@@ -71,6 +72,7 @@ const parts = {
   stars: { from: begin + 2695 + landFrames, entry: 4, frame: 346 },
   solid: { from: begin + 3735 + landFrames, entry: 5, frame: 203 },
   plasma: { from: begin + 4234 + landFrames + crashFrames, entry: 6, frame: 183 },
+  legion: { from: begin + 5994 + landFrames + crashFrames, entry: 7, frame: 900 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -582,7 +584,7 @@ const chosen = (name: Part, states: readonly (readonly number[])[]): number => {
 };
 
 test('for more than ten minutes every part looks the same in every round, and no frame is lost', async () => {
-  const later = [1, 2, 3, 4, 5, 6];
+  const later = [1, 2, 3, 4, 5];
   const { captures, paths, states } = await run('rounds', [
     ...names.flatMap((name) => spanOf(name).map((frame) => actionAt(name, frame))),
     ...later.flatMap((index) => names.map((name) => actionAt(name, index * round + parts[name].from))),
@@ -628,6 +630,45 @@ test('the shadow of the text goes by over the plasma, bent by its waves, until i
   });
 });
 
+test('the zoom is drawn while it goes on, one pentagram is left, and from it come the crosses and what is counted', async () => {
+  const { rests, turns, chain, dims, dark, counts, curves, reached, ends } = legionTimes;
+  const own = [
+    // From the first one on, until all pictures are there.
+    ...Array.from({ length: 125 }, (_, index) => 18 + index),
+    ...Array.from({ length: 40 }, (_, index) => 145 + index * 9),
+    // The changes from one to the other, frame by frame where 8 screens are shown in turn.
+    ...[rests, turns, chain, dims, dark, counts, ...curves, reached, ends].flatMap((at) =>
+      Array.from({ length: 13 }, (_, index) => at - 3 + index)),
+    ...Array.from({ length: 24 }, (_, index) => rests + index * 23),
+    1255,
+  ];
+  const clocks = [...new Set(own)].toSorted((one, other) => one - other);
+  const starts = parts.legion.from + 8 - parts.legion.frame - 16;
+  const words = ['legion_shown', 'fade_level'].map((label) => `e ($${addressOf(label).toString(16)}).w`);
+  const beatOf = `e ($${addressOf('music_beat').toString(16)}).b`;
+  const size = stateCommands().length + 3;
+  const thirds = [0, 1, 2].map((part) => clocks.filter((_, index) => Math.floor((index * 3) / clocks.length) === part));
+  await Promise.all(thirds.map(async (some, part) => {
+    const { captures, values } = await run(`legion-${part}`, some.map((clock) => ({
+      frame: starts + clock,
+      screenshot: `legion-${clock}.png`,
+      debuggerCommands: [...words, beatOf, ...stateCommands()],
+    })));
+    captures.forEach((capture, index) => {
+      const [next = NaN, level = NaN, beat = NaN, , missed] = values.slice(index * size, (index + 1) * size);
+      assert.deepEqual([next, missed], [some[index], 0], `frame ${some[index]}`);
+      const { pixels, palette } = legionPicture(next - 1, beat >> 5);
+      const colours = Array.from(palette, (colour) => rgbOf(faded(colour, level)));
+      const expected: Frame = {
+        width: normal.width,
+        height: normal.height,
+        rgb: Buffer.from([...pixels].flatMap((colour) => colours[colour] ?? [])),
+      };
+      assert.deepEqual(compareFrames(expected, screenOf(capture)), { kind: 'same' }, `frame ${next}`);
+    });
+  }));
+});
+
 /** For comparing captures: Node runs out of memory when it describes how two pictures differ. */
 const sumOf = (capture: Buffer | undefined): string => (capture ? digestOf(capture).sha256 : 'none');
 
@@ -637,9 +678,9 @@ const brightest = (capture: Buffer): number =>
 
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
-  // screen, the seven parts, and the title of the next round.
+  // screen, the eight parts, and the title of the next round.
   const changes = [
-    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames].map((after) => after + landFrames),
+    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames, 6331 + crashFrames].map((after) => after + landFrames),
   ].map((after) => begin + after);
   const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
@@ -656,7 +697,9 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     const levels = captures.map(brightest);
     const changed = levels.filter((level, at) => level !== levels[at - 1]);
     // In the end of the crash only the sign is left, which is dark red.
-    assert.deepEqual(changed, index === 6 ? steps.slice(fullLevel - signLevel) : steps, `change ${index}`);
+    // And once the endless pentagram is there, its light goes with the beat.
+    const compared = index === 7 ? changed.slice(0, steps.length) : changed;
+    assert.deepEqual(compared, index === 6 ? steps.slice(fullLevel - signLevel) : steps, `change ${index}`);
     assert.equal(states.at(-1)?.[1], 0, 'no frame is missed');
   });
 

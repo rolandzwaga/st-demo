@@ -64,7 +64,7 @@ main:
         bra.w   sequence_run
 
 ; What the demo consists of: effect, frames, parameter. It follows the tune, at 85 1/3
-; frames per bar: the first drop is bars 12 to 28, the second one bars 48 to 60. An effect
+; frames per bar: the first drop is bars 12 to 28, the second one bars 48 to 60, and then come 15 more. An effect
 ; starts so much before its bar as it needs to prepare itself, and is there when the bar begins.
 ; Before the drops that is longer, as a voice speaks meanwhile (samples_vbl).
 sequence:
@@ -75,8 +75,10 @@ sequence:
         dc.l    effect_stars,1209,0
         dc.l    effect_solid,1323,0
         dc.l    effect_plasma,1094,0
+        dc.l    effect_legion,1280,0
         dc.l    0
 
+        include "legion.s"
         include "borders.s"
         include "drives.s"
         include "effects.s"
@@ -102,6 +104,7 @@ sequence:
         even
 data_start:
         include "land_data.s"
+        include "legion_data.s"
         include "plasma_data.s"
         include "solid_data.s"
         include "stars_data.s"

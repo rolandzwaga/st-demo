@@ -70,7 +70,7 @@ test('the player gets every register of every frame out of a tune', () => {
 
 test('what repeats itself in a tune is there once', () => {
   assert.equal(encodeTune({ frames: Array.from({ length: 400 }, () => frame), loop: 0, beats: [] }).length, 24 + 400 * 4 + 4 + 24);
-  assert.ok(encodeTune(dubstep).length < 34_000, String(encodeTune(dubstep).length));
+  assert.ok(encodeTune(dubstep).length < 44_000, String(encodeTune(dubstep).length));
 });
 
 test('the tables of a tune that are packed as differences are its frames and its sounds', () => {
@@ -102,9 +102,9 @@ test('the register test can be encoded', () => {
   assert.equal(lengthOf(encodeTune(registerTest)), 300);
 });
 
-test('the dubstep track is 60 bars, and three bars are 256 whole frames', () => {
-  assert.equal(lengthOf(encodeTune(dubstep)), 60 * (256 / 3));
-  assert.deepEqual([0, 3, 12, 60].map(frameOfBar), [0, 256, 1024, 5120]);
+test('the dubstep track is 75 bars, and three bars are 256 whole frames', () => {
+  assert.equal(lengthOf(encodeTune(dubstep)), 75 * (256 / 3));
+  assert.deepEqual([0, 3, 12, 60, 75].map(frameOfBar), [0, 256, 1024, 5120, 6400]);
 });
 
 test('before each drop there are three beats of silence, in which only the voice speaks', () => {

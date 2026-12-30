@@ -74,9 +74,10 @@ adds them up again: the tune when the disk is unpacked, the others when an effec
 
 | | Bytes | Packed | As differences |
 |---|---|---|---|
-| The frames and sounds of the tune | 29,948 | 22,489 | 10,325 |
+| The frames and sounds of the tune | 37,908 | 28,006 | 12,678 |
 | The ways of the stars | 16,384 | 13,346 | 3,176 |
 | The two tunnels | 28,288 | 24,639 | 8,658 |
+| The corners and slopes of the endless pentagram, each picture from the one before | 4,320 | 3,625 | 2,504 |
 
 The tunnel's drawing order is 8,137 bytes, and only 467 when packed, as it repeats itself.
 
@@ -121,6 +122,7 @@ well, and its init routine unpacks it to where it works:
 | Tunnels: for each its view, and the texture and the program for both | 40,420 | 9,463 | 3 for one |
 | Stars: their ways | 16,384 | 3,172 | 3 |
 | Plasma: the picture, the text, the tables | 96,970 | 25,931 | 20 |
+| The endless pentagram: its corners. And for the crosses, their places on it, the counter and its digits | 4,320 and 4,256 | 2,504 and 2,064 | 1 each, the second time while the picture stands still |
 
 The dark did not get longer for it. The setups of the title, the tunnels and the stars got faster by as much, and
 before the plasma a voice speaks for longer than that. The disk has as many sectors as before.

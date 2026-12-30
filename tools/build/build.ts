@@ -37,6 +37,9 @@ import {
   type View,
 } from '../graphics/tunnel.ts';
 import { crashEase, crashGreys, crashLoom, crashOrders, crashSprites, crashTones } from '../graphics/crash.ts';
+import {
+  legionChain, legionColours, legionCounts, legionCross, legionCurves, legionDigits, legionSizes, legionWay, legionZoom,
+} from '../graphics/legion.ts';
 import { landColours, landDistances, landGlows, landLooks, landMaterials, landWaves } from '../graphics/land.ts';
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
@@ -123,6 +126,12 @@ const plasmaSizes = (): Buffer =>
     PLASMA_WAVE: waveTable(waves[0]).length,
   });
 
+/** What legion_init unpacks, with each picture as the difference from the one before it. And what is needed for the crosses. */
+const legionPictureWords = legionZoom().length / (2 * 24);
+const packedZoom = () => pack(toDifferences(legionZoom(), legionPictureWords).data);
+const packedLegion = () =>
+  pack(wholeWords(Buffer.concat([toDifferences(legionChain(), 1).data, legionCounts(), legionDigits()])));
+
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'fade.tab': fadeTable,
@@ -152,6 +161,23 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'land.mat': landMaterials,
   'land.pal': landColours,
   'land.wav': landWaves,
+  'legion.byt': () => packedZoom().bytes,
+  'legion.crs': legionCross,
+  'legion.crv': legionCurves,
+  'legion.i': () => constants({
+    ...legionSizes,
+    LEGION_ZOOM: legionZoom().length,
+    LEGION_ZOOM_SUMS: toDifferences(legionZoom(), legionPictureWords).count,
+    LEGION_CHAIN: legionChain().length,
+    LEGION_CHAIN_SUMS: toDifferences(legionChain(), 1).count,
+    LEGION_COUNTS: legionCounts().length,
+    LEGION_DIGITS: legionDigits().length,
+  }),
+  'legion.pal': legionColours,
+  'legion.way': legionWay,
+  'legion.wrd': () => packedZoom().words,
+  'legion2.byt': () => packedLegion().bytes,
+  'legion2.wrd': () => packedLegion().words,
   'solid.brk': solidBreaks,
   'solid.lit': solidLights,
   'solid.txt': encodeSolidText,

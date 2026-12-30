@@ -422,6 +422,21 @@ ten minutes.
 
 Details: `docs/sound.md`.
 
+## Phase 12: a part behind the plasma
+
+Goal: a zoom into a pentagram that never ends, which turns into 666 inverted crosses. Added on 2026-12-30; neither
+planning document has it.
+
+- [x] A model on the PC of every frame, to look at before anything was written for the 68000.
+- [x] 24 pictures in 12 screens, drawn while the zoom goes on.
+- [x] The crosses on 8 screens in turn, and the counter.
+- [x] 15 more bars of the tune.
+
+Exit criterion, met on 2026-12-30: in Hatari some 330 frames from all of it equal the model, pixel by pixel, and no
+frame is lost in ten minutes of the whole demo.
+
+Details: `docs/effects.md`.
+
 ## Research gaps
 
 The seven gaps of research section 13, and where each is settled:
