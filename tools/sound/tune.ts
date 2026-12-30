@@ -34,9 +34,8 @@ export type Tune = {
 const registerBits = [8, 4, 8, 4, 8, 4, 5, 6, 5, 5, 5, 8, 8] as const;
 const shapeBits = 4;
 
-const headerBytes = 8;
-const recordBytes = 16;
-const longestCount = 255;
+/** Effects follow a beat for this many frames. */
+export const longestGlow = 7;
 
 /** The value of a tone's period registers for a frequency in Hz. */
 export const tonePeriod = (frequency: number): number => {
@@ -69,61 +68,90 @@ const checkFrame = ({ registers, shape, samples }: SoundFrame, index: number): v
   }
 };
 
-/** Frames since the latest beat, for every frame; before the first beat, the largest count. */
+/** Frames since the latest beat, for every frame, as far as effects follow it; before the first beat as well. */
 const sinceBeat = (length: number, beats: readonly number[]): readonly number[] => {
   const onBeat = new Set(beats);
   return Array.from({ length }).reduce<readonly number[]>(
     (counts, _, frame) => [
       ...counts,
-      onBeat.has(frame) ? 0 : Math.min((counts.at(-1) ?? longestCount) + 1, longestCount),
+      onBeat.has(frame) ? 0 : Math.min((counts.at(-1) ?? longestGlow) + 1, longestGlow),
     ],
     [],
   );
 };
 
-const long = (value: number): readonly number[] => [
-  (value >>> 24) & 0xff,
-  (value >>> 16) & 0xff,
-  (value >>> 8) & 0xff,
-  value & 0xff,
-];
-
-/** The bit of the mixer's value that tells music_expand that a frame has samples. */
-const sampledBit = 0x40;
+/** A register and its value, as they go to the chip. */
+type Pair = readonly [register: number, value: number];
 
 /**
- * The registers as they are in the record. A frame with samples uses no tone of voices A and B, so
- * what it needs is in their periods: the place on the tape in registers 0 and 1, whether it goes
- * backwards in 2, the wobble in 3.
+ * What the chip gets in a frame, but for registers 0 and 1, in four groups. They are put together so that each
+ * has less than 256 different contents. The player (src/engine/music.s) counts on how long they are, on registers 2, 3, 7
+ * and 8 where they are, and the envelope starts when its other registers are set.
+ *
+ * A frame with samples uses no tone of voices A and B, so what it needs is in their registers: whether it
+ * goes backwards in 2, the wobble in 3. Its volumes belong to the samples. Register 12 once more is no harm.
  */
-const heldRegisters = ({ registers, samples }: SoundFrame): readonly number[] =>
-  samples === undefined
-    ? registers
-    : registers.map((value, register) => {
-        if (register === 0) return samples.from >> 8;
-        if (register === 1) return samples.from & 0xff;
-        if (register === 2) return samples.isBackwards === true ? 1 : 0;
-        if (register === 3) return samples.wobble;
-        return register === 7 ? value | sampledBit : value;
-      });
-
-/** The bytes that music_expand takes. */
-export const encodeTune = ({ frames, loop, beats }: Tune): Buffer => {
-  if (frames.length === 0) throw new Error('a tune needs at least one frame');
-  if (!Number.isInteger(loop) || loop < 0 || loop >= frames.length) {
-    throw new Error(`the tune cannot go on with frame ${loop} of ${frames.length}`);
-  }
-  frames.forEach(checkFrame);
-  const counts = sinceBeat(frames.length, beats);
-  return Buffer.from([
-    ...long(frames.length),
-    ...long(loop),
-    ...frames.flatMap((frame, index) => [
-      ...heldRegisters(frame),
-      ...(frame.shape === undefined ? [12, frame.registers[12] ?? 0] : [13, frame.shape]),
-      counts[index] ?? longestCount,
-    ]),
-  ]);
+const groupsOf = ({ registers, shape, samples }: SoundFrame): readonly (readonly Pair[])[] => {
+  const own = (register: number): Pair => [register, registers[register] ?? 0];
+  const volume = (register: number): Pair => own(samples === undefined ? register : 12);
+  return [
+    samples === undefined ? [own(2), own(3)] : [[2, samples.isBackwards === true ? 1 : 0], [3, samples.wobble]],
+    [own(4), own(6)],
+    [own(5), own(7), volume(8), own(10)],
+    [volume(9), own(11), own(12), shape === undefined ? own(12) : [13, shape]],
+  ];
 };
 
-export const tuneBytes = (frames: number): number => headerBytes + frames * recordBytes;
+/** What is different, in the order in which it comes, and for everything which of them it is. */
+const numbered = (all: readonly Buffer[]): { readonly different: readonly Buffer[]; readonly order: readonly number[] } => {
+  const keys = all.map((one) => one.toString('hex'));
+  const numbers = new Map([...new Set(keys)].map((key, number) => [key, number]));
+  return {
+    different: [...numbers.keys()].map((key) => Buffer.from(key, 'hex')),
+    order: keys.map((key) => numbers.get(key) ?? 0),
+  };
+};
+
+const mostFrames = 0x2000 - 1;
+const mostSounds = 0x1000;
+const mostInGroup = 0x100;
+
+const headerBytes = 24;
+
+/** The tune as the ST plays it: docs/sound.md. */
+export const encodeTune = ({ frames, loop, beats }: Tune): Buffer => {
+  if (frames.length === 0) throw new Error('a tune needs at least one frame');
+  if (frames.length > mostFrames) throw new Error(`${frames.length} frames are too many`);
+  if (loop !== 0) throw new Error(`the player goes on with frame 0, not ${loop}`);
+  frames.forEach(checkFrame);
+
+  const contents = frames.map(groupsOf);
+  const groups = (contents[0] ?? []).map((_, group) => numbered(contents.map((all) => Buffer.from((all[group] ?? []).flat()))));
+  groups.forEach(({ different }, group) => {
+    if (different.length > mostInGroup) throw new Error(`group ${group} has ${different.length} different contents`);
+  });
+  const sounds = numbered(frames.map((_, frame) => Buffer.from(groups.map(({ order }) => order[frame] ?? 0))));
+  if (sounds.different.length > mostSounds) throw new Error(`${sounds.different.length} different sounds`);
+
+  const counts = sinceBeat(frames.length, beats);
+  const table = Buffer.alloc(frames.length * 4);
+  frames.forEach(({ registers, samples }, frame) => {
+    // The beat of the frame before, as the player reads this one when that is with the chip.
+    table.writeUInt16BE(((counts.at(frame - 1) ?? 0) << 13) | ((sounds.order[frame] ?? 0) << 1), frame * 4);
+    table.writeUInt16BE(samples?.from ?? ((registers[0] ?? 0) << 8) | (registers[1] ?? 0), frame * 4 + 2);
+  });
+
+  const parts = [table, Buffer.concat(sounds.different), ...groups.map(({ different }) => Buffer.concat(different))];
+  const header = Buffer.alloc(headerBytes);
+  header.writeInt16BE(-table.length, 0);
+  header.writeUInt16BE(groups[2]?.different.length ?? 0, 2);
+  parts.slice(1).forEach((_, part) =>
+    header.writeUInt32BE(headerBytes + parts.slice(0, part + 1).reduce((sum, { length }) => sum + length, 0), 4 + part * 4));
+  return Buffer.concat([header, ...parts]);
+};
+
+/** The parts of an encoded tune that pack better as differences: the frames and the sounds, two words each. */
+export const tuneTables = (tune: Buffer): readonly { readonly at: number; readonly length: number }[] => {
+  const [sounds, groups] = [tune.readUInt32BE(4), tune.readUInt32BE(8)];
+  return [{ at: headerBytes, length: sounds - headerBytes }, { at: sounds, length: groups - sounds }];
+};

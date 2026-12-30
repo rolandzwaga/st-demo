@@ -17,7 +17,7 @@ main:
         bsr.w   drives_wait_off
         bsr.w   interrupts_take
         lea     tune,a0
-        bsr.w   music_expand
+        bsr.w   music_prepare
         lea     tune,a0
         bsr.w   music_play
         move.l  _frclock.w,started
@@ -37,5 +37,5 @@ started: ds.l   1                       ; _frclock when the tune was started
         even
         ds.b    1024
 stack_top:
-tune:                                   ; takes more when it is ready to be played
+tune:
         incbin  "sound-test.tun"

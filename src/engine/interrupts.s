@@ -65,15 +65,15 @@ interrupts_restore:
 ; plays the music.
 ;
 ; Changes:  nothing
-; Stack:    16 bytes beyond the exception frame
+; Stack:    28 bytes beyond the exception frame
 ; Memory:   _frclock, the ROM's own frame counter. So everything that waits for
 ;           a frame works the same whoever serves the interrupt. What music_tick
 ;           changes.
 vbl_handler:
         addq.l  #1,_frclock.w
-        movem.l d0/a0-a1,-(sp)
+        movem.l d0-d1/a0-a3,-(sp)
         bsr.w   music_tick
-        movem.l (sp)+,d0/a0-a1
+        movem.l (sp)+,d0-d1/a0-a3
         rte
 
 interrupts_saved:

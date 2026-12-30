@@ -49,14 +49,13 @@ test('a label on a line of its own has the address of what follows', () => {
   assert.equal(labels.has('tune_room'), false, 'nothing follows it');
 });
 
-test('the memory in use is the payload, the tune and what the most demanding effect needs', () => {
+test('the memory in use is the payload and what the most demanding effect needs', () => {
   const peakAddress = effectMemory + 64_020 + 4;
   const freeBytes = samplesRoom - peakAddress;
   assert.deepEqual(memoryUse(listing, payload, loadAddress), {
     codeBytes: 0x100,
     dataBytes: 0xb00,
     stackBytes: 0x400,
-    workBytes: 0x2000,
     effectMemory,
     effects: [
       { name: 'effect_picture', bytes: 0, freeBytes: ramBytes - effectMemory - 4 },

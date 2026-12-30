@@ -19,7 +19,7 @@ too. They are noise to a packer: 61,816 bytes that become 39,770. With the solid
 ## What is worth how much
 
 When the last sector is there, the demo has to wait about 90 frames for the drive to stop
-(`boot-process.md`). The checksum and the tune take 28 of them. Unpacking takes 63 while the
+(`boot-process.md`). The checksum takes 2 of them. Unpacking takes 63 while the
 loading screen moves, and is done when the drive is. So it costs no time at all.
 
 That decides what a good format is. A packer that makes the data 1 KB smaller saves 2
@@ -74,11 +74,9 @@ adds them up again: the tune when the disk is unpacked, the others when an effec
 
 | | Bytes | Packed | As differences |
 |---|---|---|---|
-| The tune, each frame from the one before it | 65,544 | 13,821 | 6,060 |
+| The frames and sounds of the tune | 29,948 | 22,489 | 10,325 |
 | The ways of the stars | 16,384 | 13,346 | 3,176 |
 | The two tunnels | 28,288 | 24,639 | 8,658 |
-
-Without them all of it would be 150,789 bytes instead of 116,266, without the loading screen.
 
 The tunnel's drawing order is 8,137 bytes, and only 467 when packed, as it repeats itself.
 

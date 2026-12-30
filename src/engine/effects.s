@@ -115,12 +115,11 @@ effect_run:
         movea.l SEQUENCE_EFFECT(a2),a3
         move.l  EFFECT_VBL(a3),vbl_vector.w
         bsr.w   frame_sleep
+        move.l  _frclock.w,effect_started ; first, as the next frame may begin before the colours are done
         clr.l   effect_frame
         bsr.w   effect_colours
-        move.l  _frclock.w,effect_started
 
 .frame: bsr.w   frame_sleep
-        movea.l sequence_now,a2
         move.l  _frclock.w,d0
         move.l  d0,d2
         sub.l   effect_started,d0       ; d0.l  frame of this effect, from 1
@@ -136,6 +135,8 @@ effect_run:
         bsr.w   fade_follow
         cmp.w   fade_level(pc),d3
         beq.s   .shown
+        cmpi.l  #vbl_handler,vbl_vector.w ; with its own handler an effect does it itself, and has no time for more
+        bne.s   .shown
         move.l  d0,-(sp)
         bsr.w   effect_colours
         move.l  (sp)+,d0
@@ -196,9 +197,9 @@ effect_colours:
 ; Interrupts: must be on, at level 3; returns just after one
 ; Needs supervisor mode.
 display_black:
+        move.l  #black_vbl,vbl_vector.w ; first, or the effect's handler could bring the colours back
         moveq   #0,d0
         bsr.w   palette_fill
-        move.l  #black_vbl,vbl_vector.w
         clr.w   samples_on              ; now that the handler that sets it is gone
         move.b  #SYNC_50HZ,sync_mode.w
         move.b  #SHIFT_LOW,shift_mode.w
@@ -218,9 +219,10 @@ frame_sleep:
         stop    #$2300
 .awake: clr.w   samples_awake
         rts
-.line:  stop    #$2100                  ; each line wakes it
+; Without stop here: samples_hbl does that in the last line. If that came between this and a stop, a whole line would
+; be lost, and an effect with samples has only four or five.
 .lines: tst.w   samples_awake           ; set already if this frame's work took too long
-        beq.s   .line
+        beq.s   .lines
         bra.s   .awake
 
 sequence_start: ds.l    1

@@ -7,9 +7,8 @@ were measured in Hatari 2.6.1 with this project's machine profile.
 
 A tune is worked out completely on the host. What reaches the ST is a list: the
 values for the sound chip, 50 times a second. `music_tick` in
-`src/engine/music.s` writes the next record in every vertical blank and does
-nothing else. Before that, `music_expand` has laid out the records so that writing
-them is quick.
+`src/engine/music.s` writes those of the next frame in every vertical blank, and then puts
+the ones after that together from the tune's tables. Nothing else happens.
 
 In the drops the bass and the drums are not made by the chip's own oscillators. They are
 sampled sounds, and the effect on the screen plays them, one sample in every line: "Samples"
@@ -17,11 +16,10 @@ below. Everything else in this section holds for them too.
 
 | | |
 |---|---|
-| Cost | 348 cycles per frame, 0.22%, whatever is played |
-| Disk | 16 bytes per frame: 800 per second, 47 KB per minute |
-| Memory | 32 bytes per frame for the tune as it is played, 94 KB per minute. It is made where the tune was loaded, which needs room for that |
-| Before the start | `music_expand` takes about 813 cycles per frame of the tune: 0.4 seconds for the present one |
-| Interrupts | None of its own. Both vertical blank handlers call it. |
+| Cost | 732 cycles per frame, 0.46%, whatever is played: 296 to write to the chip, 420 to get the next frame ready |
+| Memory | 33,144 bytes for the present tune of 102 seconds: 4 per frame, and the tables |
+| Disk | The same, packed to about a third (`packing.md`) |
+| Interrupts | None of its own. The vertical blank handlers call it. |
 
 It always takes the same time, also in the frame in which the tune starts again.
 That is what makes music possible with open borders. `borders_vbl` waits for some
@@ -39,11 +37,12 @@ The limits:
 
 | Routine | |
 |---|---|
-| `music_expand` | Makes the tune at `a0` ready to be played, in the same place |
-| `music_play` | Starts the tune at `a0`, made ready, with the next frame |
-| `music_stop` | Silence from the next frame on |
+| `music_prepare` | Once for the tune at `a0`: puts the directions of the chip's ports into its mixer values |
+| `music_play` | Starts the tune at `a0` with the next frame |
+| `music_jump` | Goes on with frame `d0.w`, for a vertical blank handler |
 | `music_position` | `d0.l` = the frame of the tune that is played next |
-| `music_beat` | A byte, for effects: frames since the latest beat, at most 255 |
+| `music_beat` | A byte, for effects: frames since the latest beat, at most 7, in its upper three bits |
+| `music_write`, `music_move`, `music_fill` | Macros: the three parts of `music_tick`, for a handler that has no room for it in one piece |
 
 The sound chip belongs to the music. An effect does not touch it. The two port
 direction bits in register 7 are left alone: port A selects the floppy drives.
@@ -57,36 +56,64 @@ length of the tune, both start again together for as long as the demo runs.
 
 ## The format
 
-Big-endian. A header of two longs: the number of records, and the record to go on
-with after the last. Then the records:
+There are 5,120 frames, and what the chip gets in them repeats itself in part. Not much as a whole: 4,048 frames are
+different. But a few registers together have few different values. So a frame is put together from tables, in three steps:
 
-| Byte | Content |
-|---|---|
-| 0-6 | Registers 0 to 6 |
-| 7 | Register 7, only the six mixer bits |
-| 8-12 | Registers 8 to 12 |
-| 13, 14 | A register number and its value: 13 and the shape if the envelope has to start in this frame, otherwise 12 and its value once more |
-| 15 | Frames since the latest beat |
+| | Bytes | |
+|---|---|---|
+| The frames | 4 each | Registers 0 and 1 as they are. A word with the number of the sound in bits 1 to 12, and the beat in bits 13 to 15. |
+| The sounds | 4 each, 2,367 of them | Which entry of each of four groups it is, a byte each |
+| The groups | 4, 4, 8, 8 | Register numbers and their values, as they go to the chip |
+
+| Group | Registers | Different contents |
+|---|---|---|
+| 1 | 2, 3 | 85 |
+| 2 | 4, 6 | 168 |
+| 3 | 5, 7, 8, 10 | 170 |
+| 4 | 9, 11, 12, and 13 if the envelope has to start in this frame, otherwise 12 once more | 100 |
+
+No group may have more than 256, as its number is a byte. A search through all ways to put the registers together
+found the four: there is hardly a smaller one, and one that would be has a group with exactly 256.
+
+All are big-endian. In front of them are 24 bytes: -4 for every frame, a word; the number of entries in group 3, a word; and
+the places of the sounds and of the four groups, counted from the beginning, longs. The frames end where the sounds begin.
+
+The player counts the frames from the end, from -20,480 up to 0. So the addition itself says when the tune is over, by its
+carry, and `subx` makes a mask of that. There is no branch, and it takes the same time in every frame.
 
 In a frame with samples voices A and B have no tone, so what the samples need is in the place
-of their periods: byte 0 and 1 are the first sample's place on the tape, byte 2 is 1 if they go backwards, byte 3 is how far the
-bass is open, 0 to 15, and bit 6 of byte 7 says that it is such a frame. `music_expand` then
-leaves out the volumes of A and B, which belong to the samples.
+of their periods: registers 0 and 1 are the first sample's place on the tape, 2 is 1 if they go backwards, 3 is how far the
+bass is open, 0 to 15. The volumes of A and B belong to the samples then. Register 12 is written in their place, and that it is not
+register 8 says that it is such a frame.
 
 Writing register 13 restarts the envelope, so it must not be written in every
 frame. Writing 12 again instead has no effect, and takes the same time.
 
 `encodeTune` in `tools/sound/tune.ts` makes this, and refuses values that a register
-cannot hold.
+cannot hold and a tune that has too many different contents. `tests/unit/sound.test.ts` has a model of the player, and compares all registers
+of all frames.
 
-`music_expand` makes 32 bytes of each record: 14 pairs of a register number and its
-value, then the address of the next record. The 68000 uses only 24 bits of an
-address, so the beat is in the other 8. The mixer value has the ports' two bits
-added, read from the chip once.
+## Smaller instead of faster
 
-## How the player got faster
+The player before this one took 348 cycles. It had 32 bytes for each frame, all pairs of a number and a value and the address of the next
+frame, 160 KiB for the present tune, which every effect had to do without. Now it is 33. That takes 384 cycles more in each frame.
 
-The question of roadmap phase 10. The first version read the 16-byte records
+`music_write` still takes the next frame from memory as fast as before. What is new is `music_move` and `music_fill`, and those need
+not come right after it, only before the next frame:
+
+- Where there is time to spare before the first line, as in `borders_vbl`, the title and the stars, `music_tick` does all of it. They wait 32
+  turns less.
+- The plasma has its time in pieces, as a sample has to be played in every line. `music_move` fits into the first line, `music_fill` into the
+  second, in place of waiting.
+- The tunnel has no room left there. It does it in line 308, when it has drawn. That leaves its program one line less, so the engine's
+  loop had to get faster: `fade_follow` has a table instead of a division, and `frame_sleep` does not lose a line any more by going to sleep just when the frame
+  begins.
+
+The samples are the same ones, and come at the same place in every line but those last five.
+
+## How writing to the chip got faster
+
+The question of roadmap phase 10. The first version read records of 16 bytes
 directly and took 612 cycles. Of these, 472 went to the chip: 32 per register, and
 56 for the mixer, whose port bits were read back every time.
 
@@ -105,13 +132,7 @@ Measured, with loading the address and `rts`, for 14 registers:
 | `movem.l`, 11 and 3 registers | 56 | 336 |
 | `movep.l`, two registers at a time | 28 | 320 |
 
-The rest was moving on to the next record and looking for the end of the tune. With
-the address of the next record in every record there is no end to look for: 28 cycles.
-
-The price is memory: 144 KiB for the present tune. The wide
-records are made on the ST and not on the host, because on the disk they would add
-to the loading time. If memory gets short, the old player is in the repository's history, in
-the version of phase 7.
+The pairs that `movep.l` needs are put together one frame at a time, in `music_ready`.
 
 ## Samples
 
@@ -167,7 +188,7 @@ tune may take a state that is up to two steps off if the wave joins better there
 | `samples_open` | The first thing in an effect's vertical blank handler: the first sample |
 | `samples_play`, or `movep.w` | One in each line, by the effect |
 | `samples_follow` | What the next frame plays |
-| `samples_close` | The last thing. It leaves the last 5 lines to `samples_hbl`. |
+| `samples_close` | The last thing. It leaves the last lines to `samples_hbl`: 5, or 4 in the tunnels. |
 | `samples_vbl`, `samples_black`, `samples_back` | The interrupts between two effects, for the voice: ahead and backwards |
 | `samples_hbl` | The horizontal blank interrupt. The last one sleeps until the next frame begins, so open borders find the CPU in `stop`, whatever it was doing. |
 
@@ -204,14 +225,13 @@ of the melody for as long. It is louder the more noise there is in the picture, 
 left, and in every frame it is another noise, from a hiss to a rumble. Bass and drums go on. All of it is in the tune
 (`received` in `tools/sound/dubstep.ts`), which knows from `breaks` in `tools/graphics/vectors.ts` when it has to be, so it takes no time.
 
-**A way round.** In the landscape (`effects.md`) the tune does not go on to the first drop. After the voice `land_vbl` puts another
-address into `music_next`: bars 42 to 45 come first, which have drums and lead to the second drop, and then bars 8 to 11 once more, with the
+**A way round.** In the landscape (`effects.md`) the tune does not go on to the first drop. After the voice `land_vbl` calls
+`music_jump`: bars 42 to 45 come first, which have drums and lead to the second drop, and then bars 8 to 11 once more, with the
 voice at their end. So the drop is promised twice. That is 683 frames.
 
 **The crash.** When the demo pretends to crash (`effects.md`), nobody calls `music_tick` any more, so the chip goes on with
-what it had, as it does when a program dies. Each frame's registers have the address of the next one with them, so the tune can go on
-anywhere: `crash_vbl` puts another address into `music_next`. It plays bars 4 to 10 again, which lead up to the first drop, and then
-bar 47, which leads up to the second. So the longer part needs no memory for music: each frame of the tune takes 32 bytes, 19 KB for those bars.
+what it had, as it does when a program dies. The tune can go on at any frame: `crash_vbl` calls `music_jump`. It plays bars 4 to 10 again, which lead up to the first drop, and then
+bar 47, which leads up to the second. So the longer part needs no memory for music.
 The tones while the bombs and the crosses turn over are in no tune: `crash_sound` writes them to the chip.
 
 ## Where music can come from
@@ -272,7 +292,7 @@ Research gap 6 asks which player has the best quality, cost and terms.
 
 | | Terms | Per frame | Timers |
 |---|---|---|---|
-| Records, as above | Ours | 348 cycles, always | None |
+| The tables above | Ours | 732 cycles, always | None |
 | [Minymiser](https://github.com/tattlemuss/minymiser) | MIT | "a few scanlines" (its own description), varying | None |
 | [YMXR](https://github.com/odipar/YMXR) | See its licence | Not looked into | Needs them for some sounds |
 | A tracker's own player | Varies | More, as it works out the notes on the ST | Often |

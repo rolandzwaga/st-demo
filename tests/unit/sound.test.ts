@@ -16,8 +16,8 @@ import {
   voiceBackAt, voiceFrames, voiceTape, waveLength,
 } from '../../tools/sound/tapes.ts';
 import type { Timbre } from '../../tools/sound/tapes.ts';
-import { encodeTune, framesPerSecond, tonePeriod, tuneBytes } from '../../tools/sound/tune.ts';
-import type { SoundFrame } from '../../tools/sound/tune.ts';
+import { encodeTune, framesPerSecond, tonePeriod, tuneTables } from '../../tools/sound/tune.ts';
+import type { SoundFrame, Tune } from '../../tools/sound/tune.ts';
 
 const registers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 const frame: SoundFrame = { registers };
@@ -28,27 +28,60 @@ test('a tone is 2 MHz divided by 16 times its period', () => {
   assert.throws(() => tonePeriod(20), /out of the chip's range/);
 });
 
-test('a tune is its length, its loop, and a record of 16 bytes per frame', () => {
-  const bytes = encodeTune({ frames: [frame, { registers, shape: 9 }], loop: 1, beats: [1] });
-  assert.deepEqual(
-    [...bytes],
-    [
-      ...[0, 0, 0, 2, 0, 0, 0, 1],
-      // Without a new envelope, register 12 is written a second time.
-      ...[...registers, 12, 13, 255],
-      ...[...registers, 13, 9, 0],
-    ],
-  );
-  assert.equal(bytes.length, tuneBytes(2));
+/** What src/engine/music.s makes of a frame: 14 pairs of a register and its value, and the frames since a beat. */
+const played = (tune: Buffer, frame: number): { readonly pairs: readonly (readonly number[])[]; readonly beat: number } => {
+  const frames = tune.readInt16BE(0) / -4;
+  const [sounds = 0, ...groups] = [4, 8, 12, 16, 20].map((at) => tune.readUInt32BE(at));
+  const at = sounds + (frame - frames) * 4;
+  const word = tune.readUInt16BE(at);
+  const sound = sounds + (word & 0x1fff) * 2;
+  const bytes = groups.flatMap((group, index) => {
+    const size = [4, 4, 8, 8][index] ?? 0;
+    const entry = group + (tune[sound + index] ?? 0) * size;
+    return [...tune.subarray(entry, entry + size)];
+  });
+  const all = [0, tune[at + 2] ?? 0, 1, tune[at + 3] ?? 0, ...bytes];
+  return { pairs: Array.from({ length: 14 }, (_, pair) => all.slice(pair * 2, pair * 2 + 2)), beat: word >> 13 };
+};
+
+const lengthOf = (tune: Buffer): number => tune.readInt16BE(0) / -4;
+
+test('the player gets every register of every frame out of a tune', () => {
+  const all: readonly (readonly [string, Tune])[] = [['the test', registerTest], ['the track', dubstep]];
+  all.forEach(([name, tune]) => {
+    const bytes = encodeTune(tune);
+    assert.equal(lengthOf(bytes), tune.frames.length);
+    tune.frames.forEach(({ registers: wanted, shape, samples }, index) => {
+      const { pairs } = played(bytes, index);
+      const chip = new Map(pairs.map(([register = -1, value = -1]) => [register, value]));
+      const own = samples === undefined ? wanted : wanted.with(0, samples.from >> 8).with(1, samples.from & 0xff)
+        .with(2, samples.isBackwards === true ? 1 : 0).with(3, samples.wobble);
+      wanted.forEach((_, register) => {
+        const isSampled = samples !== undefined && (register === 8 || register === 9);
+        assert.equal(chip.get(register), isSampled ? undefined : own[register], `${name}, frame ${index}, register ${register}`);
+      });
+      assert.equal(chip.get(13), shape, `${name}, frame ${index}, the envelope`);
+      // What samples.s and the effects read, and what music_prepare changes.
+      assert.deepEqual([pairs[2]?.[0], pairs[3]?.[0], pairs[7]?.[0], pairs[8]?.[0] === 8], [2, 3, 7, samples === undefined]);
+      if (shape !== undefined) assert.deepEqual(pairs.at(-1), [13, shape], 'the envelope starts last');
+    });
+  });
 });
 
-test('the frames since the latest beat are counted, up to 255', () => {
-  const frames = Array.from({ length: 400 }, () => frame);
-  const bytes = encodeTune({ frames, loop: 0, beats: [2, 5] });
-  const count = (index: number): number | undefined => bytes[8 + index * 16 + 15];
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 259, 260, 261, 399].map(count), [
-    255, 255, 0, 1, 2, 0, 1, 254, 255, 255, 255,
-  ]);
+test('what repeats itself in a tune is there once', () => {
+  assert.equal(encodeTune({ frames: Array.from({ length: 400 }, () => frame), loop: 0, beats: [] }).length, 24 + 400 * 4 + 4 + 24);
+  assert.ok(encodeTune(dubstep).length < 34_000, String(encodeTune(dubstep).length));
+});
+
+test('the tables of a tune that are packed as differences are its frames and its sounds', () => {
+  const [frames, sounds] = tuneTables(encodeTune({ frames: [frame, { registers, shape: 9 }], loop: 0, beats: [] }));
+  assert.deepEqual([frames, sounds], [{ at: 24, length: 8 }, { at: 32, length: 8 }]);
+});
+
+test('each frame says how long before it the latest beat was, up to 7 frames, for the frame before it', () => {
+  const tune = encodeTune({ frames: Array.from({ length: 40 }, () => frame), loop: 0, beats: [2, 5] });
+  const beats = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 39].map((index) => played(tune, index).beat);
+  assert.deepEqual(beats, [7, 7, 7, 0, 1, 2, 0, 1, 6, 7, 7, 7]);
 });
 
 test('values that a register cannot hold are refused', () => {
@@ -61,16 +94,16 @@ test('values that a register cannot hold are refused', () => {
   assert.throws(() => encode(withRegister(8, 1.5)), /register 8/);
   assert.throws(() => encode({ registers, shape: 16 }), /shape 16/);
   assert.throws(() => encode({ registers: [1] }), /1 registers, not 13/);
-  assert.throws(() => encode(frame, 1), /cannot go on with frame 1 of 1/);
+  assert.throws(() => encode(frame, 1), /goes on with frame 0, not 1/);
   assert.throws(() => encodeTune({ frames: [], loop: 0, beats: [] }), /at least one frame/);
 });
 
 test('the register test can be encoded', () => {
-  assert.equal(encodeTune(registerTest).length, tuneBytes(300));
+  assert.equal(lengthOf(encodeTune(registerTest)), 300);
 });
 
 test('the dubstep track is 60 bars, and three bars are 256 whole frames', () => {
-  assert.equal(encodeTune(dubstep).length, tuneBytes(60 * (256 / 3)));
+  assert.equal(lengthOf(encodeTune(dubstep)), 60 * (256 / 3));
   assert.deepEqual([0, 3, 12, 60].map(frameOfBar), [0, 256, 1024, 5120]);
 });
 
@@ -170,10 +203,9 @@ test('a frame with samples says where on the tape they are, and how far the bass
   const quiet = registers.with(7, 0b011011);
   const encode = (samples: SoundFrame['samples'], own = quiet) =>
     encodeTune({ frames: [{ registers: own, ...(samples ? { samples } : {}) }], loop: 0, beats: [] });
-  const record = [...encode({ from: 0x1234, wobble: 9 }).subarray(8, 24)];
-  assert.deepEqual(record.slice(0, 4), [0x12, 0x34, 0, 9]);
-  assert.equal(record[7], 0b1011011);
-  assert.deepEqual([...encode({ from: 0x1234, wobble: 0, isBackwards: true }).subarray(8, 12)], [0x12, 0x34, 1, 0]);
+  const firstPairs = (tune: Buffer) => played(tune, 0).pairs.slice(0, 4);
+  assert.deepEqual(firstPairs(encode({ from: 0x1234, wobble: 9 })), [[0, 0x12], [1, 0x34], [2, 0], [3, 9]]);
+  assert.deepEqual(firstPairs(encode({ from: 0x1234, wobble: 0, isBackwards: true })), [[0, 0x12], [1, 0x34], [2, 1], [3, 0]]);
   assert.throws(() => encode({ from: 0x10000, wobble: 9 }), /samples from 65536/);
   assert.throws(() => encode({ from: 0, wobble: 16 }), /wobble 16/);
   assert.throws(() => encode({ from: 0, wobble: 0 }, registers), /without tone and noise/);

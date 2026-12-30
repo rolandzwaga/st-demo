@@ -578,7 +578,7 @@ crash_spots_set:
 ; Changes:  nothing
 ; Stack:    64 bytes beyond the exception frame
 ; Memory:   _frclock, the palette, the video base, the sound chip, the variables below, those
-;           of solid_follow, music_next; the frozen picture, for the bombs
+;           of solid_follow, what music_jump changes; the frozen picture, for the bombs
 crash_vbl:
         addq.l  #1,_frclock.w
         movem.l d0-d4/a0-a3,-(sp)
@@ -598,10 +598,10 @@ crash_vbl:
         move.w  #CRASH_RETURNS,d1
         cmpi.w  #CRASH_LEAVES,d0
         bne.s   .tick
-.jump:  mulu.w  #PLAY_BYTES,d1
-        movea.l music_start,a0
-        move.l  -4(a0,d1.l),music_next  ; as the frame before that one has it
+.jump:  move.w  d1,d0
+        bsr.w   music_jump
 .tick:  bsr.w   music_tick
+        lea     crash_clock(pc),a3
 .heard: bsr.w   solid_follow
 
 ; What is seen in this frame.

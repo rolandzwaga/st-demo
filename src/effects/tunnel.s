@@ -22,7 +22,7 @@
 ; Screen:   all borders open
 ; Interrupt: tunnel_vbl
 ; PSG:      plays the samples; follows the beat and the wobble of the tune
-; Per frame: tunnel_vbl, until line 308. tunnel_frame does next to nothing
+; Per frame: tunnel_vbl, until line 309. tunnel_frame does nothing
 ; Can be ended at any frame.
 ;
 ; Uses the macros of borders.s, open_top above all.
@@ -96,10 +96,12 @@ tunnel_init:
         dbra    d7,.texel
         lea     -TUNNEL_TEXELS*4(a0),a1
         movea.l a2,a0                   ; the next texture
-        move.w  #3*2*TUNNEL_TEXELS-1,d7
-.shift: move.l  (a1)+,d0                ; TUNNEL_TEXTURE behind where it is read
+        move.w  #3*2*TUNNEL_TEXELS/4-1,d7
+.shift: rept    4
+        move.l  (a1)+,d0                ; TUNNEL_TEXTURE behind where it is read
         lsr.l   #4,d0
         move.l  d0,(a0)+
+        endr
         dbra    d7,.shift
 
 ; The light, in planes 2 and 3 of both screens.
@@ -272,15 +274,8 @@ tunnel_others:
 tunnel_pixels:
         dc.l    $00000000,$f0000000,$0000f000,$f000f000
 
-; tunnel_frame: which half of which picture is next. Everything else is up to tunnel_vbl.
-;
-; In:       d0.l  frame
-; Changes:  d0
-; Stack:    none beyond the return address
-; Interrupts: safe with them on. Has to be done before the next frame, or that one is lost
+; There is nothing to do between two frames: tunnel_vbl counts them itself, and has the time for all the rest.
 tunnel_frame:
-        addq.w  #1,d0
-        move.w  d0,tunnel_number
         rts
 
 tunnel_number:  ds.w    1               ; the frame to draw: an upper half if it is even
@@ -315,8 +310,8 @@ TUNNEL_DELAY    equ     10
 tunnel_vbl:
         samples_open
         addq.l  #1,_frclock.w
-        move.l  music_next(pc),d7       ; what this frame plays
-        bsr.w   music_tick              ; always takes the same time
+        music_write
+        wait_nops 22
         samples_play                    ; line 1
 
 ; Where the texture begins. Forwards all the time, further when the bass opens, and turning from
@@ -324,12 +319,11 @@ tunnel_vbl:
         lea     effect_memory,a5
         lea     tunnel_number(pc),a0
         move.w  (a0),d0
-        addq.w  #1,(a0)                 ; tunnel_frame is not there yet for the second frame
+        addq.w  #1,(a0)
         move.w  d0,d1
         lsr.w   #1,d1                   ; the picture
-        movea.l d7,a0
         moveq   #0,d2
-        move.b  PLAY_WOBBLE(a0),d2
+        move.b  music_ready+PLAY_WOBBLE(pc),d2
         lsr.w   #1,d2
         add.w   d1,d2
         add.w   d1,d2                   ; 2 texels per picture
@@ -364,7 +358,7 @@ tunnel_vbl:
         lea     tunnel_from(pc),a0
         move.l  a3,(a0,d3.w)
         move.l  a2,4(a0,d3.w)
-        wait_nops 26
+        wait_nops 27
         samples_play                    ; line 2
 
 ; When its lower half is drawn, the picture is shown from the next frame on. Until then the other.
@@ -382,9 +376,9 @@ tunnel_vbl:
         add.l   a5,d6                   ; the code
 
 ; The colours, brightest on a beat.
-        rol.l   #8,d7
         moveq   #0,d1
-        move.b  d7,d1                   ; frames since it
+        move.b  music_beat(pc),d1
+        lsr.w   #BEAT_SHIFT,d1          ; frames since it
         cmpi.w  #TUNNEL_GLOW-1,d1
         bls.s   .glow                   ; 12
         moveq   #TUNNEL_GLOW-1,d1       ; or 8 and 4
@@ -398,8 +392,7 @@ tunnel_vbl:
         adda.w  d1,a1
         movea.l (a0),a3
         movea.l 4(a0),a2
-        samples_follow
-        wait_nops 1
+        wait_nops 28
         samples_play                    ; line 3
 
 ; Everything that is still to be called, the last first. So the way into the drawing in the first
@@ -428,4 +421,11 @@ tunnel_vbl:
         rts
 
 .done:  addq.l  #8,sp                   ; the border did not open: nothing is drawn
-.drawn: samples_close
+; Before the first line there is no time to get the next frame of the tune ready.
+.drawn: wait_nops 8
+        samples_play                    ; line 308
+        lea     music_at(pc),a0
+        music_move
+        music_fill
+        samples_follow d0,a0
+        samples_close SAMPLES_TAIL-1    ; line 309 comes as soon as that lets it

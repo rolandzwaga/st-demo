@@ -130,7 +130,7 @@ test('for ten minutes the effects follow each other without a trace and without 
   const inBox = 1057;
   const at = Array.from({ length: rounds }, (_, index) => index * round);
   const commands = [
-    ...['effect_frame', 'frames_missed', 'sequence_now', 'music_next'].map(long),
+    ...['effect_frame', 'frames_missed', 'sequence_now', 'music_at'].map(long),
     byte('music_beat'),
     'e ($466).l',
     'e ($70).l',
@@ -168,7 +168,7 @@ test('for ten minutes the effects follow each other without a trace and without 
     // The debugger stops as a new frame begins. The capture is the one before it,
     // and showed what the frame routine had drawn in the frame before that.
     const [frame = NaN, , , , beat = NaN] = values[index] ?? [];
-    const expected = index % 2 === 0 ? picture : boxFrame(frame - 1, beat);
+    const expected = index % 2 === 0 ? picture : boxFrame(frame - 1, beat >> 5);
     assert.deepEqual(compareFrames(expected, capture), { kind: 'same' }, `capture ${index}`);
   });
 });
