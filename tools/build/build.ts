@@ -11,6 +11,7 @@ import type { AssemblySpec } from '../asm/plan.ts';
 import { bootOffsets, firstPayloadSector, sectorBytes } from '../disk/format.ts';
 import { buildImage, imageProblems } from '../disk/image.ts';
 import { payloadSumTarget, sealParts, sealPayload } from '../disk/payload.ts';
+import { faceParts, faceSizes } from '../graphics/face.ts';
 import { fadeTable } from '../graphics/fade.ts';
 import { allOpen, overscanPattern, rasterColours, toOverscanMemory } from '../graphics/overscan.ts';
 import { toColourWords, toPaletteWords, toPlanar } from '../graphics/planar.ts';
@@ -38,7 +39,7 @@ import {
 } from '../graphics/tunnel.ts';
 import { crashEase, crashGreys, crashLoom, crashOrders, crashSprites, crashTones } from '../graphics/crash.ts';
 import {
-  legionChain, legionColours, legionCounts, legionCross, legionCurves, legionDigits, legionSizes, legionWay, legionZoom,
+  legionChain, legionColours, legionCounts, legionCross, legionCurves, legionDigits, legionEmbers, legionSizes, legionWay, legionZoom,
 } from '../graphics/legion.ts';
 import { landColours, landDistances, landGlows, landLooks, landMaterials, landWaves } from '../graphics/land.ts';
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
@@ -129,11 +130,33 @@ const plasmaSizes = (): Buffer =>
 /** What legion_init unpacks, with each picture as the difference from the one before it. And what is needed for the crosses. */
 const legionPictureWords = legionZoom().length / (2 * 24);
 const packedZoom = () => pack(toDifferences(legionZoom(), legionPictureWords).data);
-const packedLegion = () =>
-  pack(wholeWords(Buffer.concat([toDifferences(legionChain(), 1).data, legionCounts(), legionDigits()])));
+const packedLegion = () => pack(toDifferences(legionChain(), 1).data);
+const packedCounter = () => pack(wholeWords(Buffer.concat([legionCounts(), legionDigits()])));
+
+/** What face_init unpacks. */
+const facePlaceWords = faceParts().FACE_LEVELS.length / (2 * (faceSizes['FACE_LIGHTS'] ?? 0));
+const scriptWords = 4;
+const packedFace = () => {
+  const { FACE_SCRIPT: script, FACE_LEVELS: brightnesses, ...rest } = faceParts();
+  return pack(Buffer.concat([
+    ...Object.values(rest), toDifferences(script, scriptWords).data, toDifferences(brightnesses, facePlaceWords).data,
+  ]));
+};
+const faceNumbers = (): Buffer => {
+  const parts = faceParts();
+  return constants({
+    ...Object.fromEntries(Object.entries(parts).map(([name, { length }]) => [name, length])),
+    ...faceSizes,
+    FACE_SCRIPT_SUMS: toDifferences(parts.FACE_SCRIPT, scriptWords).count,
+    FACE_LEVEL_SUMS: toDifferences(parts.FACE_LEVELS, facePlaceWords).count,
+  });
+};
 
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
+  'face.byt': () => packedFace().bytes,
+  'face.i': faceNumbers,
+  'face.wrd': () => packedFace().words,
   'fade.tab': fadeTable,
   'loading.tab': loadingTable,
   'logo.pal': () => toPaletteWords(logoPalette),
@@ -164,6 +187,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'legion.byt': () => packedZoom().bytes,
   'legion.crs': legionCross,
   'legion.crv': legionCurves,
+  'legion.emb': legionEmbers,
   'legion.i': () => constants({
     ...legionSizes,
     LEGION_ZOOM: legionZoom().length,
@@ -178,6 +202,8 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'legion.wrd': () => packedZoom().words,
   'legion2.byt': () => packedLegion().bytes,
   'legion2.wrd': () => packedLegion().words,
+  'legion3.byt': () => packedCounter().bytes,
+  'legion3.wrd': () => packedCounter().words,
   'solid.brk': solidBreaks,
   'solid.lit': solidLights,
   'solid.txt': encodeSolidText,

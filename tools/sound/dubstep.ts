@@ -1,6 +1,6 @@
 /**
  * An original dubstep track for the YM2149: F minor, 140.6 beats a minute, drums in
- * half time, 75 bars, 128 seconds. docs/sound.md says how the sounds are made. Pure.
+ * half time, 93 bars, 159 seconds. docs/sound.md says how the sounds are made. Pure.
  */
 
 import { breaks, chance, solidBegins } from '../graphics/vectors.ts';
@@ -62,12 +62,12 @@ type Chord = keyof typeof chords;
 /** One beat of the wobble bass: how often it opens and closes, or a scream, or a rest. */
 type Wobble = 1 | 2 | 3 | 4 | 'scream' | 'rest';
 
-type Section = 'intro' | 'build' | 'drop' | 'break' | 'finale';
+type Section = 'intro' | 'build' | 'drop' | 'break' | 'finale' | 'fall' | 'heart';
 
 type Bar = {
   readonly section: Section;
   readonly chord: Chord;
-  /** 16 steps: k kick, s snare, h hi-hat, o open hi-hat, r roll, . nothing. */
+  /** 16 steps: k kick, s snare, h hi-hat, o open hi-hat, r roll, b and d the two sounds of a heart, . nothing. */
   readonly drums: string;
   readonly wobble?: readonly [Wobble, Wobble, Wobble, Wobble];
   /** The drop's second time round: the other sound of the bass. */
@@ -89,6 +89,8 @@ const steady = 'k.h.h.h.s.h.h.h.';
 const busy = 'k.h.h.k.s.h.h.o.';
 const pushed = 'k.hhk.h.s.hhk.h.';
 const fill = 'k.h.h.k.s.h.s.ss';
+const heart = 'b..d....b..d....';
+const afraid = 'b.d.b.d.b.d.b.d.';
 
 const verse: readonly Bar[] = [
   drop('f', steady, [1, 1, 3, 3]),
@@ -158,6 +160,14 @@ const bars: readonly Bar[] = [
   bar('finale', 'f', pushed),
   bar('finale', 'db', busy),
   bar('finale', 'eb', fill),
+  // The crosses burn, and less and less is left of the music.
+  bar('break', 'f', sparse),
+  bar('break', 'db', hats),
+  bar('fall', 'f', quiet),
+  // The face in the dark (tools/graphics/face.ts): a heart, which beats faster when the eyes are open. Then nothing.
+  ...Array.from({ length: 7 }, () => bar('heart', 'f', heart)),
+  ...Array.from({ length: 4 }, () => bar('heart', 'f', afraid)),
+  ...Array.from({ length: 4 }, () => bar('heart', 'f', quiet)),
 ];
 
 const lastStep = stepsPerBar * bars.length;
@@ -165,6 +175,12 @@ const drumAt = (step: number): string =>
   bars[Math.floor(step / stepsPerBar)]?.drums[step % stepsPerBar] ?? '.';
 
 type Sound = { readonly voice: Voice; readonly noisePeriod?: number };
+
+/** One of the two sounds of a heart: no noise, only a tone that falls. */
+const thump = (tones: readonly number[], volumes: readonly number[], age: number): Sound | undefined => {
+  const [tone, volume] = [tones[age], volumes[age]];
+  return tone === undefined || volume === undefined ? undefined : { voice: { tone, volume } };
+};
 
 /** Drums as functions of their age in frames; undefined when they have died away. */
 const drums: Readonly<Record<string, (age: number) => Sound | undefined>> = {
@@ -193,6 +209,8 @@ const drums: Readonly<Record<string, (age: number) => Sound | undefined>> = {
     age < 5
       ? { voice: { tone: 260 - age * 25, noise: true, volume: 13 - age * 2 }, noisePeriod: 7 }
       : undefined,
+  b: (age) => thump([88, 70, 60, 54, 50, 47, 45, 43, 42, 41], [15, 15, 15, 15, 14, 13, 12, 10, 8, 5], age),
+  d: (age) => thump([104, 82, 69, 61, 56, 53, 51], [13, 13, 12, 11, 9, 7, 4], age),
 };
 
 const drumSound = ({ frame }: Moment): Sound | undefined => {
@@ -403,6 +421,11 @@ const riser = (done: number): Sound => ({
   noisePeriod: Math.max(1, Math.round(31 * (1 - done))),
 });
 
+/** How long the low tone of the heart takes to come, and how much of it is left while the heart beats. */
+const [droneFrames, droneVolume] = [96, 9] as const;
+const heartBegins = bars.findIndex(({ section }) => section === 'heart');
+const heartStops = bars.findLastIndex(({ drums: played }) => played.includes('b')) + 1;
+
 const firstDrop = bars.findIndex(({ section }) => section === 'drop');
 
 const spoken = (frame: number, isBackwards: boolean): NonNullable<SoundFrame['samples']> => ({
@@ -452,6 +475,25 @@ const layersAt = (moment: Moment, now: Bar): Layers => {
     case 'finale': {
       const { voice, shared } = quietBass(bassLines.fill);
       return { voices: [voice, melodyVoice(moment), third(pluck(moment, 13, 0))], shared };
+    }
+    // The arpeggio alone, which dies away.
+    case 'fall': {
+      const done = moment.step / stepsPerBar;
+      const loudest = Math.round(12 * (1 - done));
+      return {
+        voices: [silent, pluck(moment, loudest, 0), pluck(momentAt(moment.frame - echoFrames), loudest - 4, 0.12)],
+        shared: { noisePeriod: 3 },
+      };
+    }
+    // Two tones that are nearly the same, so that the sound of both moves slowly.
+    case 'heart': {
+      if (moment.bar >= heartStops) return { voices: [silent, silent, silent], shared: { noisePeriod: 3 } };
+      const comes = Math.min(1, (moment.frame - frameOfBar(heartBegins)) / droneFrames);
+      const volume = Math.max(0, Math.round(droneVolume * comes) - (drum === undefined ? 0 : 3));
+      return {
+        voices: [{ tone: pitch(0), volume }, { tone: pitch(0) + 0.35, volume: Math.max(0, volume - 1) }, third(silent)],
+        shared: { noisePeriod: 3 },
+      };
     }
     case 'build': {
       const shared: Shared = { noisePeriod: drum?.noisePeriod ?? 3 };

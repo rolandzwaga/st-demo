@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { breaks, solidBegins } from '../../tools/graphics/vectors.ts';
+import { faceBar, faceTimes } from '../../tools/graphics/face.ts';
 import { dubstep, frameOfBar } from '../../tools/sound/dubstep.ts';
 import {
   between,
@@ -70,7 +71,7 @@ test('the player gets every register of every frame out of a tune', () => {
 
 test('what repeats itself in a tune is there once', () => {
   assert.equal(encodeTune({ frames: Array.from({ length: 400 }, () => frame), loop: 0, beats: [] }).length, 24 + 400 * 4 + 4 + 24);
-  assert.ok(encodeTune(dubstep).length < 44_000, String(encodeTune(dubstep).length));
+  assert.ok(encodeTune(dubstep).length < 50_000, String(encodeTune(dubstep).length));
 });
 
 test('the tables of a tune that are packed as differences are its frames and its sounds', () => {
@@ -102,8 +103,8 @@ test('the register test can be encoded', () => {
   assert.equal(lengthOf(encodeTune(registerTest)), 300);
 });
 
-test('the dubstep track is 75 bars, and three bars are 256 whole frames', () => {
-  assert.equal(lengthOf(encodeTune(dubstep)), 75 * (256 / 3));
+test('the dubstep track is 93 bars, and three bars are 256 whole frames', () => {
+  assert.equal(lengthOf(encodeTune(dubstep)), 93 * (256 / 3));
   assert.deepEqual([0, 3, 12, 60, 75].map(frameOfBar), [0, 256, 1024, 5120, 6400]);
 });
 
@@ -119,6 +120,20 @@ test('before each drop there are three beats of silence, in which only the voice
     const first = dubstep.frames[frameOfBar(drop)];
     assert.equal(first?.samples?.from, drumAt('kick', 0));
   });
+});
+
+test('behind the last drop there is less and less, then a heart, and then nothing', () => {
+  // The bars of the face: tools/graphics/face.ts.
+  const face = dubstep.frames.slice(frameOfBar(faceBar));
+  assert.equal(face.length, faceTimes.ends);
+  assert.ok(face.every(({ samples }) => samples === undefined));
+  const isSilent = ({ registers }: (typeof face)[number]): boolean => registers.slice(8, 11).every((volume) => (volume & 31) === 0);
+  // The heart beats until the flame is gone, and nothing is heard while only the eyes are left.
+  const last = face.findLastIndex((frame) => !isSilent(frame));
+  assert.ok(Math.abs(last - faceTimes.dies) < 30 && last < faceTimes.dark, `the last sound is in frame ${last}`);
+  // No noise, and one note.
+  assert.ok(face.every(({ registers }) => ((registers[7] ?? 0) & 0b111000) === 0b111000));
+  assert.ok(dubstep.beats.every((beat) => beat < frameOfBar(faceBar)));
 });
 
 test('the envelope is started only where it was not in use', () => {

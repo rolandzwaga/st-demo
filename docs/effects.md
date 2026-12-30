@@ -4,7 +4,7 @@ What the demo shows, how each part works and what it costs. All figures were mea
 Hatari 2.6.1 with this project's machine profile. They are not proof of what a physical
 ST does.
 
-The group is Spirits of Doom. The demo is one round of 7,942 frames, 159 seconds, and then
+The group is Spirits of Doom. The demo is one round of 9,478 frames, 189 seconds, and then
 starts again. That is 1,542 frames more than its tune, which goes a
 way round in the landscape, stands still in the crash and then repeats a part of itself.
 
@@ -19,14 +19,15 @@ way round in the landscape, stands still in the crash and then repeats a part of
 | The cross, solid | 408 | 50 | a picture, 142,500 cycles on average | 311 KiB |
 | The crash, and a cross of pentagrams | 915 | 50 | a picture, 109,500 cycles on average | the same |
 | Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 202 KiB |
-| The endless pentagram, and 666 crosses | 1,280 | 50 | at most 121,600 cycles measured, while the pictures are drawn | 391 KiB |
+| The endless pentagram, and 666 crosses | 1,536 | 50 | at most 121,600 cycles measured, while the pictures are drawn | 391 KiB |
+| The face in the dark | 1,280 | 50 | all of it, from before the first line to the last | 389 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
 (`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 35 to 63 frames in black, only 12 before the solid cross and 16 before the endless pentagram, and 90 before the landscape. The tunnels, the stars and the plasma
+Preparing a part takes 35 to 63 frames in black, only 12 before the solid cross and 16 before the endless pentagram, 75 before the face and 90 before the landscape. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the landscape and the two
 drops a voice says the name of the group meanwhile, the last time backwards (`sound.md`). That takes a third of the processor, and
 the dark lasts 91, 89 and 66 frames.
@@ -407,6 +408,7 @@ this, and a test compares it with a capture, pixel by pixel.
 backwards, and to a stop, in which one of them stands on its point. The others go out. A cross runs along its five lines without lifting the
 pen, and leaves others behind. The pentagram behind them goes out too, and there is one of 96 crosses, which crawl along
 it. Then more come in curves, and a counter counts them. It stops at 666, and then it goes on without them, to 6,666,666.
+In the end flames go along the same curves and burn them, the counter goes back to 1, and one flame is left.
 
 **The zoom.** The five lines of a pentagram cross each other in the corners of a smaller one, which points the other way. So the
 picture repeats itself: when each has grown to the size of the next one, all is as it was, except that the red ones and the pale ones have
@@ -434,21 +436,60 @@ changed places.
 | 3 | 117,200 | The other four |
 | 4 | 117,400 | The surfaces, onto the screen |
 
-**The crosses.** Nothing on the screen moves, and nothing is ever taken away.
+**The crosses.** Nothing on the screen moves, and until they burn nothing is taken away.
 
 - 8 screens are shown in turn. Each frame puts the next crosses on the one of that frame, each an eighth of the way further than on the screen before. When
   the first screen comes again, the next cross is there. So a row of crosses seems to crawl along, however many there are, and only
   the newest ones cost anything. Other demos did this with balls, as "unlimited sprites".
 - A curve is 30 rows of crosses, whose heads go round on a small circle that goes round on a big one. After 76 frames each head is
-  where the next one began. That makes 285 crosses. The 30 new ones take 68,100 cycles in a frame.
+  where the next one began. That makes 285 crosses. The 30 new ones take 68,500 cycles in a frame.
 - 96 on the pentagram and twice 285 are 666. The counter shows what has come, and the third curve has more.
 - The counter is in planes 2 and 3, the crosses in planes 0 and 1. It covers them by its colours. Before that the same two planes have the pentagram
   that goes out behind them.
 
+**They burn.**
+
+- `legion_fly` has kept where it put each cross, 4 bytes for each of 11,400. So a flame needs no sines to follow a curve: 30 flames are drawn where the
+  30 crosses of that frame of the curve are, in planes 2 and 3, in the colours of the digits.
+- What was drawn 8 frames ago is on the same screen as the new picture. All in that box goes, in all four planes: the flame, and the cross under it.
+- Two curves burn at once most of the time. That takes 71,000 cycles. A last flame runs along the pentagram, 16 places in a frame, and takes 16
+  crosses with it.
+- The counter gets shorter, so the strip that the longest number takes is emptied before each new one.
+
 Everything follows the place in the tune, `music_position`, and not the frames of the effect. `tools/graphics/legion.ts` has the tables and a
-model of all of it, with the same whole numbers, and a test compares some 330 frames, pixel by pixel.
+model of all of it, with the same whole numbers, and a test compares some 450 frames, pixel by pixel.
 
 The borders are closed here. With them open a screen has 45 KB, and there is no room for 12.
+
+## The face in the dark
+
+`src/effects/face.s`. A flame drifts through the dark, over the whole monitor. What its light falls on is a demon of stone, but only a part of it
+is ever seen. Then the flame stands still, the eyes open, and follow it when it goes up between them. It goes out. The
+eyes are left, blink, and close.
+
+**The picture never changes.** Only the flame, 16 pixels wide, and the eyes are ever drawn. Each pixel belongs to a
+group of pixels that get bright and dark together, wherever the flame is: 14 groups in every line, colours 2 to 15. What moves the light, with
+shadows that turn around the nose and the horns, is that every line gets 14 other colours in every frame.
+
+- **Each line works out its own colours while it is displayed.** With all borders open a line leaves 356 cycles between its switches. In 204 of them the next
+  line's colours come from two tables: 7 words with the brightness of two groups each, which are the index of a long
+  with both colours. So there is no palette in memory for a line that is not about to be seen. All of them would be 7.6 KB for a frame.
+- **29 places of the flame are on the disk.** The ST puts one more between any two, the mean of both. Between two of these 57 there are 4 steps: in each
+  one more line out of 4 has the brightnesses of the next place. The stack pointer goes through a table that says how far it is from those of one line to
+  those of the next. Nothing needs a stack while the picture is displayed.
+- **18 strengths**, for the flickering. Lines with an odd number have the next one, so that there are more shades than colours.
+- **Colour 1** is the flame's, and that of the eyes, another one in each line. In the flame's 16 lines it is the flame's.
+- The flame is drawn before the top border is opened, always in the same time, as the border needs that.
+- Pixels in the last 40 columns show the colours of the next line in the first 8 colours, and the line at which the bottom border is opened has no time for the last
+  8. The groups are sorted for that.
+
+**The head** is a formula, a distance field: how far any point is from the nearest stone (`tools/face/sculpt.ts`). `npm run sculpt` looks at it
+pixel by pixel, lights it from the 29 places with shadows (`light.ts`), and sorts the pixels of each line into groups. That
+takes some time, so the result is in the repository, `assets/face.bin`. A test fails if it is not the one that
+the sources describe.
+
+It begins and ends in black by itself, and does not follow the engine's fades. It takes 75 frames to get ready, in the dark, and the flame
+begins to burn 9 frames later. `faceFrame` in `tools/graphics/face.ts` is a model of the whole monitor, and a test compares some 360 frames with it.
 
 ## How it is tested
 
@@ -459,10 +500,10 @@ The borders are closed here. With them open a screen has 45 KB, and there is no 
   30 frames from before the beam until after it;
 - each of the 2,048 stars is where its model says, up to the edges of the monitor, and also
   while the cross grows;
-- for more than ten minutes, six rounds, each part looks the same in every round, no
+- for more than ten minutes, four rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
 - the land that the ST has computed equals that of its model, word by word, and so do the pictures of the whole flight;
-- the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow, the endless pentagram with its crosses, and both tunnels equal their models, and the title and the stars
+- the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow, the endless pentagram with its crosses, the face in the dark, and both tunnels equal their models, and the title and the stars
   their golden frames;
 - at every change the brightness goes down to black and up again one level at a time, without
   a missed frame, and the darker pictures of the title and the plasma have the right colours;

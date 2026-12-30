@@ -437,6 +437,21 @@ frame is lost in ten minutes of the whole demo.
 
 Details: `docs/effects.md`.
 
+## Phase 13: the face in the dark
+
+Goal: the crosses burn, and the last flame goes past an enormous face of stone, whose eyes open. Added on 2026-12-30; neither
+planning document has it.
+
+- [x] A prototype on the PC, with the limits of the ST.
+- [x] The crosses burn along the curves in which they came, and the counter goes back.
+- [x] The light on the face: 14 new colours in every line and frame, worked out while the line is displayed, with all borders open.
+- [x] 18 more bars of the tune: it falls apart, and a heart is left.
+
+Exit criterion, met on 2026-12-30: in Hatari some 360 frames of the face and 450 of the part before it equal their models, pixel by pixel,
+and no frame is lost in ten minutes of the whole demo.
+
+Details: `docs/effects.md`, `docs/sound.md`.
+
 ## Research gaps
 
 The seven gaps of research section 13, and where each is settled:

@@ -71,7 +71,12 @@ precision, memory.
 ## In the build
 
 `generatedFiles` in `tools/build/build.ts` lists the data made from code. The demo has no
-image files: its logo, letters, textures and tables are all drawn by code (`effects.md`).
+image files: its logo, letters, textures and tables are all drawn by code (`effects.md`). The face in the dark takes longer to work out than
+a build should, so its result is in `assets/face.bin`. Make it again after a change in `tools/face`:
+
+```bash
+npm run sculpt
+```
 
 | Module | What it makes |
 |---|---|
@@ -87,4 +92,6 @@ image files: its logo, letters, textures and tables are all drawn by code (`effe
 | `shadow.ts` | The text that falls on the plasma as a shadow |
 | `cross.ts` | The cross that grows in the starfield: which stars change in which frame |
 | `legion.ts` | The endless pentagram and the 666 crosses, and a model of them |
+| `face.ts` | The face in the dark: its colours, the flame, the eyes and what happens when, and a model of it |
+| `tools/face/` | The head as a formula, the light on it, and the groups of its pixels |
 | `crash.ts` | The bombs, crosses and pentagrams of the crash, and a model of it |

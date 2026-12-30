@@ -1,6 +1,6 @@
 /**
  * The demo itself, booted from the floppy image: every part shows what it should, in
- * every round for eleven minutes and in every wake-up state, and no frame is lost.
+ * every round for twelve minutes and in every wake-up state, and no frame is lost.
  *
  * Needs the installed toolchain: npm run toolchain:install
  */
@@ -18,6 +18,7 @@ import type { Frame, Region } from '../../tools/frames/frame.ts';
 import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
 import { crossProgram, crossTimes, starsWithCross } from '../../tools/graphics/cross.ts';
+import { faceFrame, faceSizes, faceTimes } from '../../tools/graphics/face.ts';
 import { faded, fullLevel, levelAt } from '../../tools/graphics/fade.ts';
 import {
   distances, encodeLand, flowed, landChanges, landFrames, landLimits, landMap, landPatterns, landPicture, landRays, landRows, landTune, lavaFrames, skyAt,
@@ -26,7 +27,7 @@ import {
 import { litPalette } from '../../tools/graphics/lights.ts';
 import { bloodHeights, levelOfLine, withBlood } from '../../tools/graphics/loading.ts';
 import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
-import { legionPicture, legionTimes } from '../../tools/graphics/legion.ts';
+import { legionPicture, legionSizes, legionTimes } from '../../tools/graphics/legion.ts';
 import { pentagramField, plasmaFrame } from '../../tools/graphics/plasma.ts';
 import { starColours, starsAt } from '../../tools/graphics/stars.ts';
 import type { Star } from '../../tools/graphics/stars.ts';
@@ -73,6 +74,7 @@ const parts = {
   solid: { from: begin + 3735 + landFrames, entry: 5, frame: 203 },
   plasma: { from: begin + 4234 + landFrames + crashFrames, entry: 6, frame: 183 },
   legion: { from: begin + 5994 + landFrames + crashFrames, entry: 7, frame: 900 },
+  face: { from: begin + 7375 + landFrames + crashFrames, entry: 8, frame: 685 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -584,7 +586,7 @@ const chosen = (name: Part, states: readonly (readonly number[])[]): number => {
 };
 
 test('for more than ten minutes every part looks the same in every round, and no frame is lost', async () => {
-  const later = [1, 2, 3, 4, 5];
+  const later = [1, 2, 3];
   const { captures, paths, states } = await run('rounds', [
     ...names.flatMap((name) => spanOf(name).map((frame) => actionAt(name, frame))),
     ...later.flatMap((index) => names.map((name) => actionAt(name, index * round + parts[name].from))),
@@ -630,17 +632,18 @@ test('the shadow of the text goes by over the plasma, bent by its waves, until i
   });
 });
 
-test('the zoom is drawn while it goes on, one pentagram is left, and from it come the crosses and what is counted', async () => {
-  const { rests, turns, chain, dims, dark, counts, curves, reached, ends } = legionTimes;
+test('the zoom is drawn while it goes on, one pentagram is left, and from it come the crosses, which burn in the end', async () => {
+  const { rests, turns, chain, dims, dark, counts, curves, reached, ends, burns, returns, runs, alone } = legionTimes;
   const own = [
     // From the first one on, until all pictures are there.
     ...Array.from({ length: 125 }, (_, index) => 18 + index),
     ...Array.from({ length: 40 }, (_, index) => 145 + index * 9),
     // The changes from one to the other, frame by frame where 8 screens are shown in turn.
-    ...[rests, turns, chain, dims, dark, counts, ...curves, reached, ends].flatMap((at) =>
+    ...[rests, turns, chain, dims, dark, counts, ...curves, reached, ends, ...burns, returns, runs, alone].flatMap((at) =>
       Array.from({ length: 13 }, (_, index) => at - 3 + index)),
-    ...Array.from({ length: 24 }, (_, index) => rests + index * 23),
-    1255,
+    ...Array.from({ length: 43 }, (_, index) => rests + index * 23),
+    // The last flame, until it is gone.
+    ...Array.from({ length: 16 }, (_, index) => alone + 10 + index),
   ];
   const clocks = [...new Set(own)].toSorted((one, other) => one - other);
   const starts = parts.legion.from + 8 - parts.legion.frame - 16;
@@ -669,6 +672,29 @@ test('the zoom is drawn while it goes on, one pentagram is left, and from it com
   }));
 });
 
+test('a flame goes past a face in the dark, its eyes open and follow it, and are left when it is gone', async () => {
+  // Nothing is seen while it is made ready. Then the changes frame by frame, and all of the way.
+  const { burns, stops, opens, looks, back, dies, dark, blinks, closes, ends } = faceTimes;
+  const own = [...new Set([
+    ...Array.from({ length: 153 }, (_, index) => 60 + index * 8),
+    ...[burns, stops, opens, opens + 24, looks, back, dies, dark, blinks, closes].flatMap((at) =>
+      Array.from({ length: 24 }, (_, index) => at - 4 + index)),
+  ])].filter((frame) => frame < ends).toSorted((one, other) => one - other);
+  // The effect counts its frames from when it is ready, the tune from where the part begins.
+  const starts = parts.legion.from + 8 - parts.legion.frame - 16 + (faceSizes['FACE_BEGINS'] ?? NaN) - (legionSizes['LEGION_BEGINS'] ?? NaN) + 1;
+  const size = stateCommands().length;
+  const thirds = [0, 1, 2].map((part) => own.filter((_, index) => Math.floor((index * 3) / own.length) === part));
+  await Promise.all(thirds.map(async (some, part) => {
+    const { captures, values } = await run(`face-${part}`, some.map((frame) => actionAt('face', starts + frame)));
+    captures.forEach((capture, index) => {
+      const [, missed, entry = NaN, next = NaN, start = NaN, crash] = values.slice(index * size, (index + 1) * size);
+      const frame = tunePosition(next, start) - 1 - (faceSizes['FACE_BEGINS'] ?? NaN);
+      assert.deepEqual([frame, missed, crash, (entry - addressOf('sequence')) / 12], [some[index], 0, 0, parts.face.entry]);
+      assert.deepEqual(compareFrames(faceFrame(frame), decodePng(capture)), { kind: 'same' }, `frame ${frame}`);
+    });
+  }));
+});
+
 /** For comparing captures: Node runs out of memory when it describes how two pictures differ. */
 const sumOf = (capture: Buffer | undefined): string => (capture ? digestOf(capture).sha256 : 'none');
 
@@ -678,9 +704,9 @@ const brightest = (capture: Buffer): number =>
 
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
-  // screen, the eight parts, and the title of the next round.
+  // screen, the nine parts, and the title of the next round.
   const changes = [
-    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames, 6331 + crashFrames].map((after) => after + landFrames),
+    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames, 6587 + crashFrames, 7867 + crashFrames].map((after) => after + landFrames),
   ].map((after) => begin + after);
   const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
@@ -698,8 +724,11 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     const changed = levels.filter((level, at) => level !== levels[at - 1]);
     // In the end of the crash only the sign is left, which is dark red.
     // And once the endless pentagram is there, its light goes with the beat.
-    const compared = index === 7 ? changed.slice(0, steps.length) : changed;
-    assert.deepEqual(compared, index === 6 ? steps.slice(fullLevel - signLevel) : steps, `change ${index}`);
+    // The face comes out of the dark by its own light, and ends when its eyes are shut.
+    const compared = index === 7 ? changed.slice(0, steps.length) : index === 8 ? changed.slice(0, fullLevel + 1) : changed;
+    const expected = index === 6 ? steps.slice(fullLevel - signLevel)
+      : index === 8 ? steps.slice(0, fullLevel + 1) : index === 9 ? steps.slice(fullLevel) : steps;
+    assert.deepEqual(compared, expected, `change ${index}`);
     assert.equal(states.at(-1)?.[1], 0, 'no frame is missed');
   });
 

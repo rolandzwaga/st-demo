@@ -125,7 +125,7 @@ const machineState = [
 test('for ten minutes the effects follow each other without a trace and without a lost frame', async () => {
   const { image, long, byte, takesOver } = await buildWithLabels('engine', engineTestSource);
   const round = dubstep.frames.length;
-  const rounds = 7;
+  const rounds = 5;
   const inPicture = 80;
   const inBox = 1057;
   const at = Array.from({ length: rounds }, (_, index) => index * round);

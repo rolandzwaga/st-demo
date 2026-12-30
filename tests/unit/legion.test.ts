@@ -4,15 +4,16 @@ import {
   chained, countAt, curveFrames, legionBar, legionBars, legionCounts, legionCross, legionPicture, legionTimes, restPicture, zoomPicture,
   zoomPictures, zoomWay,
 } from '../../tools/graphics/legion.ts';
-import { dubstep, frameOfBar } from '../../tools/sound/dubstep.ts';
+import { faceBar } from '../../tools/graphics/face.ts';
+import { frameOfBar } from '../../tools/sound/dubstep.ts';
 
 const [width, height] = [320, 200];
 const least = (values: readonly number[]): number => values.reduce((one, other) => Math.min(one, other), Infinity);
 const most = (values: readonly number[]): number => values.reduce((one, other) => Math.max(one, other), -Infinity);
 
-test('the part lasts from its bar to the end of the tune', () => {
+test('the part lasts from its bar to that of the face', () => {
   assert.equal(frameOfBar(legionBar), 5120);
-  assert.equal(frameOfBar(legionBar + legionBars), dubstep.frames.length);
+  assert.equal(legionBar + legionBars, faceBar);
 });
 
 test('no picture of the zoom has a line with a hole in it', () => {
@@ -76,8 +77,38 @@ test('a curve is closed before the next one begins', () => {
     assert.ok(from - (legionTimes.curves[index] ?? NaN) >= curveFrames, `curve ${index}`));
 });
 
-test('in the end the screen is full of crosses', () => {
-  const { pixels } = legionPicture(1270, 7);
+test('the counter goes back to 1 while they burn, and is never in between', () => {
+  const { burns, alone } = legionTimes;
+  const counts = Array.from({ length: alone - burns[0] }, (_, index) => countAt(burns[0] + index));
+  counts.slice(1).forEach((count, index) => assert.ok(count <= (counts[index] ?? NaN), `${index}`));
+  assert.equal(counts.at(-1), 1);
+  assert.ok(counts.includes(666));
+  // legion_count would look for the first digit of 0 for ever.
+  assert.equal(legionCounts().length, 4 * (alone - legionTimes.counts));
+  assert.ok(Array.from({ length: alone - legionTimes.counts }, (_, index) => legionCounts().readUInt32BE(index * 4)).every((count) => count > 0));
+});
+
+test('each curve burns on the screens on which it was laid, when all of them are there', () => {
+  legionTimes.burns.forEach((burns, index) =>
+    assert.equal((burns - (legionTimes.curves[index] ?? NaN)) % 8, 0, `curve ${index}`));
+  assert.ok(legionTimes.burns[0] >= (legionTimes.curves.at(-1) ?? NaN) + curveFrames);
+  // The last flame runs when the last curve has gone from all screens.
+  assert.ok(legionTimes.runs >= (legionTimes.burns.at(-1) ?? NaN) + curveFrames + 8);
+});
+
+test('in the end nothing is left but one flame', () => {
+  // The upper half of a colour is the flame or the counter, the lower one the crosses.
+  Array.from({ length: 8 }, (_, index) => legionTimes.alone + 8 + index).forEach((clock) => {
+    const { pixels } = legionPicture(clock, 7);
+    assert.ok(pixels.every((colour) => colour % 4 === 0), `a cross in frame ${clock}`);
+    const inside = Array.from(pixels.keys()).filter((at) => pixels[at] !== 0);
+    const [columns, rows] = [inside.map((at) => at % width), inside.map((at) => Math.floor(at / width))];
+    assert.ok(inside.length > 30 && most(columns) - least(columns) < 8 && most(rows) - least(rows) < 12, `frame ${clock}`);
+  });
+});
+
+test('before they burn the screen is full of crosses', () => {
+  const { pixels } = legionPicture(legionTimes.burns[0] - 1, 7);
   const count = pixels.filter((colour) => colour !== 0).length;
   assert.ok(count > 20_000, String(count));
 });
