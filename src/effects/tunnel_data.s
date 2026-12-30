@@ -3,14 +3,23 @@ tunnel_palettes:
         incbin  "tunnel.pal"
 tunnel_turn:                            ; 256 words, -40 to 40, rounded: 512 bytes
         incbin  "tunnel.tab"
-tunnel_view:                            ; a word per block: 14144 bytes
-        incbin  "tunnel.viw"
-tunnel_star:                            ; the same
-        incbin  "tunnel2.viw"
+; Packed: tunnel_init unpacks it.
+tunnel_view:                            ; the parameters of effect_tunnel
+        dc.l    tunnel_view_words,tunnel_view_bytes
+tunnel_star:
+        dc.l    tunnel_star_words,tunnel_star_bytes
+tunnel_view_words:                      ; a word per block, as differences
+        incbin  "tunnel1.wrd"
+tunnel_star_words:                      ; the same
+        incbin  "tunnel2.wrd"
+tunnel_words:                           ; the texture, and the program that draws
+        incbin  "tunnel.wrd"
+tunnel_view_bytes:
+        incbin  "tunnel1.byt"
+tunnel_star_bytes:
+        incbin  "tunnel2.byt"
+tunnel_bytes:
+        incbin  "tunnel.byt"
+        even
 tunnel_lights:                          ; a long for each line of a block in each light: 256 bytes
         incbin  "tunnel.lgt"
-tunnel_texture:                         ; a byte per texel: 4096 bytes
-        incbin  "tunnel.tex"
-tunnel_program:                         ; a byte per instruction
-        incbin  "tunnel.prg"
-        even

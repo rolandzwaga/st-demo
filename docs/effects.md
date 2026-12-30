@@ -11,11 +11,11 @@ way round in the landscape, stands still in the crash and then repeats a part of
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
-| Title | 932 | 50 | all of it, from the first line to the last | 437 KiB |
+| Title | 932 | 50 | all of it, from the first line to the last | 392 KiB |
 | A landscape with a river of lava | 683 | 25 | 267,900 cycles on average, of two frames | 360 KiB |
-| Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
-| Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
-| Stars, credits and a cross | 1,210 | 50 | all of it, from the first line to the last | 329 KiB |
+| Tunnel | 725 | 25 | two frames, both from before the first line to the last | 288 KiB |
+| Tunnel in the shape of a star | 696 | 25 | the same | 288 KiB |
+| Stars, credits and a cross | 1,209 | 50 | all of it, from the first line to the last | 344 KiB |
 | The cross, solid | 408 | 50 | a picture, 142,500 cycles on average | 311 KiB |
 | The crash, and a cross of pentagrams | 915 | 50 | a picture, 109,500 cycles on average | the same |
 | Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 202 KiB |
@@ -142,9 +142,10 @@ lines. `title_frame` puts their colour into the table where these lines are in t
 
 **The text**
 
-- It is one long picture in columns of 8 pixels, there twice, the second one
-  shifted by 4 pixels. So nothing is shifted while it runs. In the payload every column is there
-  only once, with a list of which comes when. `title_init` makes the pictures.
+- It is one long picture in columns of 8 pixels, 542 of them. Many are alike: only 302 are
+  different, and each is there once. `title_init` makes the same text 4 pixels further to the left as well, 363
+  different columns. So nothing is shifted while it runs. Two lists say where the column for each place is.
+  Both pictures in full, as they were before, need 45 KiB more.
 - `movep.l` puts one line of a column into all four planes at once.
 - All four borders are open, so the text is 412 pixels wide: 52 columns. `title_vbl` draws them
   for the next picture while it opens the borders of this one.
@@ -155,7 +156,7 @@ lines. `title_frame` puts their colour into the table where these lines are in t
 
 With the left border open the picture is 4 pixels further left. So the logo is as well,
 and its words need not be shifted: they are copied from the loading screen,
-and `title.chg` puts right those in which the rays differ.
+and `titleChanges` puts right those in which the rays differ.
 
 What does not always take the same time, such as finding the place in the text, is done by
 `title_frame` between the last line and the next frame.
@@ -184,6 +185,8 @@ never changes. To fly on or turn, the texture is read from another starting poin
 - **The texture** has four colours, in planes 0 and 1. It is there four times, moved by 4
   pixels each time. So a `move.l` and three `or.l` collect four blocks, and four `move.l` put
   them into their four lines. That is 140 cycles for 64 pixels.
+- It is read from any place on, and so it has to go on behind its end. But it repeats itself after half of its
+  4,096 texels. So for each of the four 2,048 are enough, and once more the same: 16 KiB instead of 32.
 - **Drawing is a program without a loop**, 77 KB, which `tunnel_init` writes from the
   table. It has the switches that open the borders in it as well. Which instruction comes when
   was worked out beforehand, so that they fill the time between two switches to the last
@@ -208,7 +211,8 @@ behind the last line.
 The first tunnel drew 80 x 50 blocks with the borders closed, in three degrees of
 darkness, and was idle for 16% of the time. This one draws 77% more blocks.
 
-The second tunnel is another table: a star in place of the circle.
+The second tunnel is another table: a star in place of the circle. Both tables are packed until `tunnel_init` needs
+one (`packing.md`).
 
 The bass moves it: its wobble pushes the flight forward, and the colours light up on every beat.
 

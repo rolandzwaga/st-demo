@@ -14,9 +14,10 @@
 ; one after the other. A light moves because it starts at another line. The tables are there
 ; for each level of a fade.
 ;
-; The text is a picture that is there twice, once 4 pixels further to the left, in
-; columns of 8 pixels. movep.l puts one line of a column into all four planes at once,
-; so every column can have a height of its own.
+; The text is a picture in columns of 8 pixels, and there are other columns for the same text 4
+; pixels further to the left. Many columns are alike, so each is there once, and a list says which
+; one comes where. movep.l puts one line of a column into all four planes at once, so every
+; column can have a height of its own.
 ;
 ; Opening the side borders takes three switches in every line, each at its own cycle. The
 ; text is drawn in between them, a column in 5 lines, all of it always in the same time.
@@ -30,7 +31,8 @@
 ;               460  colours 8 to 15
 ;
 ; Parameter: not used
-; Memory:   TITLE_MEMORY: two screens, the two pictures of the text, the colours, the letters
+; Memory:   TITLE_MEMORY: two screens, the columns of the text, the colours, the letters. Most of the
+;           data is packed until then
 ; Screen:   all borders open, 230 bytes per line after the first
 ; Interrupt: title_vbl, which takes the CPU until the last line is drawn
 ; PSG:      not used; follows music_beat
@@ -39,15 +41,34 @@
 TITLE_LINE      equ     230
 TITLE_SCREEN    equ     249*256         ; the text's wave reaches beyond the last line
 TITLE_COLUMN    equ     32*4            ; bytes
-TITLE_COLUMNS   equ     (title_order_end-title_order)/2
+; Generated: how long the parts of title_words are; and how many columns the text has (TITLE_COLUMNS), how
+; many of them are different (TITLE_DIFFERENT), and how many shifted ones (TITLE_PAIRED).
+        include "title.i"
 TITLE_SHOWN     equ     52              ; columns on the screen
 TITLE_LAST      equ     TITLE_COLUMNS-TITLE_SHOWN-1 ; first column on the screen, at most
-TITLE_STRIP     equ     2*TITLE_SCREEN  ; the text
-TITLE_TEXT      equ     TITLE_STRIP+TITLE_COLUMNS*TITLE_COLUMN ; and once more
-TITLE_LIGHTS    equ     TITLE_TEXT+TITLE_COLUMNS*TITLE_COLUMN ; the colours of the lines
+TITLE_LIGHTS    equ     2*TITLE_SCREEN  ; the colours of the lines
 TITLE_CYCLE     equ     256             ; lines, from here on a light repeats
 TITLE_LIGHT     equ     (TITLE_CYCLE+276)*16 ; bytes of one light, for the monitor's lines
-TITLE_SHADES    equ     TITLE_LIGHTS+FADE_FULL*2*TITLE_LIGHT ; the 32 degrees of both
+; What title_init unpacks, in the order of tools/build/build.ts. The first part is only needed until
+; the colours of the lines are made, and those are written over it.
+TITLE_BEFORE    equ     TITLE_BORDER+TITLE_CHANGES+TITLE_HIDDEN+TITLE_BITS+4*TITLE_COLUMNS+TITLE_LIT
+title_unpacked  equ     title_columns-TITLE_BEFORE ; the picture around the loading screen
+; Words unlike the loading screen: all distances, then all values.
+title_changes   equ     title_unpacked+TITLE_BORDER
+title_hidden    equ     title_changes+TITLE_CHANGES ; what the letters hide, without the words that are 0
+title_hidden_bits equ   title_hidden+TITLE_HIDDEN ; and which ones are not
+title_order     equ     title_hidden_bits+TITLE_BITS ; for every 8 pixels of the text the number of a column
+title_order_left equ    title_order+2*TITLE_COLUMNS ; and that of a shifted one
+title_shades    equ     title_order_left+2*TITLE_COLUMNS ; both lights: 8 colours for each of 32 degrees
+; And this stays:
+title_columns   equ     effect_memory+TITLE_LIGHTS+FADE_FULL*2*TITLE_LIGHT ; the different columns
+title_degrees   equ     title_columns+TITLE_DIFFERENT*TITLE_COLUMN ; the degree of each of 256 lines, twice
+title_sway      equ     title_degrees+2*TITLE_CYCLE ; how far a ghost sways, 16 times twice 64 bytes
+title_wave      equ     title_sway+TITLE_SWAY ; 256 words, 0 to 12 lines
+; Then what title_init makes:
+title_shifted   equ     title_wave+512  ; the different shifted columns
+title_strips    equ     title_shifted+TITLE_PAIRED*TITLE_COLUMN ; the text: the place of each column, for both
+TITLE_SHADES    equ     title_strips+2*4*TITLE_COLUMNS-effect_memory ; the 32 degrees of both lights
 TITLE_DEGREES   equ     512             ; words of that for one brightness
 TITLE_EYES      equ     TITLE_SHADES+FADE_FULL*TITLE_DEGREES*2
 TITLE_GLOW      equ     8
@@ -57,10 +78,6 @@ TITLE_PAIRS     equ     TITLE_COPY+200*BEAM_COPY ; the pairs of lines, in the or
 TITLE_MEMORY    equ     (TITLE_PAIRS+(BEAM_BEFORE+BEAM_PAIRS+BEAM_AFTER)*BEAM_PAIR+3)&-4
 TITLE_EYES_AT   equ     123             ; the first line of the eyes, and how many there are
 TITLE_EYES_LINES equ    5
-TITLE_BLANK     equ     40              ; as many columns of the text are empty at first, or more
-; What title_init unpacks lies where the text comes once more later, behind the empty columns.
-TITLE_UNPACKED  equ     TITLE_TEXT+TITLE_BLANK*TITLE_COLUMN
-TITLE_BORDER    equ     20600           ; bytes of the picture around the loading screen; the columns follow
 ; The beam. The numbers have to be those of tools/graphics/beam.ts.
 BEAM_START      equ     25              ; the frame in which the first pair sets out
 BEAM_FLIGHT     equ     16              ; frames
@@ -118,18 +135,16 @@ effect_title:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d5, a2-a4
 ; Stack:    12 bytes beyond the return address
-; Takes:    44 frames, measured in Hatari, 10 of them to unpack
+; Takes:    42 frames, measured in Hatari, with the one it waits at the end
 title_init:
         clr.w   samples_ready           ; this effect needs the memory of the samples
 ; The middle of the picture is the loading screen, but for some words near its edge. The
-; rest is packed, with the columns of the text.
+; rest is packed, with everything else.
         lea     title_words,a0
-        movea.l a5,a1
-        adda.l  #TITLE_UNPACKED,a1
+        lea     title_unpacked,a1
         lea     title_bytes,a2
         bsr.w   unpack
-        movea.l a5,a0
-        adda.l  #TITLE_UNPACKED,a0
+        lea     title_unpacked,a0
         lea     loading_picture,a1
         movea.l a5,a2
         move.w  #(160+28*TITLE_LINE)/4-1,d0
@@ -151,10 +166,11 @@ title_init:
         dbra    d1,.line
 
         lea     title_changes,a0
+        lea     TITLE_CHANGES/2(a0),a1
         movea.l a5,a2
-        move.w  #(title_changes_end-title_changes)/4-1,d1
+        move.w  #TITLE_CHANGES/4-1,d1
 .change: adda.w (a0)+,a2
-        move.w  (a0)+,(a2)
+        move.w  (a1)+,(a2)
         dbra    d1,.change
         bsr.w   title_bare
 
@@ -166,31 +182,31 @@ title_init:
         move.l  (a0)+,(a2)+
         dbra    d0,.copy
 
-; The text, column by column.
-        movea.l a5,a3
-        adda.l  #TITLE_UNPACKED+TITLE_BORDER,a3
-        lea     title_order+2*TITLE_BLANK,a0
-        movea.l a5,a2
-        adda.l  #TITLE_STRIP+TITLE_BLANK*TITLE_COLUMN,a2
-        move.w  #TITLE_COLUMNS-TITLE_BLANK-1,d1
-.column: moveq  #0,d0
-        move.w  (a0)+,d0
-        lsl.l   #7,d0                   ; times TITLE_COLUMN
-        lea     (a3,d0.l),a1
-        rept    TITLE_COLUMN/4
-        move.l  (a1)+,(a2)+
-        endr
-        dbra    d1,.column
-
-; And once more, 4 pixels to the left.
-        movea.l a5,a0
-        adda.l  #TITLE_STRIP+TITLE_BLANK*TITLE_COLUMN,a0
-        lea     TITLE_COLUMN(a0),a1
-        lea     TITLE_BLANK*TITLE_COLUMN(a2),a2
+; The columns that are 4 pixels further to the left, each made from two that are beside each other. They
+; are numbered as they come, so where the next number is there is a new one.
+        lea     title_sums(pc),a0
+        bsr.w   unpack_sums
+        lea     title_order,a3
+        lea     title_order_left,a4
+        lea     title_shifted,a2
+        moveq   #0,d5
         move.l  #$f0f0f0f0,d2
         move.l  #$0f0f0f0f,d3
-        move.w  #(TITLE_COLUMNS-TITLE_BLANK-1)*TITLE_COLUMN/32-1,d1
-.shift: rept    32/4
+        move.w  #TITLE_COLUMNS-1,d1
+.shift: moveq   #0,d0
+        move.w  (a3)+,d0
+        cmp.w   (a4)+,d5
+        bne.w   .known
+        addq.w  #1,d5
+        lsl.l   #7,d0                   ; times TITLE_COLUMN
+        lea     title_columns,a0
+        lea     (a0),a1
+        adda.l  d0,a0
+        moveq   #0,d0
+        move.w  (a3),d0                 ; behind the last one a 0, for an empty column
+        lsl.l   #7,d0
+        adda.l  d0,a1
+        rept    TITLE_COLUMN/4
         move.l  (a0)+,d0
         lsl.l   #4,d0
         and.l   d2,d0
@@ -200,7 +216,15 @@ title_init:
         or.l    d4,d0
         move.l  d0,(a2)+
         endr
-        dbra    d1,.shift
+.known: dbra    d1,.shift
+
+; Where the columns of the text are, one after the other, and then those of the text further left.
+        lea     title_order,a0
+        lea     title_strips,a2
+        move.l  #title_columns,d2
+        bsr.w   title_places_of
+        move.l  #title_shifted,d2
+        bsr.w   title_places_of
 
 ; The colours of both lights in every brightness, and those of the eyes.
         lea     title_shades,a1
@@ -243,9 +267,32 @@ title_init:
         move.w  #1,fade_level
         bsr.w   title_prepare
 
+        bsr.w   frame_sleep             ; it is ready a frame before the title has to be there
         movea.l a5,a0
         lea     loading_colours,a1
 title_nothing:
+        rts
+
+; The numbers of the columns are only differences when they are unpacked: for unpack_sums.
+TITLE_SUMS      equ     (2*TITLE_COLUMNS-1)&-16
+title_sums:
+        dc.l    title_order+2*(2*TITLE_COLUMNS-TITLE_SUMS-1)
+        dc.w    TITLE_SUMS,2
+        dc.l    0
+
+; title_places_of: from the numbers of the columns to where they are.
+;
+; In:       a0.l  TITLE_COLUMNS numbers; d2.l  column 0; a2.l  where to
+; Out:      a0, a2  behind them
+; Changes:  d0, d1
+title_places_of:
+        move.w  #TITLE_COLUMNS-1,d1
+.column: moveq  #0,d0
+        move.w  (a0)+,d0
+        lsl.l   #7,d0                   ; times TITLE_COLUMN
+        add.l   d2,d0
+        move.l  d0,(a2)+
+        dbra    d1,.column
         rts
 
 ; title_bare: take the letters off the logo, and prepare the beam that puts them back.
@@ -253,7 +300,7 @@ title_nothing:
 ; In:       a5.l  the title's memory, with the whole logo in the first screen
 ; Changes:  d0-d7, a0-a4, a6
 ; Stack:    4 bytes beyond the return address
-; Takes:    6 of the 44 frames of title_init
+; Takes:    6 of the frames of title_init
 ; Memory:   the first screen, TITLE_LETTERS, TITLE_COPY, TITLE_PAIRS
 ; Interrupts: safe with them on
 title_bare:
@@ -459,13 +506,11 @@ title_prepare:
         move.w  d1,title_phase
 
         movea.l a5,a1                   ; even: the first screen, and the text as it is
-        movea.l a5,a0
-        adda.l  #TITLE_STRIP,a0
+        lea     title_strips,a0
         btst    #0,d0
         beq.s   .even
         adda.l  #TITLE_SCREEN,a1        ; odd: the second one, and 4 pixels further on
-        movea.l a5,a0
-        adda.l  #TITLE_TEXT,a0
+        lea     4*TITLE_COLUMNS(a0),a0
 .even:  movea.l a1,a2
         adda.l  #BEAM_MIDDLE,a2
         move.l  a2,title_screen
@@ -477,8 +522,9 @@ title_prepare:
         cmpi.w  #TITLE_LAST,d1
         bls.s   .there
         move.w  #TITLE_LAST,d1
-.there: lsl.l   #7,d1                   ; times TITLE_COLUMN
-        adda.l  d1,a0
+.there: add.w   d1,d1
+        add.w   d1,d1
+        adda.w  d1,a0
         move.l  a0,title_text
 
 ; The beam: the first of the pairs to look at, and where their wave is.
@@ -551,7 +597,7 @@ title_prepare:
         endr
         rts
 
-title_text:     ds.l    1               ; the first column of the text to draw
+title_text:     ds.l    1               ; in title_strips: the first column of the text to draw
 title_place:    ds.l    1               ; and where to
 title_seal:     ds.l    1               ; the colours of the first line: 0 to 7
 title_metal:    ds.l    1               ; and 8 to 15
@@ -630,9 +676,8 @@ title_column macro
         lea     title_places,a5         ; 12
         movea.l (a5,d0.w),a4            ; 20
         addq.w  #4,d0                   ; 4
-        moveq   #0,d4                   ; 4
-        movep.l d4,-2*TITLE_LINE(a4)    ; 24
-        movep.l d4,-TITLE_LINE(a4)      ; 24
+        movea.l title_text(pc),a6       ; 16
+        movea.l -4(a6,d0.w),sp          ; 20
 title_at        set     0
         movem.l (sp)+,d2-d6             ; 52
         title_row d2
@@ -640,15 +685,17 @@ title_at        set     0
         title_row d4
         title_row d5
         title_row d6
-        wait_nops 2
+        wait_nops 6
 
         title_line
         title_seven
-        wait_nops 7
+        moveq   #0,d4                   ; 4
+        movep.l d4,-2*TITLE_LINE(a4)    ; 24
 
         title_line
         title_seven
-        wait_nops 7
+        moveq   #0,d4
+        movep.l d4,-TITLE_LINE(a4)
 
         title_line
         title_seven
@@ -823,8 +870,7 @@ title_at        set     0
         open_top TITLE_DELAY
 
 ; In the first line. From here it is 276 cycles to the next.
-        movea.l title_text,sp           ; 20
-        wait_nops 19
+        wait_nops 24
         title_fetch
         movem.l d2-d5,palette.w
         nop

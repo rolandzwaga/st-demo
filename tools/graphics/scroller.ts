@@ -67,6 +67,22 @@ export const encodeStrip = (text: string): Buffer => {
   return strip;
 };
 
+/**
+ * For the text 4 pixels further to the left each column is made from two that are beside each other. For
+ * every place in the strip the number of its pair. They are numbered as they come. The last one is
+ * beside an empty column.
+ */
+export const stripPairs = (order: Buffer): { readonly different: number; readonly order: Buffer } => {
+  const numbers = Array.from({ length: order.length / 2 }, (_, index) => order.readUInt16BE(2 * index));
+  const beside = numbers.map((left, index) => (left << 16) | (numbers[index + 1] ?? 0));
+  const different = [...new Set(beside)];
+  const places = new Map(different.map((pair, index) => [pair, index] as const));
+  return {
+    different: different.length,
+    order: encodeTable({ entry: 'word', length: beside.length, valueAt: (index) => places.get(beside[index] ?? 0) ?? 0 }),
+  };
+};
+
 /** The columns of a strip, each once, and for every place in the strip the number of its column. */
 export const stripColumns = (strip: Buffer): { readonly columns: Buffer; readonly order: Buffer } => {
   const size = stripHeight * 4;
