@@ -65,7 +65,7 @@ const drawn = (() => {
   const lefts = glyphs.map((_, index) => glyphs.slice(0, index).reduce((sum, { width }) => sum + width, 0));
   const width = glyphs.reduce((sum, each) => sum + each.width, 0);
   const stride = before + 2 * Math.ceil((width + margin) / 16);
-  // Whole blocks of 32 bytes, as plasma_init shifts it in those.
+  // The last line needs what is empty behind it as well.
   const strip = Buffer.alloc(32 * Math.ceil((shadowRows * stride + before) / 32));
   glyphs.forEach(({ width: own, covers }, index) =>
     Array.from({ length: shadowRows * (own + 2 * margin) }, (_, at) => ({

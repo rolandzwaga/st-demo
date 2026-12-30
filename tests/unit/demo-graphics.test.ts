@@ -22,6 +22,7 @@ import {
   shadowBend,
   shadowLast,
   shadowRows,
+  shadowSpeed,
   shadowStride,
   shadowStrip,
   shadowTop,
@@ -350,9 +351,15 @@ test('the shadow is there before the line it falls on, and gone before the plasm
   assert.ok(Array.from({ length: shadowRows }, (_, row) => row).every((row) => 2 * row + 2 < shadowTop + row));
 
   const strip = shadowStrip();
-  assert.equal(strip.length % 32, 0);
-  const furthest = (shadowRows - 1) * shadowStride + ((shadowLast + 16) >> 4) * 2 + 2 * shadowWords;
+  // plasma_vbl shifts two words at a time, the first one behind those that can be seen.
+  const furthest = (shadowRows - 1) * shadowStride + (shadowLast >> 4) * 2 + 2 * (shadowWords + 1) + 4;
   assert.ok(furthest <= strip.length);
+  // It takes 4 frames for a column, so the text must not get there earlier.
+  assert.ok(Math.floor(16 / shadowSpeed) >= 4);
+  assert.equal(shadowRows % 4, 0);
+  // Before that plasma_init shifts only the last column that can be seen: the others are empty.
+  assert.ok(Array.from({ length: shadowRows }, (_, row) => row * shadowStride).every((row) =>
+    strip.subarray(row, row + 2 * shadowWords).every((byte) => byte === 0)));
   const seen = (moved: number): boolean =>
     Array.from({ length: 412 * 276 }, (_, index) => isInShadow(index % 412, Math.floor(index / 412), moved, index % 256)).includes(true);
   assert.deepEqual([0, 300, shadowLast].map(seen), [false, true, false]);

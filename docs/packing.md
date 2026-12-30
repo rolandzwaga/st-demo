@@ -14,7 +14,7 @@ the whole monitor; the demo would have 750 sectors now.
 
 These are with nine sectors on each side of a track, and without the title's beam (14 sectors). Now there are eight, which takes EmuTOS 0.7 seconds
 more and saves an original TOS several: `boot-process.md`. The samples of the music came later
-too. They are noise to a packer: 61,816 bytes that become 39,770. Now it is 479,620 bytes in 413 sectors.
+too. They are noise to a packer: 61,816 bytes that become 39,770. With the solid cross, the crash and the landscape it is 413 sectors.
 
 ## What is worth how much
 
@@ -117,6 +117,10 @@ Everything the effects need stays in memory all through the demo, and with the s
 than there is. So two pictures of the title are packed there as well: what is around the loading screen, and
 the letters of the text. They are 59,256 bytes, and 26,557 packed. `title_init` unpacks them to a place that is not in use
 yet. That takes 10 frames in black.
+
+The plasma has packed all of its data as well: the picture, the text and the tables, 96,970 bytes, and 25,931 packed.
+Every byte that is saved like this is one more for each of the other effects. `plasma_init` needs 20 frames
+to unpack it. The demo is 408,964 bytes in memory now instead of 479,620, and takes as many sectors as before.
 
 ## Sources
 
