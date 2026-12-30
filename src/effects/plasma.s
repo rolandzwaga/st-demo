@@ -16,8 +16,8 @@
 ;
 ; Not all of it: only the 29 words of each line around those that are seen. These 16 windows move
 ; through the memory as the text moves on, a word for every 16 pixels, and nothing in them has to
-; be copied. While the lines below the text are displayed, plasma_vbl shifts the column that
-; comes next, 17 lines of it in each frame. So that takes 4 frames, and the text needs 5 or 6 to
+; be copied. When it has drawn all of the text, plasma_vbl shifts the column that comes next,
+; 17 lines of it in each frame. So that takes 4 frames, and the text needs 5 or 6 to
 ; get there.
 ;
 ;       cycle   508  open the left border
