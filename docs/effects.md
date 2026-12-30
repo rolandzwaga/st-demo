@@ -273,7 +273,7 @@ needed for the cross. `vectors.md` describes how it is drawn.
   bitplane, which the cross does not use, so they are wiped off without drawing anything again. Three times
   everything is lost for 3 frames. That costs nothing: there is one page of noise, and the video chip starts at
   another place in it in every frame. The bands take 24 lines on average, in 83 of the pictures, and still no picture comes late.
-  The bands never cover more than a quarter of the picture, and all of it flashes at most once in a second.
+  The bands never cover more than a quarter of the picture, and all of it flashes at most once in a second. The music crackles with it (`sound.md`).
 - **The text** is drawn once on each screen, below line 168. The cross stays above that, for which it is 15%
   smaller than in the experiment it comes from.
 - `solid_vbl` shows the old picture again if a new one is not ready, and counts that in `frames_missed`. It

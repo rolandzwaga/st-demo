@@ -3,6 +3,7 @@
  * half time, 60 bars, 102 seconds. docs/sound.md says how the sounds are made. Pure.
  */
 
+import { breaks, chance, solidBegins } from '../graphics/vectors.ts';
 import {
   bassAt, bassStates, drumAt as drumOnTape, drumFrames, samplesPerFrame, silenceAt, tapeSound, voiceAt,
   voiceBackAt, voiceFrames, waveLength,
@@ -476,6 +477,32 @@ const layersAt = (moment: Moment, now: Bar): Layers => {
   }
 };
 
+const brokenAt = new Map(breaks.map((each) => [solidBegins + each.picture, each]));
+/** For the noise: from a hiss to a rumble. */
+const crackles = [1, 2, 4, 9, 16, 31] as const;
+
+/**
+ * Where the picture of the cross breaks up, the sound does so too: noise takes the voice of the melody.
+ * The more noise is in the picture, the louder it is, with holes in it. Bass and drums go on.
+ */
+const received = (layers: Layers, frame: number): Layers => {
+  const broken = brokenAt.get(frame);
+  if (broken === undefined) return layers;
+  const { picture, snow, bands } = broken;
+  const lines = bands.reduce((sum, band) => sum + band.lines, 0);
+  const hole = chance(picture, 7, 3) === 0 ? 4 : 0;
+  const [low, , high] = layers.voices;
+  return {
+    ...layers,
+    voices: [low, { noise: true, volume: snow === 0 ? 11 + Math.floor(lines / 12) - hole : 15 }, high],
+    shared: {
+      ...layers.shared,
+      // There is one noise for all voices. A drum that begins just then keeps its own for that frame.
+      ...(brokenAt.has(frame - 1) ? { noisePeriod: crackles[chance(picture, 8, crackles.length)] ?? 1 } : {}),
+    },
+  };
+};
+
 const usesEnvelope = ({ voices }: Layers): boolean =>
   voices.some(({ volume }) => volume === envelope);
 
@@ -484,7 +511,7 @@ const soundFrames = (): readonly SoundFrame[] => {
     const moment = momentAt(frame);
     const now = bars[moment.bar];
     if (now === undefined) throw new Error(`no bar ${moment.bar}`);
-    return layersAt(moment, now);
+    return received(layersAt(moment, now), frame);
   });
   const samples = joined(layers.map((each) => each.samples));
   // Starting the envelope clicks, so it is done only where it was not in use.
