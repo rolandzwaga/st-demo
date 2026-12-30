@@ -769,7 +769,8 @@ test('the voice speaks in the dark before the landscape and before each drop, wh
 });
 
 test('the tune has samples only while somebody plays them, and the tape stays as it is', async () => {
-  // Every third frame of a round, and the tape in the next round, after the title has had its memory.
+  // Every third frame of a round, and the tape in the next round, after the title has had its memory and the
+  // landscape has borrowed a part of it.
   const looks = Array.from({ length: Math.floor((round + 100) / 3) }, (_, index) => begin + index * 3);
   const [room, end] = [0x100000 - 2 * tape().length, 0x100000];
   const { states, vectors, expanded } = await (async () => {
@@ -778,11 +779,11 @@ test('the tune has samples only while somebody plays them, and the tape stays as
       {
         media: { kind: 'floppy', image },
         display: 'headless',
-        frames: round + 1504,
+        frames: round + landFrames + 1504,
         after: reaching(labels, 'interrupts_take'),
         actions: [
           ...looks.map((frame) => ({ frame, debuggerCommands: ['e ($70).l', ...stateCommands()] })),
-          { frame: round + 1404, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
+          { frame: round + landFrames + 1404, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
         ],
       },
       { outDir },
@@ -799,7 +800,9 @@ test('the tune has samples only while somebody plays them, and the tape stays as
   const players = [addressOf('tunnel_vbl'), addressOf('plasma_vbl'), addressOf('samples_vbl')];
   const without = looks.filter((_, index) => {
     const [, , , next = NaN, start = NaN] = states[index] ?? [];
-    return tuneFrameAt(next, start)?.samples !== undefined && !players.includes(vectors[index] ?? NaN);
+    // The landscape comes to the first frame of the drop, but goes on elsewhere instead of playing it.
+    const isLeft = vectors[index] === addressOf('land_vbl') && ((next & 0xffffff) - start) / 32 === landTune.leaves;
+    return tuneFrameAt(next, start)?.samples !== undefined && !players.includes(vectors[index] ?? NaN) && !isLeft;
   });
   assert.deepEqual(without, []);
   const wanted = Buffer.from([...tape()].flatMap((sample) => [8 + (sample >> 7), sample & 15]));
