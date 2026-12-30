@@ -4,7 +4,7 @@ What the demo shows, how each part works and what it costs. All figures were mea
 Hatari 2.6.1 with this project's machine profile. They are not proof of what a physical
 ST does.
 
-The group is Spirits of Doom. The demo is one round of 6,662 frames, 133 seconds, and then
+The group is Spirits of Doom. The demo is one round of 7,942 frames, 159 seconds, and then
 starts again. That is 1,542 frames more than its tune, which goes a
 way round in the landscape, stands still in the crash and then repeats a part of itself.
 
@@ -19,13 +19,14 @@ way round in the landscape, stands still in the crash and then repeats a part of
 | The cross, solid | 408 | 50 | a picture, 142,500 cycles on average | 311 KiB |
 | The crash, and a cross of pentagrams | 915 | 50 | a picture, 109,500 cycles on average | the same |
 | Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 202 KiB |
+| The endless pentagram, and 666 crosses | 1,280 | 50 | at most 121,600 cycles measured, while the pictures are drawn | 391 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
 (`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 35 to 63 frames in black, only 12 before the solid cross, and 90 before the landscape. The tunnels, the stars and the plasma
+Preparing a part takes 35 to 63 frames in black, only 12 before the solid cross and 16 before the endless pentagram, and 90 before the landscape. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the landscape and the two
 drops a voice says the name of the group meanwhile, the last time backwards (`sound.md`). That takes a third of the processor, and
 the dark lasts 91, 89 and 66 frames.
@@ -400,6 +401,55 @@ windows it took 387 KiB, and left 0.9 KiB of the memory.
 `plasmaFrame` in `tools/graphics/plasma.ts` computes the whole monitor picture with all of
 this, and a test compares it with a capture, pixel by pixel.
 
+## The endless pentagram, and the 666 crosses
+
+`src/effects/legion.s`. A dive into a pentagram that has another one inside, and so on for ever: slowly, then fast, for a bar
+backwards, and to a stop, in which one of them stands on its point. The others go out. A cross runs along its five lines without lifting the
+pen, and leaves others behind. The pentagram behind them goes out too, and there is one of 96 crosses, which crawl along
+it. Then more come in curves, and a counter counts them. It stops at 666, and then it goes on without them, to 6,666,666.
+
+**The zoom.** The five lines of a pentagram cross each other in the corners of a smaller one, which points the other way. So the
+picture repeats itself: when each has grown to the size of the next one, all is as it was, except that the red ones and the pale ones have
+changed places.
+
+- **24 pictures are enough** for a zoom without an end, forwards or backwards. The other 24 are the same ones with
+  the colours of the two kinds the other way round.
+- **A screen holds two pictures**, one in planes 0 and 1 and one in planes 2 and 3. The palette says which one is seen. So they need 12 screens
+  and not 24, and a frame of the zoom is an address and 16 colours.
+- **They are drawn while it goes on.** All of them take 96 frames, which would be two seconds in the dark. So the zoom begins with a new picture every 4
+  frames, and `legion_draw` does a quarter of one in each frame. Two are there before the first one is seen.
+- **Only edges are drawn.** Each line changes one pixel per column, from which on everything below has another colour. When all
+  lines are there, one pass over the picture, from the top to the bottom, makes them surfaces (`eor`). It takes 117,400 cycles for any picture.
+  Until then the picture is in memory column by column, so that a line that goes down moves by 4 bytes, and the pass reads
+  everything in a row.
+- **All 30 lines and 30 folds have 10 directions**, as each pentagram is turned by a tenth of a turn against the next.
+  The host works those out, and the corners. The 68000 has no division to do.
+- One plane is changed with words, not longs. A line that is completely above the screen is a strip over all columns, 16 at a time, and one below
+  it is nothing at all.
+
+| Quarter | Cycles, on average | |
+|---|---|---|
+| 1 | 110,200 | Empties the room for the picture, and draws the biggest pentagram, of which only parts are on the screen |
+| 2 | 101,700 | The next one, up to 121,600 where it was measured |
+| 3 | 117,200 | The other four |
+| 4 | 117,400 | The surfaces, onto the screen |
+
+**The crosses.** Nothing on the screen moves, and nothing is ever taken away.
+
+- 8 screens are shown in turn. Each frame puts the next crosses on the one of that frame, each an eighth of the way further than on the screen before. When
+  the first screen comes again, the next cross is there. So a row of crosses seems to crawl along, however many there are, and only
+  the newest ones cost anything. Other demos did this with balls, as "unlimited sprites".
+- A curve is 30 rows of crosses, whose heads go round on a small circle that goes round on a big one. After 76 frames each head is
+  where the next one began. That makes 285 crosses. The 30 new ones take 68,100 cycles in a frame.
+- 96 on the pentagram and twice 285 are 666. The counter shows what has come, and the third curve has more.
+- The counter is in planes 2 and 3, the crosses in planes 0 and 1. It covers them by its colours. Before that the same two planes have the pentagram
+  that goes out behind them.
+
+Everything follows the place in the tune, `music_position`, and not the frames of the effect. `tools/graphics/legion.ts` has the tables and a
+model of all of it, with the same whole numbers, and a test compares some 330 frames, pixel by pixel.
+
+The borders are closed here. With them open a screen has 45 KB, and there is no room for 12.
+
 ## How it is tested
 
 `tests/integration/demo.test.ts` boots the floppy image and checks:
@@ -409,10 +459,10 @@ this, and a test compares it with a capture, pixel by pixel.
   30 frames from before the beam until after it;
 - each of the 2,048 stars is where its model says, up to the edges of the monitor, and also
   while the cross grows;
-- for more than ten minutes, seven rounds, each part looks the same in every round, no
+- for more than ten minutes, six rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
 - the land that the ST has computed equals that of its model, word by word, and so do the pictures of the whole flight;
-- the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow and both tunnels equal their models, and the title and the stars
+- the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow, the endless pentagram with its crosses, and both tunnels equal their models, and the title and the stars
   their golden frames;
 - at every change the brightness goes down to black and up again one level at a time, without
   a missed frame, and the darker pictures of the title and the plasma have the right colours;

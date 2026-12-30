@@ -144,7 +144,7 @@ test('the demo is in memory as it was assembled, and does not need more of the d
     readonly payload: { readonly storedBytes: number };
   };
   // Not a share of what it is in memory: much of that is packed there as well.
-  assert.ok(payload.storedBytes <= 212_000, JSON.stringify(payload));
+  assert.ok(payload.storedBytes <= 222_000, JSON.stringify(payload));
 });
 
 test('without the room to unpack it stops with the colour for that', async () => {
