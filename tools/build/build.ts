@@ -34,7 +34,7 @@ import {
   tunnelTurn,
   tunnelView,
 } from '../graphics/tunnel.ts';
-import { encodeSolidText, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
+import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
 import { loadingTable } from '../graphics/loading.ts';
 import { logoPalette } from '../graphics/uncial.ts';
@@ -81,6 +81,8 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'plasma3.tab': shadowBend,
   'plasma.txt': shadowStrip,
   'raster.pal': () => toColourWords(rasterColours),
+  'solid.brk': solidBreaks,
+  'solid.lit': solidLights,
   'solid.txt': encodeSolidText,
   'stars.crs': () => encodeProgram(crossProgram()),
   'stars.fnt': creditsFont,

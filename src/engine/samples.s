@@ -17,6 +17,7 @@ SAMPLES_TAIL    equ     5               ; lines at the end of a frame that sampl
 
 ; What the tune says about a frame, as music_expand leaves it.
 PLAY_SAMPLE     equ     1               ; the first sample, two bytes with one between them
+PLAY_BACK       equ     5               ; not 0 if they go backwards, which only samples_vbl does
 PLAY_SAMPLED    equ     16              ; not 8 if the frame has samples
 
 ; samples_expand: make the tape ready, unless it is still there.
@@ -67,7 +68,8 @@ samples_end:
 
 ; samples_vbl: interrupt handler, level 4, for the time between two effects. Counts the frame and
 ; plays the music, as vbl_handler does. If the tune has samples there, samples_black plays them
-; from the tape as it is, one per line, while the program goes on at interrupt level 1.
+; from the tape as it is, one per line, or samples_back does it from the end to the beginning,
+; while the program goes on at interrupt level 1.
 ;
 ; Changes:  nothing
 ; Stack:    22 bytes beyond the exception frame, and samples_black on top
@@ -83,6 +85,10 @@ samples_vbl:
         addi.l  #samples_tape,d0
         move.l  d0,samples_next
         move.l  #samples_black,hbl_vector.w
+        tst.b   PLAY_BACK(a0)
+        beq.s   .ahead
+        move.l  #samples_back,hbl_vector.w
+.ahead:
         move.w  #1,samples_on
         move.w  #1,samples_awake
         move.b  #$21,3*4(sp)            ; the program's status register: level 1
@@ -135,6 +141,39 @@ samples_black:
         andi.b  #15,d0
         move.b  d0,psg_data.w
         bra.s   .next
+
+; samples_back: level 2 interrupt handler: the tape backwards.
+;
+; A sample sets one of two volumes, and both together are the sound. So it is not enough to write
+; the samples in the other order. This undoes one: it gives its volume the value it had before, from
+; the last sample of the same voice before it. That is 5 samples away at most.
+;
+; Changes, stack: as samples_black
+; Memory:   samples_next, which is behind the sample to be undone; the rest as samples_black
+; Takes:    196 to 292 cycles, measured in Hatari, and the way into it. With the voice of the demo
+;           it is 220 on average, so less is left for the program than with samples_black.
+samples_back:
+        move.w  #$2700,sr
+        move.l  a0,usp
+        move.l  d0,-(sp)
+        movea.l samples_next(pc),a0
+        move.b  -(a0),d0
+        move.l  a0,samples_next
+        tst.b   d0
+        bmi.s   .second
+.first: move.b  -(a0),d0
+        bmi.s   .first
+        move.b  #8,psg_select.w
+        bra.s   .write
+.second:
+        move.b  -(a0),d0
+        bpl.s   .second
+        andi.b  #15,d0
+        move.b  #9,psg_select.w
+.write: move.b  d0,psg_data.w
+        move.l  (sp)+,d0
+        move.l  usp,a0
+        rte
 
 ; samples_hbl: level 2 interrupt handler: one sample in each line that is left of a frame.
 ;

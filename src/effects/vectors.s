@@ -96,6 +96,7 @@ vectors_step    equ     $9ac            ; 2 .l  * how far they go from line to l
 vectors_so_far  equ     $9b4            ; 2 .w  the first line of all that was drawn, and the one after the last
 vectors_behind  equ     $9b8            ; 2 .w  the same for what the next faces can have behind them
 vectors_drawn   equ     $9bc            ; .w  six for each screen: the vectors_bounds of what is in it
+vectors_lit     equ     $9f8            ; 3 .w  how much light the three directions catch: 0 to 2048, 1024 is half dark
 
 FEWEST          equ     4               ; lines for which the loops for steep edges are worth it
 
@@ -520,7 +521,7 @@ vectors_column_end:
 ; vectors_light: the shades of the three directions, for the side of each that we see.
 ;
 ; In:       vectors_axes, vectors_eye
-; Out:      vectors_colours
+; Out:      vectors_colours, vectors_lit
 ; Changes:  d0-d3, a0-a3
 vectors_light:
         lea     vectors_axes.w,a0
@@ -543,7 +544,8 @@ vectors_light:
 .front: addi.w  #1024,d0
         bpl.s   .dark
         moveq   #0,d0
-.dark:  lsr.w   #7,d0
+.dark:  move.w  d0,vectors_lit-vectors_colours(a2)
+        lsr.w   #7,d0
         cmpi.w  #15,d0
         bls.s   .shade
         moveq   #15,d0

@@ -69,7 +69,7 @@ with after the last. Then the records:
 | 15 | Frames since the latest beat |
 
 In a frame with samples voices A and B have no tone, so what the samples need is in the place
-of their periods: byte 0 and 1 are the first sample's place on the tape, byte 3 is how far the
+of their periods: byte 0 and 1 are the first sample's place on the tape, byte 2 is 1 if they go backwards, byte 3 is how far the
 bass is open, 0 to 15, and bit 6 of byte 7 says that it is such a frame. `music_expand` then
 leaves out the volumes of A and B, which belong to the samples.
 
@@ -141,7 +141,7 @@ Hatari has, which comes from an STF, it is 24 to 25 dB: the two differ a little.
 chip may be a little noisier, but not wrong.
 
 **The tape.** `tools/sound/tapes.ts` makes the sounds and puts them one behind the other: 43,036
-samples, and 18,780 more for the voice. In every frame the tune says from which one on the next 313 are played. The ST
+samples, and 18,784 more for the voice. In every frame the tune says from which one on the next 313 are played. The ST
 does nothing but that.
 
 - A bass note is there in 11 states, from closed to open. Each state is exactly one wave long. So the tune can go through the states at any speed, forwards or
@@ -168,7 +168,7 @@ tune may take a state that is up to two steps off if the wave joins better there
 | `samples_play`, or `movep.w` | One in each line, by the effect |
 | `samples_follow` | What the next frame plays |
 | `samples_close` | The last thing. It leaves the last 5 lines to `samples_hbl`. |
-| `samples_vbl`, `samples_black` | The two interrupts between two effects, for the voice |
+| `samples_vbl`, `samples_black`, `samples_back` | The interrupts between two effects, for the voice: ahead and backwards |
 | `samples_hbl` | The horizontal blank interrupt. The last one sleeps until the next frame begins, so open borders find the CPU in `stop`, whatever it was doing. |
 
 The tunnels and the plasma play samples. The title and the stars do not: where they are, the
@@ -187,6 +187,17 @@ No border has to be opened in the dark, so a line interrupt is good enough there
 the tape as it is, in 156 or 180 cycles each, measured in Hatari, and the way into it. They come up to half a
 line late, when the program's instruction is done. At the beginning of a frame one may be missing or be
 there twice.
+
+**Backwards.** Before the second drop the voice speaks backwards, as the records did in which people looked for hidden
+messages in the eighties. Whoever records the demo and plays that part in reverse hears "Spirits of Doom."
+
+It needs no second recording, but the samples cannot simply be taken in the other order. Each sets only one of the two
+volumes, and what is heard is both. In the other order the wrong ones come together: the error would be
+only 5 dB below the sound. So `samples_back` undoes each sample: it gives that volume the value it had before, which
+is that of the last sample for the same voice before it. That is never more than 5 samples away, as the
+tape writes to each voice that often. The result is exactly the same sound, for 4 bytes in front of the voice that
+say that both volumes are 0 there. It takes 196 to 292 cycles per line, measured in Hatari, and 220 on average.
+That is a quarter more than ahead, so the plasma, which is prepared meanwhile, begins with it 4 frames earlier. `undone` in `tools/sound/tapes.ts` is the model of it.
 
 ## Where music can come from
 

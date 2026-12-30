@@ -71,9 +71,9 @@ its lead in such a group.
 There are five screens. One is seen, and one has been chosen for the next frame: the video chip fetches the
 address before the vertical blank interrupt comes, so the choice is one frame early. The other three are ready or
 being drawn. With four, three frames of the movement came too late. By calculation from the time of each picture there is
-room for 6,000 more cycles per picture, but not for 12,000. In the demo the music and the colours of a fade take
+room for 6,000 more cycles per picture, but not for 12,000. In the demo the music, the colours and the text take
 some of that, and no picture is late there either.
 
 `tools/graphics/vectors.ts` is a model of all this with the same whole numbers.
-`tests/integration/vectors.test.ts` compares 48 captures from the whole movement with it, pixel by pixel, and `tests/integration/demo.test.ts` 49 from
+`tests/integration/vectors.test.ts` compares 48 captures from the whole movement with it, pixel by pixel, and `tests/integration/demo.test.ts` 71 from
 the demo.

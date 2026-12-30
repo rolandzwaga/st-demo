@@ -11,8 +11,8 @@ import {
 import { registerTest } from '../../tools/sound/register-test.ts';
 import { levelOf, toWrites, wantedLevel } from '../../tools/sound/levels.ts';
 import {
-  bassAt, bassNotes, bassStates, drumAt, samplesPerFrame, silenceAt, tape, tapeLength, tapeSound, voiceAt,
-  voiceFrames, voiceTape, waveLength,
+  bassAt, bassNotes, bassStates, drumAt, samplesPerFrame, silenceAt, tape, tapeLength, tapeSound, undone, voiceAt,
+  voiceBackAt, voiceFrames, voiceTape, waveLength,
 } from '../../tools/sound/tapes.ts';
 import type { Timbre } from '../../tools/sound/tapes.ts';
 import { encodeTune, framesPerSecond, tonePeriod, tuneBytes } from '../../tools/sound/tune.ts';
@@ -79,7 +79,9 @@ test('before each drop there are three beats of silence, in which only the voice
     silence.forEach(({ registers }) => assert.deepEqual(registers.slice(8, 11), [0, 0, 0]));
     assert.deepEqual(
       silence.map(({ samples }) => samples?.from),
-      Array.from({ length: 64 }, (_, frame) => (frame < voiceFrames ? voiceAt(frame) : undefined)));
+      Array.from({ length: 64 }, (_, frame) => (frame < voiceFrames ? (drop === 12 ? voiceAt : voiceBackAt)(frame) : undefined)));
+    // The second time it speaks backwards.
+    assert.ok(silence.every(({ samples }) => samples === undefined || (samples.isBackwards === true) === (drop === 48)));
     const first = dubstep.frames[frameOfBar(drop)];
     assert.equal(first?.samples?.from, drumAt('kick', 0));
   });
@@ -168,16 +170,17 @@ test('a frame with samples says where on the tape they are, and how far the bass
   const encode = (samples: SoundFrame['samples'], own = quiet) =>
     encodeTune({ frames: [{ registers: own, ...(samples ? { samples } : {}) }], loop: 0, beats: [] });
   const record = [...encode({ from: 0x1234, wobble: 9 }).subarray(8, 24)];
-  assert.deepEqual(record.slice(0, 4), [0x12, 0x34, 3, 9]);
+  assert.deepEqual(record.slice(0, 4), [0x12, 0x34, 0, 9]);
   assert.equal(record[7], 0b1011011);
+  assert.deepEqual([...encode({ from: 0x1234, wobble: 0, isBackwards: true }).subarray(8, 12)], [0x12, 0x34, 1, 0]);
   assert.throws(() => encode({ from: 0x10000, wobble: 9 }), /samples from 65536/);
   assert.throws(() => encode({ from: 0, wobble: 16 }), /wobble 16/);
   assert.throws(() => encode({ from: 0, wobble: 0 }, registers), /without tone and noise/);
 });
 
 test('the waves of the bass go on where the last frame ended', () => {
-  const starts = dubstep.frames.map(({ samples }) => samples?.from);
-  assert.ok(starts.every((from) => from === undefined || from + samplesPerFrame <= tapeLength + voiceFrames * samplesPerFrame));
+  assert.ok(dubstep.frames.every(({ samples }) =>
+    samples === undefined || samples.from + (samples.isBackwards === true ? 0 : samplesPerFrame) <= voiceAt(voiceFrames)));
   const wave = waveLength(0);
   const [state, next] = [4, 5];
   const into = 300;
@@ -252,7 +255,24 @@ test('the tape is one byte per sample', () => {
   assert.equal(bytes.length, tapeLength);
   assert.equal(bytes.length % 4, 0);
   assert.ok(bytes.every((byte) => (byte & 0x70) === 0));
-  assert.equal(voiceTape().length, voiceFrames * samplesPerFrame);
+  assert.equal(voiceTape().length, 4 + voiceFrames * samplesPerFrame);
   assert.ok(voiceTape().every((byte) => (byte & 0x70) === 0));
   assert.ok(bytes.subarray(0, samplesPerFrame).every((byte) => (byte & 15) === 0), 'it begins with nothing');
+});
+
+test('backwards the voice is the same sound from its end to its beginning', () => {
+  const levelsOf = (writes: Buffer, first: readonly number[]): readonly number[] => {
+    const volumes = [...first];
+    return [...writes].map((byte) => {
+      volumes[byte >> 7] = byte & 15;
+      return levelOf(volumes[0] ?? 0, volumes[1] ?? 0);
+    });
+  };
+  const voice = voiceTape();
+  const ahead = levelsOf(voice, [0, 0]);
+  // It begins and ends with no output at all, so the volumes are 0 before both.
+  assert.equal(ahead.at(-1), 0);
+  assert.deepEqual(levelsOf(undone(voice), [0, 0]), ahead.slice(3, -1).toReversed());
+  // samples_back looks at 5 samples for the one it needs, not at more.
+  assert.ok([...voice].every((_, index) => index < 5 || new Set(voice.subarray(index - 5, index + 1).map((byte) => byte >> 7)).size === 2));
 });

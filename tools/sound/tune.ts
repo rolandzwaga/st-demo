@@ -17,8 +17,9 @@ export type SoundFrame = {
   /**
    * What voices A and B play instead of tones, one sample per line: from where on the tape
    * (tools/sound/tapes.ts), and how far the bass is open, 0 to 15, for effects that follow it.
+   * Backwards only between two effects, and then `from` is behind the first sample.
    */
-  readonly samples?: { readonly from: number; readonly wobble: number };
+  readonly samples?: { readonly from: number; readonly wobble: number; readonly isBackwards?: boolean };
 };
 
 export type Tune = {
@@ -92,7 +93,8 @@ const sampledBit = 0x40;
 
 /**
  * The registers as they are in the record. A frame with samples uses no tone of voices A and B, so
- * what it needs is in their periods: the place on the tape in registers 0 and 1, the wobble in 3.
+ * what it needs is in their periods: the place on the tape in registers 0 and 1, whether it goes
+ * backwards in 2, the wobble in 3.
  */
 const heldRegisters = ({ registers, samples }: SoundFrame): readonly number[] =>
   samples === undefined
@@ -100,6 +102,7 @@ const heldRegisters = ({ registers, samples }: SoundFrame): readonly number[] =>
     : registers.map((value, register) => {
         if (register === 0) return samples.from >> 8;
         if (register === 1) return samples.from & 0xff;
+        if (register === 2) return samples.isBackwards === true ? 1 : 0;
         if (register === 3) return samples.wobble;
         return register === 7 ? value | sampledBit : value;
       });
