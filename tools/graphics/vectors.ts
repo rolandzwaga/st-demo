@@ -261,9 +261,106 @@ export const twistFrame = 3798;
 const torn = [0xf0f00ff0, 0x0ff0f00f, 0xccf333cc] as const;
 export const twist: readonly number[] = [...torn, ...Array<number>(12).fill(0xffffffff), ...torn.toReversed()];
 
+// Bad reception.
+type Band = { readonly top: number; readonly lines: number };
+export type Break = {
+  readonly picture: number;
+  /** Not 0: there is nothing but noise, from this page of 256 bytes on. */
+  readonly snow: number;
+  /** The page from which the bands have their noise. */
+  readonly noise: number;
+  readonly bands: readonly [Band, Band];
+};
+
+/** From which picture on, how many, and which of these are only noise. Half of them are on a beat. */
+const bursts: readonly { readonly from: number; readonly count: number; readonly snow?: readonly [number, number] }[] = [
+  { from: 38, count: 4 },
+  { from: 54, count: 3 },
+  { from: 76, count: 3 },
+  { from: 94, count: 9, snow: [97, 100] },
+  { from: 139, count: 4 },
+  { from: 163, count: 3 },
+  { from: 182, count: 5 },
+  { from: 222, count: 8 },
+  { from: 239, count: 5 },
+  { from: 264, count: 9, snow: [267, 270] },
+  { from: 293, count: 3 },
+  { from: 310, count: 5 },
+  { from: 331, count: 5 },
+  { from: 353, count: 3 },
+  { from: 374, count: 10, snow: [378, 381] },
+  { from: 403, count: 4 },
+];
+/** 0 to `range` - 1, by chance, but the same in every build. */
+const chance = (picture: number, which: number, range: number): number => {
+  const mixed = Math.imul(picture * 8 + which + 1, 0x9e3779b1);
+  return ((Math.imul(mixed ^ (mixed >>> 15), 0x85ebca6b) >>> 16) * range) >>> 16;
+};
+
+/** A broad band that goes down the picture, as interference does, and a narrow one anywhere. */
+export const breaks: readonly Break[] = bursts.flatMap(({ from, count, snow }) =>
+  Array.from({ length: count }, (_, index): Break => {
+    const picture = from + index;
+    const isSnow = snow !== undefined && picture >= snow[0] && picture < snow[1];
+    const broad = 8 + chance(picture, 0, 25);
+    const narrow = 2 + chance(picture, 1, 9);
+    const top = (chance(from, 2, vectorsLines) + index * (7 + chance(from, 3, 12))) % (vectorsLines - broad);
+    return {
+      picture,
+      snow: isSnow ? 1 + ((chance(from, 4, 15) + 4 * index) % 15) : 0,
+      noise: chance(picture, 5, 16),
+      bands: isSnow
+        ? [{ top: 0, lines: 0 }, { top: 0, lines: 0 }]
+        : [{ top, lines: broad }, { top: chance(picture, 6, vectorsLines - narrow), lines: narrow }],
+    };
+  }));
+
+/** For the ST: 8 bytes each, and the number of a picture that never comes. */
+export const solidBreaks = (): Buffer =>
+  Buffer.concat([
+    ...breaks.map(({ picture, snow, noise, bands }) =>
+      Buffer.from([picture >> 8, picture & 255, snow, noise, ...bands.flatMap(({ top, lines }) => [top, lines])])),
+    Buffer.from([0xff, 0xff]),
+  ]);
+
+/** The groups of 16 pixels, two bits each: 0, or colour 5 or 6. The same numbers as solid_noise. */
+const noiseColours: Uint8Array = ((): Uint8Array => {
+  const colours = new Uint8Array(1024 * 16);
+  let [one, other] = [0x5afec0de, 0x13579bdf];
+  for (let group = 0; group < 1024; group += 1) {
+    one = (((one << 5) | (one >>> 27)) + other) | 0;
+    other ^= one;
+    for (let x = 0; x < 16; x += 1) {
+      const isLit = ((one >> (15 - x)) & 1) === 1;
+      colours[group * 16 + x] = isLit ? 6 - ((one >>> (31 - x)) & 1) : 0;
+    }
+  }
+  return colours;
+})();
+const noiseAt = (page: number, x: number, line: number): number =>
+  noiseColours[(page * 512 + line * 320 + x) % noiseColours.length] ?? 0;
+/** Colours 4 to 6. */
+const whites = [0x666, 0x777, 0x444] as const;
+
+/** The picture as it arrives. */
+const received = (pixels: Uint8Array, picture: number): Uint8Array => {
+  const found = breaks.find((one) => one.picture === picture);
+  if (found === undefined) return pixels;
+  const { snow, noise, bands: [broad, narrow] } = found;
+  if (snow !== 0) return pixels.map((_, index) => noiseAt(snow, index % 320, Math.floor(index / 320)));
+  const all = Uint8Array.from(pixels);
+  [{ ...broad, before: 0 }, { ...narrow, before: broad.lines }].forEach(({ top, lines, before }) => {
+    for (let index = 0; index < lines * 320; index += 1) {
+      const isLit = noiseAt(noise, index % 320, before + Math.floor(index / 320)) !== 0;
+      all[top * 320 + index] = (pixels[top * 320 + index] ?? 0) + (isLit ? 4 : 0);
+    }
+  });
+  return all;
+};
+
 export type SolidPicture = { readonly pixels: Uint8Array; readonly palette: readonly number[] };
 
-/** What src/effects/solid.s shows: the cross, and the text. `struck`: the picture with which the twist begins. */
+/** What src/effects/solid.s shows: the cross, the text, and the noise over both. `struck`: the picture with which the twist begins. */
 export const solidPicture = (picture: number, struck = Infinity): SolidPicture => {
   const { pixels, colours } = vectorsPicture(picture);
   const lines = twist[picture - struck];
@@ -274,7 +371,8 @@ export const solidPicture = (picture: number, struck = Infinity): SolidPicture =
     all.set(text.slice(line * textWidth, (line + 1) * textWidth), (vectorsLines + line) * 320 + (320 - textWidth) / 2);
   });
   return {
-    pixels: all,
-    palette: Array.from({ length: 16 }, (_, index) => colours[index - 1] ?? letters[index - metal.from] ?? 0),
+    pixels: received(all, picture),
+    palette: Array.from({ length: 16 }, (_, index) =>
+      colours[index - 1] ?? whites[index - 4] ?? letters[index - metal.from] ?? 0),
   };
 };

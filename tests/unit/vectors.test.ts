@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  encodeSolidText, solidLights, solidOther, solidTexts, twist, twistFrame, vectorsLines, vectorsPicture,
+  breaks, encodeSolidText, solidBreaks, solidLights, solidOther, solidPicture, solidTexts, twist, twistFrame, vectorsLines, vectorsPicture,
 } from '../../tools/graphics/vectors.ts';
 import { dubstep } from '../../tools/sound/dubstep.ts';
 
@@ -77,4 +77,37 @@ test('the light on the letters has 16 levels, each at least as bright as the one
       .reduce((sum, colour) => sum + (colour >> 8) + ((colour >> 4) & 7) + (colour & 7), 0));
   assert.ok(brightness.every((sum, level) => sum >= (brightness[level - 1] ?? 0)));
   assert.ok((brightness.at(-1) ?? 0) > 2 * (brightness[0] ?? 0));
+});
+
+test('bad reception never covers the text, and never flashes more than is safe', () => {
+  const numbers = breaks.map(({ picture }) => picture);
+  assert.deepEqual(numbers, [...new Set(numbers)].toSorted((one, other) => one - other));
+  // Not while the part fades in or out: the noise has the same colours all the time.
+  assert.ok(numbers.every((picture) => picture > 20 && picture < 420));
+  breaks.forEach(({ bands, noise, snow }) => {
+    assert.ok(bands.every(({ top, lines }) => top + lines <= vectorsLines));
+    // Less than a quarter of the picture.
+    assert.ok(bands.reduce((sum, { lines }) => sum + lines, 0) < 50);
+    // SOLID_NOISE_PAGES
+    assert.ok(noise < 16 && snow < 16);
+  });
+  // The whole picture goes at most once in a second.
+  const lost = breaks.filter(({ snow }) => snow !== 0).map(({ picture }) => picture);
+  const begins = lost.filter((picture) => !lost.includes(picture - 1));
+  assert.ok(begins.length > 0 && begins.every((picture, index) => index === 0 || picture - (begins[index - 1] ?? 0) > 50));
+});
+
+test('the ST gets 8 bytes for each picture with bad reception, and an end', () => {
+  const bytes = solidBreaks();
+  assert.equal(bytes.length, breaks.length * 8 + 2);
+  assert.equal(bytes.readUInt16BE(bytes.length - 2), 0xffff);
+  assert.deepEqual(breaks.map((_, index) => bytes.readUInt16BE(index * 8)), breaks.map(({ picture }) => picture));
+});
+
+test('half of the noise is lit', () => {
+  const { picture = 0 } = breaks.find(({ snow }) => snow !== 0) ?? {};
+  const { pixels, palette } = solidPicture(picture);
+  const lit = pixels.filter((colour) => colour !== 0);
+  assert.ok(Math.abs(lit.length / pixels.length - 0.5) < 0.01);
+  assert.deepEqual([...new Set(lit)].toSorted().map((colour) => palette[colour]), [0x777, 0x444]);
 });

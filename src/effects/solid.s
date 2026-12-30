@@ -11,6 +11,11 @@
 ; do not face up. That is only a matter of the palette. And once, on a snare, the text is struck: for
 ; some pictures it says something else.
 ;
+; Now and then the reception is bad. For some pictures bands of white noise lie over the cross. They
+; are in plane 2, which it does not use, so they can be wiped off again without harm. And sometimes there
+; is nothing but noise: then solid_vbl shows a part of the noise instead of the picture, every time
+; another one. solid_breaks says when.
+;
 ; Parameter: not used
 ; Memory:   SOLID_MEMORY: the screens and the tables of vectors.s
 ; Screen:   320 x 200. The cross in planes 0 and 1, above line VECTORS_LINES; the text below it.
@@ -20,7 +25,11 @@
 ; Per frame: solid_vbl, and a picture: 142,500 cycles on average, measured in Hatari
 ; Can be ended at any frame. It draws nothing any more that would not be seen.
 SOLID_BLACK     equ     VECTORS_MEMORY  ; a black palette
-SOLID_MEMORY    equ     (SOLID_BLACK+2*PALETTE_COLOURS+3)&-4
+SOLID_NOISE     equ     (SOLID_BLACK+2*PALETTE_COLOURS+255)&-256 ; planes 0 to 2 are noise
+SOLID_NOISE_PAGES equ   16              ; of 256 bytes: at so many places a screen of it can begin
+SOLID_NOISE_BYTES equ   SCREEN_BYTES+(SOLID_NOISE_PAGES-1)*256
+SOLID_NOISE_BLOCK equ   8192            ; then it repeats, which nobody sees: 51.2 lines
+SOLID_MEMORY    equ     SOLID_NOISE+SOLID_NOISE_BYTES
 SOLID_TEXT_GROUPS equ   14              ; of 16 pixels
 SOLID_TEXT_LINES equ    31
 SOLID_TEXT_AT   equ     VECTORS_LINES*SCREEN_LINE+(20-SOLID_TEXT_GROUPS)/2*8
@@ -30,11 +39,20 @@ SOLID_METAL     equ     7               ; the first colour of the letters, and h
 SOLID_METALS    equ     8
 SOLID_LIGHTS    equ     16              ; levels of light on them
 SOLID_TWIST     equ     3798            ; the frame of the tune in which the text is struck
-; For each screen, 16 bytes:
+SOLID_WHITES    equ     $06660777       ; colours 4 and 5, for noise
+SOLID_GREY      equ     $0444           ; and 6
+; For each screen, 32 bytes:
 SOLID_COLOURS   equ     0               ; 3 .w  colours 1 to 3 of its picture
 SOLID_LIGHT     equ     6               ; .w  the light on the letters
 SOLID_LINES     equ     8               ; .l  the lines that have the other text, the first one in bit 31
-SOLID_PICTURE   equ     16
+SOLID_BANDS     equ     12              ; .l  two bands of noise: first line and lines, a byte each
+SOLID_SNOW      equ     16              ; .w  not 0 if noise is shown instead: from which page on
+SOLID_PICTURE   equ     32
+; What solid_breaks has for a picture, 8 bytes:
+BREAK_PICTURE   equ     0               ; .w
+BREAK_SNOW      equ     2               ; .b
+BREAK_NOISE     equ     3               ; .b  the page from which the bands take theirs
+BREAK_BANDS     equ     4               ; .l
 
 effect_solid:
         dc.l    solid_init
@@ -59,9 +77,10 @@ solid_next_screen macro
 ; Changes:  d0-d7, a2-a6
 ; Stack:    20 bytes beyond the return address
 ; Memory:   its own; the variables of vectors.s
-; Takes:    3 frames with the engine's clearing of its memory, measured in Hatari
+; Takes:    10 frames from the end of the effect before it to the first picture, measured in Hatari
 solid_init:
         bsr.w   vectors_init
+        bsr.w   solid_noise
         lea     vectors_memory+SOLID_TEXT_AT,a1
         moveq   #VECTORS_SCREENS-1,d2
 .screen:
@@ -83,9 +102,12 @@ solid_init:
         move.w  #-1,(a0)+               ; solid_shown
         move.w  #-1,(a0)+               ; solid_glow
         move.w  #$7fff,(a0)             ; solid_struck
+        move.l  #solid_breaks,solid_break
         lea     solid_pictures(pc),a0
         moveq   #VECTORS_SCREENS-1,d0
 .same:  clr.l   SOLID_LINES(a0)
+        clr.l   SOLID_BANDS(a0)
+        clr.w   SOLID_SNOW(a0)
         lea     SOLID_PICTURE(a0),a0
         dbra    d0,.same
         moveq   #VECTORS_SCREENS-1,d0
@@ -110,7 +132,7 @@ solid_picture:
         move.w  solid_ready_screen(pc),d1
         bsr.w   vectors_draw
         move.w  solid_ready_screen(pc),d0
-        lsl.w   #4,d0
+        lsl.w   #5,d0
         lea     solid_pictures(pc),a3
         adda.w  d0,a3
         move.l  vectors_colours.w,(a3)
@@ -148,7 +170,8 @@ solid_picture:
         cmpi.w  #SOLID_STRIKES,d2
         bcc.s   .plain
         lsl.w   #2,d2
-        move.l  solid_twist(pc,d2.w),d1
+        lea     solid_twist(pc),a0
+        move.l  (a0,d2.w),d1
         moveq   #-1,d2
         cmp.l   d2,d1
         beq.s   .plain
@@ -159,13 +182,131 @@ solid_picture:
         move.l  d1,SOLID_LINES(a3)
         movea.l vectors_screen.w,a1
         adda.w  #SOLID_TEXT_AT+8*SOLID_OTHER,a1
-        bsr.s   solid_write
+        bsr.w   solid_write
 .written:
+
+; Whether the reception is bad.
+        moveq   #0,d3                   ; the bands of noise
+        moveq   #0,d4                   ; the page of noise that is shown instead
+        moveq   #0,d5                   ; and the one the bands take theirs from
+        movea.l solid_break(pc),a0
+        move.w  solid_ready(pc),d0
+        cmp.w   BREAK_PICTURE(a0),d0
+        bne.s   .clear
+        move.b  BREAK_SNOW(a0),d4
+        move.b  BREAK_NOISE(a0),d5
+        move.l  BREAK_BANDS(a0),d3
+        addq.l  #8,a0
+        move.l  a0,solid_break
+.clear: move.w  d4,SOLID_SNOW(a3)
+        move.l  SOLID_BANDS(a3),d6
+        move.l  d3,SOLID_BANDS(a3)
+        moveq   #0,d2
+        bsr.s   solid_wipe              ; the last ones on this screen
+        bsr.s   solid_wipe
+        move.l  d3,d6
+        lsl.l   #8,d5
+        lea     vectors_memory+SOLID_NOISE,a0
+        adda.l  d5,a0
+        bsr.w   solid_band
+        bsr.w   solid_band
         lea     solid_ready(pc),a1
         move.w  solid_ready_screen(pc),d0
         solid_next_screen d0
         move.w  d0,solid_ready_screen-solid_ready(a1)
         addq.w  #1,(a1)                 ; only now, as solid_vbl may take it at once
+        rts
+
+; solid_band_place: where the next band is. Ends the caller if it has no lines.
+;
+; In:       d6.l  its first line and how many it has in the highest two bytes
+; Out:      a1.l  its first word in plane 2; d0.w  its lines, less 1; d6.l  the next band
+; Changes:  d1
+solid_band_place macro
+        rol.l   #8,d6
+        moveq   #0,d1
+        move.b  d6,d1
+        rol.l   #8,d6
+        moveq   #0,d0
+        move.b  d6,d0
+        subq.w  #1,d0
+        bmi.w   \1
+        mulu.w  #SCREEN_LINE,d1
+        movea.l vectors_screen.w,a1
+        lea     4(a1,d1.l),a1
+        endm
+
+; solid_wipe: plane 2 of a band of lines gets empty.
+;
+; In:       d2.w = 0; d6.l  as solid_band_place says
+; Out:      d6.l  the next band
+; Changes:  d0, d1, a1
+; Stack:    none beyond the return address
+; Interrupts: safe
+; Takes:    about 270 cycles for each line, by the 68000's nominal figures
+solid_wipe:
+        solid_band_place .none
+.line:
+group   set     0
+        rept    20
+        move.w  d2,group(a1)
+group   set     group+8
+        endr
+        lea     SCREEN_LINE(a1),a1
+        dbra    d0,.line
+.none:  rts
+
+; solid_band: noise in plane 2 of a band of lines.
+;
+; In:       a0.l  the noise; d6.l  as solid_band_place says
+; Out:      a0.l  the noise that follows; d6.l  the next band
+; Changes:  d0, d1, a1
+; Stack:    none beyond the return address
+; Interrupts: safe
+; Takes:    about 430 cycles for each line, by the 68000's nominal figures
+solid_band:
+        solid_band_place .none
+.line:
+group   set     0
+        rept    20
+        move.w  group+4(a0),group(a1)
+group   set     group+8
+        endr
+        lea     SCREEN_LINE(a0),a0
+        lea     SCREEN_LINE(a1),a1
+        dbra    d0,.line
+.none:  rts
+
+; solid_noise: make the noise. Half of the pixels are lit: they have colour 5 or 6.
+;
+; Changes:  d0-d5, a0, a1
+; Stack:    none beyond the return address
+; Interrupts: safe
+; Takes:    about a frame and a half, by the 68000's nominal figures
+solid_noise:
+        lea     vectors_memory+SOLID_NOISE,a0
+        movea.l a0,a1
+        move.l  #$5afec0de,d0
+        move.l  #$13579bdf,d1
+        moveq   #0,d5
+        move.w  #SOLID_NOISE_BLOCK/8-1,d2
+.group: rol.l   #5,d0
+        add.l   d1,d0
+        eor.l   d0,d1
+        move.l  d0,d3
+        swap    d3
+        and.w   d0,d3
+        move.w  d3,(a1)+                ; plane 0
+        eor.w   d0,d3
+        move.w  d3,(a1)+                ; plane 1: where plane 0 is not
+        move.w  d0,(a1)+                ; plane 2: both
+        move.w  d5,(a1)+
+        dbra    d2,.group
+        move.w  #(SOLID_NOISE_BYTES-SOLID_NOISE_BLOCK)/16-1,d2
+.again: rept    4
+        move.l  (a0)+,(a1)+
+        endr
+        dbra    d2,.again
         rts
 
 ; Picture by picture from when it is struck: SOLID_LINES.
@@ -260,9 +401,11 @@ solid_vbl:
         move.w  solid_chosen-solid_ready(a3),d0
         move.w  d0,solid_shown-solid_ready(a3)
         move.w  solid_chosen_screen-solid_ready(a3),d0
-        lsl.w   #4,d0
+        lsl.w   #5,d0
         lea     solid_pictures(pc),a1
         adda.w  d0,a1
+        move.l  #SOLID_WHITES,(palette+8).w ; the noise, which is never there during a fade
+        move.w  #SOLID_GREY,(palette+12).w
         lea     (palette+2).w,a0
         moveq   #3-1,d2
         bsr.s   solid_colours
@@ -282,9 +425,21 @@ solid_vbl:
         move.w  solid_chosen_screen-solid_ready(a3),d1
         solid_next_screen d1
         move.w  d1,solid_chosen_screen-solid_ready(a3)
+        move.w  d1,d0
+        lsl.w   #5,d0
+        lea     solid_pictures(pc),a0
+        moveq   #0,d2
+        move.w  SOLID_SNOW(a0,d0.w),d2
+        beq.s   .picture
+        lsl.l   #8,d2
+        lea     vectors_memory+SOLID_NOISE,a0
+        adda.l  d2,a0
+        bra.s   .address
+.picture:
         mulu.w  #SCREEN_BYTES,d1
         lea     vectors_memory,a0
         adda.l  d1,a0
+.address:
         bsr.w   screen_address
 .done:  movem.l (sp)+,d0-d2/a0-a3
         rte
@@ -314,4 +469,5 @@ solid_chosen_screen: ds.w 1             ; and its screen
 solid_shown:    ds.w    1               ; the one that is seen, -1 before the first
 solid_glow:     ds.w    1               ; the light on the letters in the last picture, -1 before the first
 solid_struck:   ds.w    1               ; the picture in which the text is struck
+solid_break:    ds.l    1               ; in solid_breaks: the next picture with bad reception
 solid_pictures: ds.b    SOLID_PICTURE*VECTORS_SCREENS

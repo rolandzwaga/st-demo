@@ -13,8 +13,8 @@ as its tune, and then starts again.
 | Title | 932 | 50 | all of it, from the first line to the last | 437 KiB |
 | Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
 | Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
-| Stars, credits and a cross | 1,214 | 50 | all of it, from the first line to the last | 329 KiB |
-| The cross, solid | 460 | 50 | a picture, 142,500 cycles on average | 159 KiB |
+| Stars, credits and a cross | 1,212 | 50 | all of it, from the first line to the last | 329 KiB |
+| The cross, solid | 462 | 50 | a picture, 142,500 cycles on average | 194 KiB |
 | Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 387 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
@@ -268,6 +268,12 @@ needed for the cross. `vectors.md` describes how it is drawn.
   its lines are a mixture, for 12 it says HAIL TANIS, and then the same back again. Everybody can ask themselves
   whether they have seen it. Tanis is an old friend. Only the second word is written, 12,000 cycles on each screen it changes on,
   and the lead of the pictures has room for that.
+- **The reception is bad.** 16 times, half of them on a beat, the picture breaks up for 3 to 10 frames. Two bands of white
+  noise lie over the cross, a broad one that goes down and a narrow one that is anywhere. They are in the third
+  bitplane, which the cross does not use, so they are wiped off without drawing anything again. Three times
+  everything is lost for 3 frames. That costs nothing: there is one page of noise, and the video chip starts at
+  another place in it in every frame. The bands take 24 lines on average, in 83 of the pictures, and still no picture comes late.
+  The bands never cover more than a quarter of the picture, and all of it flashes at most once in a second.
 - **The text** is drawn once on each screen, below line 168. The cross stays above that, for which it is 15%
   smaller than in the experiment it comes from.
 - `solid_vbl` shows the old picture again if a new one is not ready, and counts that in `frames_missed`. It

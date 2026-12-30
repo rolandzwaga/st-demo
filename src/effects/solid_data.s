@@ -5,3 +5,5 @@ solid_text:                             ; SOLID_TEXT_LINES lines of SOLID_TEXT_G
         incbin  "solid.txt"
 solid_lights:                           ; the colours of the letters in 16 levels of light, 8 words each
         incbin  "solid.lit"
+solid_breaks:                           ; 8 bytes for each picture with bad reception: BREAK_PICTURE
+        incbin  "solid.brk"

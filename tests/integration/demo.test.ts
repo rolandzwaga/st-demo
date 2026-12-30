@@ -28,7 +28,7 @@ import type { Star } from '../../tools/graphics/stars.ts';
 import { loadingPicture } from '../../tools/graphics/title.ts';
 import { glowSteps, placeOf, starTunnelView, tunnelFrame, tunnelView } from '../../tools/graphics/tunnel.ts';
 import type { View } from '../../tools/graphics/tunnel.ts';
-import { solidPicture, twist, twistFrame } from '../../tools/graphics/vectors.ts';
+import { breaks, solidPicture, twist, twistFrame } from '../../tools/graphics/vectors.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
 import { logoPalette } from '../../tools/graphics/uncial.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
@@ -393,12 +393,17 @@ test('a cross grows that only the stars show, and each of them is where it shoul
 
 test('the cross is there again, solid, and turns above two words in every frame', async () => {
   // From when it has faded in to when it begins to fade out, and every one around the moment in which the
-  // text says something else.
-  const moments = [
+  // text says something else. And of each time the reception is bad the first picture, those that are only
+  // noise, and the first one that is whole again.
+  const broken = breaks.map(({ picture }) => picture);
+  const moments = [...new Set([
     ...Array.from({ length: 19 }, (_, index) => 20 + index * 10),
     ...Array.from({ length: 36 }, (_, index) => 212 + index),
     ...Array.from({ length: 16 }, (_, index) => 260 + index * 10),
-  ];
+    ...broken.filter((picture) => !broken.includes(picture - 1)),
+    ...broken.filter((picture) => !broken.includes(picture + 1)).map((picture) => picture + 1),
+    ...breaks.filter(({ snow }) => snow !== 0).map(({ picture }) => picture),
+  ])].toSorted((one, other) => one - other);
   const ownFrames = parts.solid.from + 8 - parts.solid.frame;
   const shown = `e ($${addressOf('solid_shown').toString(16)}).w`;
   const { captures, values } = await run('solid', moments.map((moment) => ({
