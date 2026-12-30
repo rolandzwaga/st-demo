@@ -68,6 +68,7 @@ effect_legion:
         dc.l    legion_nothing
         dc.l    vbl_handler
         dc.l    LEGION_MEMORY
+        dc.l    LEGION_MEMORY
 
 ; legion_init: unpack the points, and draw the first pictures.
 ;

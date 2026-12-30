@@ -23,7 +23,7 @@ test('what is packed unpacks to the same', () => {
     'nothing that repeats': noise(3000, 5),
     'a copy from as near as a byte reaches': [...noise(256, 1), ...noise(256, 1)],
     'and from one word further': [...noise(257, 1), ...noise(257, 1)],
-    'a copy from as far as a word reaches': [...block, ...Array(0xffff - 700).fill(7), ...block],
+    'a copy from as far as a word reaches': [...block, ...Array(0x7fff - 700).fill(7), ...block],
     'and from too far': [...block, ...Array(0x10000 - 700).fill(7), ...block],
     'copies of every length up to 100': Array.from({ length: 100 }, (_, length) => [
       ...block.slice(0, length + 1),

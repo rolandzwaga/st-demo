@@ -80,6 +80,7 @@ effect_plasma:
         dc.l    samples_end
         dc.l    plasma_vbl
         dc.l    PLASMA_MEMORY
+        dc.l    PLASMA_MEMORY
 
 ; plasma_init
 ;

@@ -215,6 +215,20 @@ export const tunnelProgram = (): Buffer =>
 /** Of the first routine alone. */
 export const tunnelProgramBefore = (): Buffer => Buffer.from(programBefore());
 
+/**
+ * For each byte of a program where the routine is that writes the instruction, a word, counted from tunnel_steps in
+ * src/effects/tunnel.s. That has a routine for each kind and register: 64 bytes for those that begin a group, 32 for all others.
+ */
+export const programPlaces = (program: Buffer): Buffer =>
+  encodeTable({
+    entry: 'word',
+    length: program.length,
+    valueAt: (index) => {
+      const token = program[index] ?? 0;
+      return token < 8 ? token * 64 : 8 * 64 + (token - 8) * 32;
+    },
+  });
+
 /** Bytes of 68000 code for each of the other kinds. */
 const otherBytes: Readonly<Record<Other, number>> = {
   nop: 2,

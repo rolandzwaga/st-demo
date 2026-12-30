@@ -78,7 +78,7 @@ test('the unpacker makes copies of every kind, and adds up differences', async (
     ...noise(257, 2000),
     ...noise(257, 2000),
     ...block,
-    ...Array<number>(0xffff - 700).fill(7),
+    ...Array<number>(0x7fff - 700).fill(7),
     ...block,
   ]);
   const packed = pack(Buffer.concat([differences.data, rest]));

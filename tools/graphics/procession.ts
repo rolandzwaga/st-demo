@@ -205,13 +205,16 @@ const bigEndian = (words: Uint16Array): Buffer => Buffer.from(Uint16Array.from(w
 export const pictureOrder: readonly number[] = [
   ...Array.from({ length: raises }, (_, index) => lastPicture - index), ...Array.from({ length: kept }, (_, index) => index),
 ];
-/** What is different, column by column, a column of words after the other. That packs best. */
+/**
+ * What is different, column by column, each of double words: 16 pixels in both planes. Columns of words would pack 6% better, but the
+ * ST puts these together in three quarters of the time.
+ */
 export const pictureChanges = (): readonly Buffer[] => {
   const all = pictureOrder.map((index) => pictureLongs(pictures[index] ?? new Uint8Array()));
   const across = groups * 2;
   return all.map((words, index) =>
     bigEndian(words.map((_, at) => {
-      const from = (at % movingLines) * across + Math.floor(at / movingLines);
+      const from = ((at >> 1) % movingLines) * across + Math.floor(at / (2 * movingLines)) * 2 + (at & 1);
       return (words[from] ?? 0) ^ (all[index - 1]?.[from] ?? 0);
     })));
 };

@@ -76,6 +76,7 @@ effect_monks:
         dc.l    monks_nothing
         dc.l    monks_vbl
         dc.l    MONKS_MEMORY
+        dc.l    0                       ; monks_init does that where it matters
 
 ; monks_init
 ;
@@ -92,6 +93,13 @@ monks_init:
 ; The pictures. First the last one of the hoods, each of the others as what is different from the one before it.
         lea     monks_words_there,a0
         lea     monks_bytes_there,a2
+        move.l  #monks_empty+MONKS_PICTURE,a0
+        move.l  #MONKS_PICTURE,d1
+        bsr.w   memory_clear
+        movea.l #monks_inks,a0          ; the half of a picture that stays empty
+        move.l  #MONKS_HALF,d1
+        bsr.w   memory_clear
+        lea     monks_words_there,a0
         movea.l #monks_empty,a6
         movea.l #monks_pictures+(MONKS_PICTURES-1)*MONKS_PICTURE,a4
         moveq   #MONKS_RAISES-1,d7
@@ -127,20 +135,26 @@ monks_init:
 ; and the one in which its mirror image is are 52 together: from the middle of two words to the middle of two words.
         movea.l #monks_pictures,a0
         movea.l #monks_pictures+MONKS_STEPS/2*MONKS_PICTURE,a1 ; d0 = 0
-        moveq   #0,d1
         move.w  #MONKS_STEPS/2*MONKS_LINES-1,d7
 .line:
 into    set     0
-        rept    2*MONKS_GROUPS-1
-from    set     2*MONKS_GROUPS-2-into
-        move.b  from/2*4+from%2(a0),d0
-        move.b  (a3,d0.w),into/2*4+into%2(a1)
-        move.b  from/2*4+from%2+2(a0),d1
-        move.b  (a3,d1.w),into/2*4+into%2+2(a1)
-into    set     into+1
+        rept    MONKS_GROUPS
+from    set     2*MONKS_GROUPS-2-into   ; the byte that comes first in the picture, and the one before it
+plane   set     0
+        rept    2
+        move.b  from/2*4+plane(a0),d0   ; 12
+        move.b  (a3,d0.w),(a1)+         ; 20
+        ifne    from
+        move.b  from/2*4-3+plane(a0),d0
+        move.b  (a3,d0.w),(a1)+
+        else
+        clr.b   (a1)+                   ; that is beside the monitor
+        endc
+plane   set     plane+2
+        endr
+into    set     into+2
         endr
         lea     MONKS_ACROSS(a0),a0
-        lea     MONKS_ACROSS(a1),a1
         dbra    d7,.line
 
 ; The screen. What does not move goes into all four planes. The place that it was unpacked to is needed first.
@@ -149,7 +163,12 @@ into    set     into+1
         move.w  #MONKS_TOP/4-1,d0
 .keep:  move.l  -(a0),-(a1)
         dbra    d0,.keep
-        movea.l #monks_screen,a0        ; a1 = monks_top_kept
+        movea.l #monks_top_kept,a0
+        move.l  #monks_top_kept-monks_screen,d1
+        andi.w  #-4,d1                  ; the first words are written anyway
+        bsr.w   memory_clear
+        movea.l #monks_top_kept,a1
+        movea.l #monks_screen,a0
         moveq   #160/8-1,d1
         move.w  #MONKS_FIRST-1,d2
 .top:
@@ -164,13 +183,13 @@ into    set     into+1
         lea     MONKS_LINE-8*MONKS_GROUPS(a0),a0
 .second: moveq  #MONKS_GROUPS-1,d1
         dbra    d2,.top
-.topped: moveq  #0,d0
-        move.l  #monks_end,d1
-        sub.l   a0,d1
-        lsr.l   #1,d1
-.clear: move.w  d0,(a0)+
-        subq.w  #1,d1
-        bne.s   .clear
+.topped: movea.l #monks_end,a0
+        move.l  #monks_end-monks_top_kept+2,d1
+        andi.w  #-4,d1
+        bsr.w   memory_clear
+        ifgt    monks_screen+MONKS_FIRST*MONKS_LINE-monks_top_kept
+        fail    "monks_init: what is kept lies where it goes to"
+        endc
 
         lea     monks_screen,a0
         lea     monks_inks,a1           ; without any light: black
@@ -182,7 +201,7 @@ monks_sums:
         dc.w    MONKS_SCRIPT_SUMS,MONKS_RECORD
         dc.l    0
 
-; monks_picture: unpack what is different in a picture, which is column by column, each of 16 pixels in one plane, and
+; monks_picture: unpack what is different in a picture, which is column by column, each of 16 pixels in two planes, and
 ; put it together with the other one.
 ;
 ; In:       a0.l, a2.l  the streams; a4.l  where to; a6.l  the other picture
@@ -199,28 +218,28 @@ monks_picture:
         movea.l #monks_unpacked,a0
         movea.l a6,a1
         movea.l a4,a2
-        moveq   #MONKS_ACROSS/2-1,d2
+        moveq   #MONKS_ACROSS/4-1,d2
 .column:
-        moveq   #MONKS_LINES/19-1,d3
+        moveq   #MONKS_LINES/38-1,d3
 .lines:
 line    set     0
-        rept    19
-        move.w  (a0)+,d0                ; 8
-        move.w  line(a1),d1             ; 12
-        eor.w   d1,d0                   ; 4
-        move.w  d0,line(a2)             ; 12
+        rept    38
+        move.l  (a0)+,d0                ; 12
+        move.l  line(a1),d1             ; 16
+        eor.l   d1,d0                   ; 8
+        move.l  d0,line(a2)             ; 16
 line    set     line+MONKS_ACROSS
         endr
         lea     line(a1),a1
         lea     line(a2),a2
         dbra    d3,.lines
-        lea     2-MONKS_PICTURE(a1),a1
-        lea     2-MONKS_PICTURE(a2),a2
+        lea     4-MONKS_PICTURE(a1),a1
+        lea     4-MONKS_PICTURE(a2),a2
         dbra    d2,.column
         movem.l (sp)+,a0/a2
         rts
-        ifne    MONKS_LINES%19
-        fail    "monks_picture: that is not a multiple of 19 lines"
+        ifne    MONKS_LINES%38
+        fail    "monks_picture: that is not a multiple of 38 lines"
         endc
 
 monks_base:     ds.w    1               ; what music_at is in frame 0 of this effect

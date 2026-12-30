@@ -4,7 +4,7 @@
 ; The picture stands still. Its pixels belong to groups that get bright and dark together, wherever the flame is: 14 in
 ; every line, colours 2 to 15. So the light moves because every line gets 14 new colours in every frame. They are not worked out
 ; beforehand, nor in the vertical blank: each line does it itself, while it is displayed. It has 356 cycles for that,
-; and needs 204. There are 57 places of the flame, with a brightness for each group of each line, and two of these are the
+; and needs 216. There are 57 places of the flame, with a brightness for each group of each line, and two of these are the
 ; index for a table that gives both colours in one long. There is such a table for each strength of the flame,
 ; which flickers.
 ;
@@ -15,7 +15,7 @@
 ; in the same time, as the handler then opens the top border.
 ;
 ;       cycle   508  open the left border
-;                16  the 14 colours of the next line, 204 cycles, and 136 that are free, and 16 for the loop
+;                16  the 14 colours of the next line, 216 cycles, and 124 that are free, and 16 for the loop
 ;               372  open the right border
 ;               396  colours 0 to 7
 ;               440  the stabiliser
@@ -38,12 +38,13 @@ FACE_GROUPS     equ     14
 FACE_LINES      equ     273             ; colours for so many: the first line has those of the second
 FACE_PLACE      equ     FACE_LINES*FACE_GROUPS ; bytes: a word for two groups
 FACE_PLACES     equ     2*FACE_LIGHTS-1
-FACE_TABLE      equ     FACE_LEVEL*FACE_LEVEL*4 ; the colours for any two brightnesses, a long
+FACE_TABLE      equ     FACE_LEVEL*FACE_LEVEL*4 ; the colours for any two brightnesses, a long. The tables of two strengths lie
+                                        ; in each other: for each first one FACE_LEVEL longs of the one, then of the other
 FACE_FLAME      equ     16              ; lines, and pixels in a line, of the flame
 FACE_LINE       equ     230             ; bytes from one line of the screen to the next
 FACE_EYE        equ     40              ; bytes for a line of the eyes: 16 of the left one, 24 of the right one
 
-; The effect's memory. First what is unpacked, in the order of faceParts in face.ts:
+; The effect's memory. First the picture and what is unpacked behind it, in the order of stillParts in still.ts:
 face_screen     equ     effect_memory
 face_eyes       equ     face_screen+FACE_SCREEN
 face_flames     equ     face_eyes+FACE_EYES
@@ -53,6 +54,9 @@ face_strides    equ     face_rows+FACE_ROWS
 face_shades     equ     face_strides+FACE_STRIDES ; for each strength the colours of all brightnesses
 face_script     equ     face_shades+FACE_SHADES ; 8 bytes for each frame
 face_levels     equ     face_script+FACE_SCRIPT ; for each place, line and two groups what face_tables is to be read with
+; There the picture is unpacked before that, column by column, and then the differences between the brightnesses, at the end:
+face_columns    equ     face_levels
+face_steps      equ     face_levels+(FACE_PLACES-FACE_LIGHTS)*FACE_PLACE
 ; Then what is made from it. The last line of a handler reads what comes behind the last place, so that has to be even.
 face_tables     equ     face_levels+FACE_PLACES*FACE_PLACE+FACE_GROUPS+2
 face_shifted    equ     face_tables+FACE_STRENGTHS*FACE_TABLE ; the flame, 0 to 15 pixels further to the right, longs
@@ -76,6 +80,7 @@ effect_face:
         dc.l    face_nothing
         dc.l    face_vbl
         dc.l    FACE_MEMORY
+        dc.l    0                       ; face_init overwrites all of it
 
 ; For each of them: what is packed, words and bytes, and the frame of the tune with which it begins.
 face_dark:
@@ -90,7 +95,7 @@ face_scream:
 
 ; face_init
 ;
-; In:       a5.l  its memory; d0.l  one of the three above
+; In:       a5.l  its memory, not cleared; d0.l  one of the three above
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a2-a4
 ; Stack:    4 bytes beyond the return address
@@ -105,86 +110,137 @@ face_init:
         add.w   d0,d0
         add.w   music_length(pc),d0
         move.w  d0,face_base
-        movea.l a5,a1
+        lea     face_columns,a1
         bsr.w   unpack
+        lea     face_eyes,a1
+        bsr.w   unpack
+        lea     face_steps,a1
+        bsr.w   unpack
+
+; The picture. A column of words begins in every line.
+        lea     face_columns,a0
+        lea     face_screen,a1
+        moveq   #160/4-1,d7
+.top:   move.l  (a0)+,(a1)+
+        dbra    d7,.top
+        move.l  #FACE_SCREEN-160-2,d5
+        moveq   #FACE_COLUMNS-1,d7
+.column:
+        moveq   #(FACE_SCREEN-160)/FACE_LINE/25-1,d6
+.down:
+line    set     0
+        rept    25
+        move.w  (a0)+,line(a1)          ; 16
+line    set     line+FACE_LINE
+        endr
+        lea     line(a1),a1
+        dbra    d6,.down
+        suba.l  d5,a1
+        dbra    d7,.column
+        ifne    ((FACE_SCREEN-160)/FACE_LINE)%25
+        fail    "face_init: that is not a multiple of 25 lines"
+        endc
         lea     face_sums(pc),a0
         bsr.w   unpack_sums
 
-; The disk has every second place. Those between them are the mean of both neighbours, two groups at a time. What the
-; disk has goes to where it belongs meanwhile, from the last one on.
-        move.l  #$0f780f78,d7           ; the bits that may go down by one
-        lea     face_levels+(FACE_LIGHTS-1)*FACE_PLACE,a0
-        lea     -FACE_PLACE(a0),a1
-        movea.l #face_levels+(FACE_PLACES-1)*FACE_PLACE,a2
-        lea     -FACE_PLACE(a2),a3
+; The disk has every second place, and of its lines what is different from the line above. Each goes to where it belongs.
+        lea     face_steps,a0
+        lea     face_levels,a1
+        moveq   #0,d0
+        moveq   #0,d1
+        moveq   #0,d2
+        moveq   #0,d3
+        moveq   #0,d4
+        moveq   #0,d5
+        moveq   #0,d6
+        lea     face_levels+FACE_PLACE,a3
+        moveq   #FACE_LIGHTS-1,d7
+.lines:
+line    set     0
+        rept    21
+        add.w   (a0)+,d0                ; 8 each
+        add.w   (a0)+,d1
+        add.w   (a0)+,d2
+        add.w   (a0)+,d3
+        add.w   (a0)+,d4
+        add.w   (a0)+,d5
+        add.w   (a0)+,d6
+        movem.w d0-d6,line(a1)          ; 40
+line    set     line+FACE_GROUPS
+        endr
+        lea     line(a1),a1
+        cmpa.l  a3,a1
+        bne.w   .lines
+        lea     FACE_PLACE(a1),a1
+        lea     2*FACE_PLACE(a3),a3
+        dbra    d7,.lines
+        moveq   #0,d0                   ; what the last line reads behind the last place has to be even
+        moveq   #0,d1
+        moveq   #0,d2
+        moveq   #0,d3
+        movem.l d0-d3,-FACE_PLACE(a1)
+        ifne    FACE_LINES%21
+        fail    "face_init: that is not a multiple of 21 lines"
+        endc
+
+; Those between them are the mean of both neighbours, two groups at a time. Between and below the brightnesses there is a bit that
+; is free for the half that is lost.
+        move.l  #$1f7c1f7c,d7
+        lea     face_levels,a1
+        lea     2*FACE_PLACE(a1),a0
+        lea     FACE_PLACE(a1),a3
         moveq   #FACE_LIGHTS-1-1,d6
-.place: moveq   #FACE_PLACE/(4*13)-1,d5
-.words: rept    13
-        move.l  (a0)+,d0
-        move.l  (a1)+,d1
-        move.l  d0,(a2)+
-        move.l  d0,d2
-        and.l   d1,d2
-        eor.l   d1,d0
-        and.l   d7,d0
-        lsr.l   #1,d0
-        add.l   d2,d0
-        move.l  d0,(a3)+
+.place: moveq   #FACE_PLACE/(4*20)-1,d5
+face_mean macro
+        move.l  (a0)+,d0                ; 12
+        add.l   (a1)+,d0                ; 16
+        lsr.l   #1,d0                   ; 12
+        and.l   d7,d0                   ; 8
+        move.l  d0,(a3)+                ; 12
+        endm
+.words: rept    20
+        face_mean
         endr
         dbra    d5,.words
-; 73 times 13 longs, and there are 955 and a half.
-        rept    7
-        move.w  (a0)+,d0
-        move.w  (a1)+,d1
-        move.w  d0,(a2)+
-        move.w  d0,d2
-        and.w   d1,d2
-        eor.w   d1,d0
-        and.w   d7,d0
-        lsr.w   #1,d0
-        add.w   d2,d0
-        move.w  d0,(a3)+
+        rept    FACE_PLACE%(4*20)/4
+        face_mean
         endr
-        ifne    FACE_PLACE-73*13*4-7*2-12
+        move.w  (a0)+,d0
+        add.w   (a1)+,d0
+        lsr.w   #1,d0
+        and.w   d7,d0
+        move.w  d0,(a3)+
+        ifne    FACE_PLACE%4-2
         fail    "face_init: that is not the length of a place"
         endc
-        rept    3
-        move.l  (a0)+,d0
-        move.l  (a1)+,d1
-        move.l  d0,(a2)+
-        move.l  d0,d2
-        and.l   d1,d2
-        eor.l   d1,d0
-        and.l   d7,d0
-        lsr.l   #1,d0
-        add.l   d2,d0
-        move.l  d0,(a3)+
-        endr
-        lea     -2*FACE_PLACE(a0),a0
-        lea     -2*FACE_PLACE(a1),a1
-        lea     -3*FACE_PLACE(a2),a2
-        lea     -3*FACE_PLACE(a3),a3
+        lea     FACE_PLACE(a0),a0
+        lea     FACE_PLACE(a1),a1
+        lea     FACE_PLACE(a3),a3
         dbra    d6,.place
 
 ; The colours of any two brightnesses.
         lea     face_shades,a0
         movea.l #face_tables,a2
-        moveq   #FACE_STRENGTHS-1,d7
-.strength:
-        movea.l a0,a3
+        moveq   #FACE_STRENGTHS/2-1,d7
+.pair:  movea.l a0,a3                   ; the colours of a strength
+        lea     FACE_LEVEL*2(a0),a4     ; and of the next one
         moveq   #FACE_LEVEL-1,d6
-.first: move.w  (a3)+,d0
+.first: movea.l a0,a1
+        move.w  (a3)+,d0
         swap    d0
-        movea.l a0,a1
-        moveq   #FACE_LEVEL/8-1,d5
-.second: rept   8
+        rept    FACE_LEVEL
         move.w  (a1)+,d0
         move.l  d0,(a2)+
         endr
-        dbra    d5,.second
+        move.w  (a4)+,d0
+        swap    d0
+        rept    FACE_LEVEL
+        move.w  (a1)+,d0
+        move.l  d0,(a2)+
+        endr
         dbra    d6,.first
-        movea.l a3,a0
-        dbra    d7,.strength
+        movea.l a1,a0
+        dbra    d7,.pair
 
 ; The flame in all 16 places within 16 pixels.
         lea     face_flames,a0          ; a2 = face_shifted
@@ -230,8 +286,6 @@ FACE_FIRST      equ     160             ; the second line of the screen
 face_sums:
         dc.l    face_script+FACE_SCRIPT-2*FACE_SCRIPT_SUMS-8
         dc.w    FACE_SCRIPT_SUMS,8
-        dc.l    face_levels+FACE_LIGHTS*FACE_PLACE-2*FACE_LEVEL_SUMS-FACE_PLACE
-        dc.w    FACE_LEVEL_SUMS,FACE_PLACE
         dc.l    0
 
 face_was:       ds.l    1               ; where the flame is in the picture
@@ -240,12 +294,12 @@ face_was_row:   ds.w    1               ; its first line, times 4
 face_base:      ds.w    1               ; what music_at is in its frame 0
 
 ; What face_vbl still has to wait for the top border, in turns of 12 cycles.
-FACE_DELAY      equ     436
+FACE_DELAY      equ     431
 
-; face_colours: 204 cycles. The colours of the next line, in d2-d7 and a5-a6.
+; face_colours: 216 cycles. The colours of the next line, in d2-d7 and a5-a6.
 ;
-; In:       a2 = its brightnesses; a3 = the tables of a strength; a4 = colours 0 and 1; sp = how much further on the
-;           brightnesses of the line after it are
+; In:       a2 = its brightnesses; a3 = the tables of its strength; a4 = colours 0 and 1; sp = how much further on the
+;           brightnesses and the tables of the line after it are
 face_colours macro
         movem.w (a2)+,d3-d7/a5-a6       ; 40
         move.l  (a4)+,d2                ; 12
@@ -257,6 +311,7 @@ face_colours macro
         movea.l (a3,a5.w),a5
         movea.l (a3,a6.w),a6
         adda.w  (sp)+,a2                ; 12
+        adda.w  (sp)+,a3                ; 12
         endm
 
 ; face_line: a line of 512 cycles, from cycle 16 to 16 of the next one, less those for which \1 nops are not enough.
@@ -391,19 +446,26 @@ line    set     line+FACE_LINE
         adda.l  d0,a2
         moveq   #0,d0
         move.b  FACE_STRONG(a6),d0
+        lsr.w   #1,d0
+        subx.w  d1,d1                   ; -1 if it is odd
         swap    d0
-        lsr.l   #4,d0
+        lsr.l   #3,d0
         movea.l #face_tables,a3
         adda.l  d0,a3
+        move.w  d1,d2
+        andi.w  #FACE_LEVEL*4,d2
+        adda.w  d2,a3
         ifne    FACE_TABLE-4096
         fail    "face_vbl: the tables are not of 4,096 bytes"
         endc
         moveq   #0,d0
         move.b  FACE_QUARTER(a6),d0
-        mulu.w  #2*FACE_LINES,d0
+        mulu.w  #4*FACE_LINES,d0
         move.l  sp,face_stack
         movea.l #face_strides,sp
         adda.w  d0,sp
+        andi.w  #4*4*FACE_LINES,d1      ; the second half is for odd strengths
+        adda.w  d1,sp
         lea     face_lit,a4
         lea     shift_mode.w,a0
         lea     sync_mode.w,a1
@@ -420,13 +482,13 @@ line    set     line+FACE_LINE
         wait_nops 67                    ; 276 cycles
         plasma_left
         wait_nops 4                     ; as long as subq and bne
-.upper: face_line 34
+.upper: face_line 31
         subq.w  #1,d0                   ; 4
         bne.w   .upper                  ; 12, taken or not
 
 ; Line 262, with the 60 Hz that opens the bottom border instead of colours 8 to 15.
         face_colours
-        wait_nops 34
+        wait_nops 31
         plasma_right
         wait_nops 2
         movem.l d2-d5,palette.w
@@ -438,9 +500,9 @@ line    set     line+FACE_LINE
         plasma_left
         move.w  a1,(a1)                 ; cycle 20
         move.w  #BLANK_LINE-LAST_LINE-2,d0 ; 8
-        face_line 34
+        face_line 31
         wait_nops 4
-.lower: face_line 34
+.lower: face_line 31
         subq.w  #1,d0
         bne.w   .lower
 

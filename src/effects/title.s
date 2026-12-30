@@ -128,10 +128,11 @@ effect_title:
         dc.l    title_nothing
         dc.l    title_vbl
         dc.l    TITLE_MEMORY
+        dc.l    0                       ; title_init does that where it matters
 
 ; title_init
 ;
-; In:       a5.l  its memory, cleared
+; In:       a5.l  its memory, not cleared
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d5, a2-a4
 ; Stack:    12 bytes beyond the return address
@@ -146,8 +147,10 @@ title_init:
         lea     title_unpacked,a0
         lea     loading_picture,a1
         movea.l a5,a2
-        move.w  #(160+28*TITLE_LINE)/4-1,d0
-.top:   move.l  (a0)+,(a2)+
+        move.w  #(160+28*TITLE_LINE)/20-1,d0
+.top:   rept    20/4
+        move.l  (a0)+,(a2)+
+        endr
         dbra    d0,.top
         move.w  #200-1,d1
 .line:  rept    24/4
@@ -171,7 +174,13 @@ title_init:
 .change: adda.w (a0)+,a2
         move.w  (a1)+,(a2)
         dbra    d1,.change
+        lea     effect_memory+TITLE_MEMORY,a0 ; what title_bare makes: it leaves out what is 0
+        move.l  #TITLE_MEMORY-TITLE_LETTERS,d1
+        bsr.w   memory_clear
         bsr.w   title_bare
+        lea     effect_memory+TITLE_SCREEN,a0 ; and what is below the picture
+        move.l  #TITLE_SCREEN-160-228*TITLE_LINE,d1
+        bsr.w   memory_clear
 
         movea.l a5,a0                   ; and all of it once more
         movea.l a5,a2
@@ -180,6 +189,9 @@ title_init:
 .copy:  move.l  (a0)+,(a2)+
         move.l  (a0)+,(a2)+
         dbra    d0,.copy
+        lea     effect_memory+2*TITLE_SCREEN,a0
+        move.l  #TITLE_SCREEN-160-228*TITLE_LINE,d1
+        bsr.w   memory_clear
 
 ; The columns that are 4 pixels further to the left, each made from two that are beside each other. They
 ; are numbered as they come, so where the next number is there is a new one.

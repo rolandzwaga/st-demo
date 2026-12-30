@@ -6,12 +6,13 @@
 ; interrupt handler for the time between two effects: vbl_handler, or samples_vbl. And
 ; samples_room, from where on the samples need the end of RAM, or that end.
 
-; An effect is described by five longs:
+; An effect is described by six longs:
 EFFECT_INIT     equ     0               ; routine: prepare
 EFFECT_FRAME    equ     4               ; routine: once per frame
 EFFECT_SHUTDOWN equ     8               ; routine: undo
 EFFECT_VBL      equ     12              ; interrupt handler while it is shown
 EFFECT_MEMORY   equ     16              ; bytes it needs, a multiple of 4
+EFFECT_CLEARED  equ     20              ; so many of them have to be 0 when it is prepared, a multiple of 4
 
 ; A sequence is a table of entries of three longs, ended by a 0:
 SEQUENCE_EFFECT equ     0               ; the effect's description
@@ -60,7 +61,7 @@ effect_run:
         move.l  SEQUENCE_FRAMES(a2),d0
         add.l   d0,sequence_due
 
-; Its memory: enough of it, cleared, and followed by the guard.
+; Its memory: enough of it, cleared as far as it wants that, and followed by the guard.
         lea     effect_memory,a0
         move.l  EFFECT_MEMORY(a3),d1
         move.l  a0,d0
@@ -73,29 +74,11 @@ effect_run:
         clr.w   samples_ready           ; the next effect with samples has to put them there again
 .keeps:
         adda.l  d1,a0
-        move.l  #EFFECT_GUARD,(a0)      ; then from the end to the start
-        moveq   #0,d0
-        moveq   #0,d2
-        moveq   #0,d3
-        moveq   #0,d4
-        moveq   #0,d5
-        moveq   #0,d6
-        moveq   #0,d7
-        movea.l d0,a1
-        movea.l d1,a4                   ; 128 bytes at a time, 9.5 cycles per long
-        lsr.l   #7,d1
-        beq.s   .rest
-.clear: rept    4
-        movem.l d0/d2-d7/a1,-(a0)
-        endr
-        subq.l  #1,d1
-        bne.s   .clear
-.rest:  move.l  a4,d1
-        andi.w  #127,d1
-        lsr.w   #2,d1
-        bra.s   .longs
-.long:  move.l  d0,-(a0)
-.longs: dbra    d1,.long
+        move.l  #EFFECT_GUARD,(a0)
+        move.l  EFFECT_CLEARED(a3),d1
+        lea     effect_memory,a0
+        adda.l  d1,a0
+        bsr.w   memory_clear
 
         lea     effect_memory,a5
         move.l  SEQUENCE_PARAM(a2),d0
@@ -174,6 +157,40 @@ effect_run:
 .stop:  move.w  #$2700,sr
         bsr.w   palette_fill
 .stay:  bra.s   .stay
+
+; memory_clear: for effects as well, which can clear a part of their memory later, or none.
+;
+; In:       a0.l  the end of what is to be cleared, even; d1.l  how many bytes, a multiple of 4
+; Out:      a0.l  its beginning
+; Changes:  d0-d7, a1, a4
+; Stack:    none beyond the return address
+; Memory:   what it clears
+; Interrupts: safe with them on or off
+; Takes:    9.5 cycles per long
+memory_clear:
+        moveq   #0,d0
+        moveq   #0,d2
+        moveq   #0,d3
+        moveq   #0,d4
+        moveq   #0,d5
+        moveq   #0,d6
+        moveq   #0,d7
+        movea.l d0,a1
+        movea.l d1,a4                   ; 128 bytes at a time
+        lsr.l   #7,d1
+        beq.s   .rest
+.clear: rept    4
+        movem.l d0/d2-d7/a1,-(a0)
+        endr
+        subq.l  #1,d1
+        bne.s   .clear
+.rest:  move.l  a4,d1
+        andi.w  #127,d1
+        lsr.w   #2,d1
+        bra.s   .longs
+.long:  move.l  d0,-(a0)
+.longs: dbra    d1,.long
+        rts
 
 ; effect_colours: the effect's palette at the present brightness. With an interrupt
 ; handler of its own an effect has hardly any time left in a frame, and its colours may

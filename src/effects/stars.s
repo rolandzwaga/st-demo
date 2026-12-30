@@ -83,10 +83,11 @@ effect_stars:
         dc.l    stars_nothing
         dc.l    stars_vbl
         dc.l    STARS_MEMORY
+        dc.l    2*STARS_SCREEN
 
 ; stars_init
 ;
-; In:       a5.l  its memory, cleared
+; In:       a5.l  its memory, the two screens cleared
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a2-a4, a6
 ; Stack:    24 bytes beyond the return address
@@ -133,6 +134,22 @@ stars_init:
         addi.w  #STARS_LINE,d1
         subi.w  #STARS_LINE,d2
         dbra    d7,.row
+
+; The last line of each list is not full: there are STARS stars. Nothing happens for a 0.
+        movea.l a5,a0
+        adda.l  #STARS_OLDS+STARS_PICTURES*STARS_OLD,a0
+        movea.l a5,a1
+        adda.l  #STARS_NEWS+STARS_PICTURES*STARS_NEW,a1
+        moveq   #STARS_PICTURES-1,d7
+.list:  moveq   #STARS_ERASED-1,d0
+.old:   clr.w   -(a0)
+        dbra    d0,.old
+        lea     STARS_ERASED*2-STARS_OLD(a0),a0
+        moveq   #STARS_DRAWN-1,d0
+.new:   clr.l   -(a1)
+        dbra    d0,.new
+        lea     STARS_DRAWN*4-STARS_NEW(a1),a1
+        dbra    d7,.list
 
 ; Each way four times: to the right or the left, down or up. Its stars begin at another
 ; step each time, a jumble of all steps, or they would fly in rings.

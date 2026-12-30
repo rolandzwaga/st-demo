@@ -15,7 +15,7 @@
  *
  *   0          one new word, from the stream of words
  *   1 0 n      copy n words, n from 1, from at most 256 words back: a byte, 256 - distance
- *   1 1 n-1    copy n words, n from 2, from further back: a word, 65536 - distance
+ *   1 1 n-1    copy n words, n from 2, from further back: a word, 65536 - 2 * distance
  *   1 1        with the word 0: the end
  *
  * A number is a 0 for 1. Otherwise, for each binary digit after the first, a 1 and the digit,
@@ -28,7 +28,8 @@ export type Packed = { readonly words: Buffer; readonly bytes: Buffer };
 type Piece = { readonly length: number; readonly distance?: number };
 
 const nearest = 256;
-const farthest = 0xffff;
+/** In bytes it just fits into a word: from further back next to nothing is copied. */
+const farthest = 0x7fff;
 const longestCopy = 4096;
 /** Earlier places with the same word that are looked at. More than this gains next to nothing. */
 const mostCandidates = 1500;
@@ -38,12 +39,25 @@ const newWordBits = 1 + 16;
 const isNear = (distance: number): boolean => distance <= nearest;
 const copyBits = (distance: number, length: number): number =>
   isNear(distance) ? 2 + 8 + numberBits(length) : 2 + 16 + numberBits(length - 1);
+
+/**
+ * About how many cycles src/engine/unpack.s takes for a piece, measured in Hatari. What a cycle is worth in bits is a choice:
+ * so little that half a frame costs about a sector.
+ */
+const digitsOf = (value: number): number => 31 - Math.clz32(value);
+const newWordCycles = 24;
+const nearCycles = (length: number): number =>
+  length === 1 ? 80 : length < 4 ? 121 + 12 * length : 126 + 12 * length + 44 * digitsOf(length);
+const farCycles = (length: number): number =>
+  length === 2 ? 117 : length < 5 ? 120 + 14 * length : 141 + 12 * length + 44 * digitsOf(length - 1);
+const copyCycles = (distance: number, length: number): number => (isNear(distance) ? nearCycles(length) : farCycles(length));
+const bitsPerCycle = 0.08;
 const shortestCopy = (distance: number): number => (isNear(distance) ? 1 : 2);
 
 const wordsOf = (data: Buffer): Uint16Array =>
   Uint16Array.from({ length: data.length / 2 }, (_, index) => data.readUInt16BE(index * 2));
 
-/** The pieces that take the fewest bits: the cheapest way to every place, from `start`. */
+/** The pieces that take the fewest bits, and of about as many those that are unpacked faster: the cheapest way to every place, from `start`. */
 const cheapestPieces = (data: Uint16Array, start: number): readonly Piece[] => {
   const count = data.length;
   // For each place the latest one before it with the same word, or -1.
@@ -65,7 +79,7 @@ const cheapestPieces = (data: Uint16Array, start: number): readonly Piece[] => {
   };
   cost[start] = 0;
   for (let at = start; at < count; at += 1) {
-    offer(at, 1, 0, newWordBits);
+    offer(at, 1, 0, newWordBits + bitsPerCycle * newWordCycles);
     const most = Math.min(longestCopy, count - at);
     let longest = 0;
     let from = before[at] ?? -1;
@@ -76,7 +90,7 @@ const cheapestPieces = (data: Uint16Array, start: number): readonly Piece[] => {
         while (length < most && data[from + length] === data[at + length]) length += 1;
         const distance = at - from;
         for (let each = Math.max(longest + 1, shortestCopy(distance)); each <= length; each += 1) {
-          offer(at, each, distance, copyBits(distance, each));
+          offer(at, each, distance, copyBits(distance, each) + bitsPerCycle * copyCycles(distance, each));
         }
         longest = Math.max(longest, length);
       }
@@ -131,7 +145,7 @@ export const pack = (data: Buffer, before: Buffer = Buffer.alloc(0)): Packed => 
       putBits(numberCode(length));
     } else {
       putBits([1, 1]);
-      words.push(0x10000 - distance);
+      words.push(0x10000 - 2 * distance);
       putBits(numberCode(length - 1));
     }
     at += length;
@@ -168,7 +182,7 @@ export const unpack = ({ words, bytes }: Packed, before: Buffer = Buffer.alloc(0
     } else {
       const far = word();
       if (far === 0) return buffer16(out.slice(before.length / 2));
-      copy(0x10000 - far, number() + 1);
+      copy((0x10000 - far) / 2, number() + 1);
     }
   }
 };
