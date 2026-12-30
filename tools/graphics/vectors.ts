@@ -36,9 +36,9 @@ const ramp = [
 
 type Vector = readonly [number, number, number];
 /** 16384 is 1, rounded down, as `muls`, a shift and `swap` do it. */
-const times = (a: number, b: number): number => Math.floor((a * b) / one);
+export const times = (a: number, b: number): number => Math.floor((a * b) / one);
 
-const axesAt = (picture: number): readonly [Vector, Vector, Vector] => {
+export const axesAt = (picture: number): readonly [Vector, Vector, Vector] => {
   const sine = (index: number): number => Math.round(one * Math.sin((2 * Math.PI * (index % steps)) / steps));
   const both = (angle: number): readonly [number, number] => [sine(angle + steps), sine(angle + steps + steps / 4)];
   const angleOf = (part: keyof typeof turns): number => Math.floor((picture * turns[part]) / 2);

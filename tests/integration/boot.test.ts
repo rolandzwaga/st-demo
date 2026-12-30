@@ -178,9 +178,9 @@ test('each side of the disk is read in one turn', async () => {
   const { image } = await build({ outDir });
   const labels = await labelsOf(outDir);
   const valueOf = (label: string): string => `e ($${(labels.get(label) ?? 0).toString(16)}).l`;
-  // 41 sides after the first part, and only four sectors of the last. The disk is done in frame 456.
+  // 46 sides after the first part, all of the last one too. The disk is done in frame 470 or 471.
   // A turn is 10 frames, so one more for any of them would be seen.
-  const frame = 457;
+  const frame = 472;
   const result = await runHatari(
     {
       media: { kind: 'floppy', image },

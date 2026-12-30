@@ -320,6 +320,8 @@ Work:
       tune of phase 7. The parts fade out and in.
 - [x] The letters of the title are beamed onto it, in the time that was left before the first line.
 - [x] After the cross in the stars the same cross, solid, 50 pictures a second (`docs/vectors.md`).
+- [x] A crash that is none: bombs become crosses, these become pentagrams, and the pentagrams are the pixels of a
+      turning cross, 50 pictures a second (`docs/effects.md`).
 - [x] A loading screen, shown while the rest loads.
 - [x] Everything packed, which makes loading more than 8 seconds shorter (`docs/packing.md`).
 - [x] A logo and a font for Spirits of Doom, drawn by code. The font is in a style learnt from Tanis of

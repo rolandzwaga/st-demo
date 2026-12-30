@@ -34,6 +34,7 @@ import {
   tunnelTurn,
   tunnelView,
 } from '../graphics/tunnel.ts';
+import { crashEase, crashGreys, crashLoom, crashOrders, crashSprites, crashTones } from '../graphics/crash.ts';
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
 import { loadingTable } from '../graphics/loading.ts';
@@ -81,6 +82,13 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'plasma3.tab': shadowBend,
   'plasma.txt': shadowStrip,
   'raster.pal': () => toColourWords(rasterColours),
+  'crash.byt': () => pack(crashLoom()).bytes,
+  'crash.eas': crashEase,
+  'crash.gry': crashGreys,
+  'crash.ord': crashOrders,
+  'crash.spr': crashSprites,
+  'crash.ton': crashTones,
+  'crash.wrd': () => pack(crashLoom()).words,
   'solid.brk': solidBreaks,
   'solid.lit': solidLights,
   'solid.txt': encodeSolidText,

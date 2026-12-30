@@ -75,5 +75,5 @@ room for 6,000 more cycles per picture, but not for 12,000. In the demo the musi
 some of that, and no picture is late there either.
 
 `tools/graphics/vectors.ts` is a model of all this with the same whole numbers.
-`tests/integration/vectors.test.ts` compares 48 captures from the whole movement with it, pixel by pixel, and `tests/integration/demo.test.ts` 71 from
+`tests/integration/vectors.test.ts` compares 48 captures from the whole movement with it, pixel by pixel, and `tests/integration/demo.test.ts` 104 from
 the demo.

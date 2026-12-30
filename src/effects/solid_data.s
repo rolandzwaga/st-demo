@@ -7,3 +7,19 @@ solid_lights:                           ; the colours of the letters in 16 level
         incbin  "solid.lit"
 solid_breaks:                           ; 8 bytes for each picture with bad reception: BREAK_PICTURE
         incbin  "solid.brk"
+; For crash.s:
+crash_sprites:                          ; the bomb, the cross and the pentagram in four widths: planes 0 and 1. Then the
+        incbin  "crash.spr"             ; pentagrams in all sizes: where one is, and planes 0 and 1, word by word
+crash_tones:                            ; periods for the sound chip
+        incbin  "crash.ton"
+crash_ease:                             ; the way from the row to the cross, 0 to 256
+        incbin  "crash.eas"
+crash_orders:                           ; for each of 8 directions which pentagram comes first
+        incbin  "crash.ord"
+crash_greys:                            ; for the big pentagram: 80 times its star, the A in it, and the ring of that
+        incbin  "crash.gry"
+crash_loom_words:                       ; and its picture, packed
+        incbin  "crash.wrd"
+crash_loom_bytes:
+        incbin  "crash.byt"
+        even

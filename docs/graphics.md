@@ -86,3 +86,4 @@ image files: its logo, letters, textures and tables are all drawn by code (`effe
 | `beam.ts` | How its letters come, and what the seal is like behind them |
 | `shadow.ts` | The text that falls on the plasma as a shadow |
 | `cross.ts` | The cross that grows in the starfield: which stars change in which frame |
+| `crash.ts` | The bombs, crosses and pentagrams of the crash, and a model of it |
