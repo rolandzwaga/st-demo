@@ -5,7 +5,9 @@ legion_colours:                         ; in groups of 4 words: 8 of the zoom, 8
         incbin  "legion.pal"            ; the digits, dim and bright
 legion_cross:                           ; twice 12 lines: what is left of the picture, planes 0 and 1, and an empty byte
         incbin  "legion.crs"
-legion_curves:                          ; when, a word, which kind, a word, two speeds, longs, and four sizes, words
+legion_embers:                          ; twice 12 lines: planes 2 and 3 of a flame
+        incbin  "legion.emb"
+legion_curves:                          ; when, a word, which kind, a word, two speeds, longs, four sizes, words, and when it burns
         incbin  "legion.crv"
         even
 legion_zoom_words:                      ; packed, what legion_init needs
@@ -13,8 +15,13 @@ legion_zoom_words:                      ; packed, what legion_init needs
 legion_zoom_bytes:
         incbin  "legion.byt"
         even
-legion_swarm_words:                     ; and what the crosses need: the places on the lines, the counter, the digits
+legion_swarm_words:                     ; the places of the crosses on the lines
         incbin  "legion2.wrd"
 legion_swarm_bytes:
         incbin  "legion2.byt"
+        even
+legion_counter_words:                   ; the numbers of the counter, and the digits
+        incbin  "legion3.wrd"
+legion_counter_bytes:
+        incbin  "legion3.byt"
         even

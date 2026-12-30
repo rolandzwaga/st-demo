@@ -69,6 +69,12 @@ npm run convert -- <image.png> -o <name> [--colours <n>] [--dither <method>]
 ```
 
 ```bash
+npm run sculpt
+```
+
+(only after a change in `tools/face`; it writes `assets/face.bin`)
+
+```bash
 npm run check && npm test && npm run build && npm run test:integration
 ```
 

@@ -17,7 +17,7 @@ const [centreX, centreY] = [160, 100] as const;
 
 /** The bar of the tune in which this part begins, behind the second drop. */
 export const legionBar = 60;
-export const legionBars = 15;
+export const legionBars = 18;
 
 /** Frames of the tune from there on. The bars are 85 1/3 frames long. */
 export const legionTimes = {
@@ -38,6 +38,16 @@ export const legionTimes = {
   reached: 854,
   races: 939,
   ends: 1110,
+  /**
+   * Flames go along each curve, in the way in which its crosses have come, and burn them. In frames that are as many after
+   * those of `curves` as leave them on the same screens. The counter counts back.
+   */
+  burns: [1187, 1234, 1283, 1328, 1373],
+  /** It has come back to 666. */
+  returns: 1231,
+  /** The last flame runs along the pentagram, and then it is alone. */
+  runs: 1458,
+  alone: 1506,
 } as const;
 
 // The zoom.
@@ -201,6 +211,16 @@ const colourIn = (kind: number, x: number, y: number): number => {
   return colour < 2 || kind === 0 ? colour : 5 - colour;
 };
 
+/** What burns them: the same size, in two of the colours of the digits. The two take turns. */
+const embers = [
+  ['...1....', '...11...', '..111...', '..1311..', '.11331..', '.113331.', '.133331.', '11333311', '11333311', '.133331.', '..1331..', '...11...'],
+  ['....1...', '...11...', '...111..', '..1131..', '..13311.', '.133311.', '.133331.', '11333311', '11333311', '.133331.', '..1331..', '...11...'],
+] as const;
+/** For both and each line planes 2 and 3, a byte each. */
+export const legionEmbers = (): Buffer =>
+  Buffer.from(embers.flatMap((ember) => ember.flatMap((line) => [1, 2].map((plane) =>
+    [...line].reduce((byte, colour) => (byte << 1) | (colour !== '.' && (Number(colour) & plane) !== 0 ? 1 : 0), 0)))));
+
 /** For both kinds and each line: what is left of the picture, plane 0 and plane 1, a byte each, and one more. */
 export const legionCross = (): Buffer =>
   Buffer.from([0, 1].flatMap((kind) => cross.flatMap((_, y) => {
@@ -243,6 +263,7 @@ const curves: readonly Curve[] = [
 
 type CurveNumbers = {
   readonly begins: number;
+  readonly burns: number;
   readonly kind: 0 | 1;
   /** Turns per frame, of which there are 2^32 in a whole one. */
   readonly speeds: readonly [number, number];
@@ -254,6 +275,7 @@ const numbersOf = ({ turns, share, size: [across, down], kind }: Curve, index: n
   const four = (size: number): number => Math.round(4 * size);
   return {
     begins: legionTimes.curves[index] ?? NaN,
+    burns: legionTimes.burns[index] ?? NaN,
     kind,
     speeds: [speed(turns[0]), speed(turns[1])],
     sizes: [four(across * share), four(across * (1 - share)), four(down * share), four(down * (1 - share))],
@@ -261,15 +283,16 @@ const numbersOf = ({ turns, share, size: [across, down], kind }: Curve, index: n
 };
 const curveNumbers = curves.map(numbersOf);
 
-/** For each: when it begins, a word; which kind, a word; both speeds, longs; the four sizes, words. Then -1. */
+/** For each: when it begins, a word; which kind, a word; both speeds, longs; the four sizes, words; when it burns, a word. Then the end. */
 export const legionCurves = (): Buffer =>
   Buffer.concat([
-    ...curveNumbers.map(({ begins, kind, speeds, sizes }) => {
-      const record = Buffer.alloc(20);
+    ...curveNumbers.map(({ begins, kind, speeds, sizes, burns }) => {
+      const record = Buffer.alloc(22);
       record.writeInt16BE(begins, 0);
       record.writeInt16BE(kind, 2);
       speeds.forEach((speed, index) => record.writeInt32BE(speed, 4 + 4 * index));
       sizes.forEach((size, index) => record.writeInt16BE(size, 12 + 2 * index));
+      record.writeInt16BE(burns, 20);
       return record;
     }),
     Buffer.from([0x7f, 0xff]),
@@ -295,7 +318,7 @@ const curveStamps = ({ begins, kind, speeds, sizes }: CurveNumbers, clock: numbe
 const [digitWidth, digitHeight] = [16, 24] as const;
 const commaWidth = 8;
 
-/** What it says in each frame from its beginning on, until it stops. */
+/** What it says in each frame from its beginning on, until it is gone. */
 export const countAt = (clock: number): number => {
   if (clock < legionTimes.races) {
     return legionTimes.curves.slice(0, 2).reduce(
@@ -304,6 +327,9 @@ export const countAt = (clock: number): number => {
     );
   }
   // Ten times as many in every half bar, with a rest on each number of sixes.
+  const { burns: [falls], returns, alone } = legionTimes;
+  if (clock >= returns) return Math.max(1, Math.round((666 * (alone - 1 - clock)) / (alone - 1 - returns)));
+  if (clock >= falls) return Math.floor((2000 / 3) * 10 ** (4 * (1 - (clock - falls) / (returns - falls))) + 1e-6);
   const half = (legionTimes.ends - legionTimes.races) / 4;
   const done = Math.min(4, (clock - legionTimes.races) / half);
   const part = Math.min(1, Math.max(0, ((done % 1) - 0.25) / 0.75));
@@ -313,7 +339,7 @@ export const countAt = (clock: number): number => {
 export const legionCounts = (): Buffer =>
   encodeTable({
     entry: 'long',
-    length: legionTimes.ends - legionTimes.counts + 1,
+    length: legionTimes.alone - legionTimes.counts,
     valueAt: (index) => Number.parseInt(String(countAt(legionTimes.counts + index)), 16),
   });
 
@@ -341,12 +367,12 @@ export const legionDigits = (): Buffer =>
 
 const counterTop = centreY - digitHeight / 2;
 
-/** The counter over a screen: colour 1 to 3 where it is. */
-const counted = (count: number): Uint8Array => {
+/** The counter over a screen: colour 0 to 3 where it is, and elsewhere what is there. */
+const counted = (count: number, under: Uint8Array): Uint8Array => {
   const text = String(count).split('').toReversed()
     .flatMap((digit, index) => (index > 0 && index % 3 === 0 ? [',', digit] : [digit])).toReversed();
   const across = text.reduce((sum, character) => sum + (character === ',' ? commaWidth : digitWidth), 0);
-  const result = new Uint8Array(width * height);
+  const result = Uint8Array.from(under);
   text.reduce((left, character) => {
     const [pixels, wide] = character === ',' ? [comma, commaWidth] : [glyphs[Number(character)] ?? [], digitWidth];
     pixels.forEach((colour, index) => {
@@ -402,7 +428,11 @@ export const legionSizes: Readonly<Record<string, number>> = {
   LEGION_DARK: legionTimes.dark + 1,
   LEGION_SAYS: legionTimes.counts,
   LEGION_REACHED: legionTimes.reached,
-  LEGION_ENDS: legionTimes.ends,
+  LEGION_BURNS: legionTimes.burns[0],
+  LEGION_RUNS: legionTimes.runs,
+  LEGION_ALONE: legionTimes.alone,
+  LEGION_CHAINED: chained,
+  LEGION_CURVES: curves.length,
   LEGION_OTHERS: dimFrames.others,
   LEGION_LAST: dimFrames.last,
   LEGION_HEADS: heads,
@@ -435,6 +465,37 @@ const stampOn = (screen: Uint8Array, { x, y, kind }: Stamp): void => {
   }));
 };
 
+/** Places on the lines of the pentagram that the last flame goes past in a frame. */
+const runs = chainPlaces / (legionTimes.alone - legionTimes.runs);
+const runAt = (clock: number): Point => chainPlace(Math.min(chainPlaces - 1, runs * (clock - legionTimes.runs)));
+
+/** The flames that are drawn in a frame. */
+const embersIn = (clock: number): readonly Point[] => [
+  ...curveNumbers.filter(({ burns }) => clock >= burns && clock < burns + curveFrames)
+    .flatMap((curve) => curveStamps(curve, clock - curve.burns + curve.begins)),
+  ...(clock >= legionTimes.runs ? [runAt(clock)] : []),
+];
+
+/** Of a screen the last flames go in a frame, with everything around them. The last one takes all it has gone past. */
+const washedIn = (clock: number): readonly Point[] => {
+  const done = 2 * (clock - legionTimes.runs);
+  return [
+    ...embersIn(clock - screens),
+    ...Array.from({ length: 2 * screens }, (_, index) => done - 2 * screens + index)
+      .filter((index) => index >= 0 && index < chained).map((index) => chainPlace(index * screens + (clock % screens))),
+  ];
+};
+
+const withEmbers = (clock: number): Uint8Array => {
+  const screen = new Uint8Array(width * height);
+  const ember = embers[(clock >> 2) & 1] ?? embers[0];
+  embersIn(clock).forEach(({ x, y }) => ember.forEach((line, down) => [...line].forEach((colour, across) => {
+    const at = (y + down) * width + x + across;
+    if (colour !== '.') screen[at] = (screen[at] ?? 0) | Number(colour);
+  })));
+  return screen;
+};
+
 /** All crosses there are in the frame after this one. The 8 screens differ, so only those on this one are looked for. */
 const crossesAt = (clock: number): Uint8Array => {
   const screen = new Uint8Array(width * height);
@@ -448,6 +509,11 @@ const crossesAt = (clock: number): Uint8Array => {
   curveNumbers.forEach((curve) => Array.from({ length: curveFrames }, (_, frame) => curve.begins + frame)
     .filter((frame) => frame <= clock && frame % screens === own)
     .forEach((frame) => curveStamps(curve, frame).forEach((stamp) => stampOn(screen, stamp))));
+  Array.from({ length: Math.max(0, clock - legionTimes.burns[0] + 1) }, (_, index) => legionTimes.burns[0] + index)
+    .filter((frame) => frame % screens === own)
+    .forEach((frame) => washedIn(frame).forEach(({ x, y }) => {
+      for (let line = y; line < y + crossHeight; line += 1) screen.fill(0, line * width + x, line * width + x + crossWidth);
+    }));
   return screen;
 };
 
@@ -468,7 +534,7 @@ export const legionPicture = (clock: number, glow: number): LegionPicture => {
     return { pixels: layered(crossesAt(clock), restPicture()), palette: twoLayers(crossColours, dimmed(full, level)) };
   }
   return {
-    pixels: layered(crossesAt(clock), counted(countAt(clock))),
+    pixels: layered(crossesAt(clock), clock >= legionTimes.alone ? withEmbers(clock) : counted(countAt(clock), withEmbers(clock))),
     palette: twoLayers(crossColours, glow < 4 && clock >= legionTimes.reached ? digitGlow : digitColours, true),
   };
 };

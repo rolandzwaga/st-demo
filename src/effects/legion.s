@@ -1,6 +1,7 @@
 ; Effect: a dive into a pentagram that has another one inside, and so on for ever. When it comes to rest, one is
 ; left. A cross runs along its lines and leaves others behind, until there are only crosses. Then they come in
-; curves, up to 666, and a counter that does not stop there.
+; curves, up to 666, and a counter that does not stop there. In the end flames go along the same curves and burn them, until one
+; flame is left.
 ;
 ; Every second pentagram has the other colour, so the picture is the same again as soon as each one is as big as the next
 ; one was, with the colours of the two kinds in each other's place. So 24 pictures are enough. A screen has room for two, in
@@ -45,6 +46,16 @@ LEGION_SHIFTED  equ     LEGION_PLACES+8192      ; the crosses
 LEGION_LINE     equ     16              ; for each line of a cross mask and planes 0 and 1, for 16 pixels and the next 16
 LEGION_CROSS    equ     12*LEGION_LINE  ; one place out of 16 for its first pixel
 LEGION_KIND     equ     16*LEGION_CROSS
+LEGION_SPARKS   equ     LEGION_SHIFTED+2*LEGION_KIND ; the flames that burn them, planes 2 and 3 of 16 pixels and the next 16
+LEGION_SPARK    equ     12*8            ; one place out of 16
+LEGION_STORE    equ     LEGION_SPARKS+2*16*LEGION_SPARK ; where the crosses of the curves are, 4 bytes each
+LEGION_STORED   equ     LEGION_CURVE*LEGION_HEADS*4 ; for one curve
+        ifgt    LEGION_STORE+LEGION_CURVES*LEGION_STORED-LEGION_MEMORY
+        fail    "no room for where the crosses are"
+        endc
+        ifgt    LEGION_CHAIN+LEGION_COUNTS+LEGION_DIGITS-8192
+        fail    "no room for the numbers of the counter"
+        endc
 
 LEGION_WIDTH    equ     320
 LEGION_HEIGHT   equ     200
@@ -650,11 +661,13 @@ legion_frame:
         subi.w  #2*LEGION_TURNING,d7
         beq.w   legion_unpack
         subq.w  #1,d7
-        beq.s   .shift
+        beq.w   legion_unpack_counter
         subq.w  #1,d7
-        bne.s   .nothing
-        moveq   #1,d7
-.shift: bra.w   legion_shift
+        cmpi.w  #2,d7
+        bcs.w   legion_shift
+        subq.w  #2,d7
+        cmpi.w  #2,d7
+        bcs.w   legion_kindle
 .nothing: rts
 .screens:
         moveq   #0,d0
@@ -686,16 +699,21 @@ legion_frame:
         addq.l  #4,a0
         bra.w   legion_clear
 .curves:
+        cmpi.w  #LEGION_BURNS,d7
+        bcc.w   legion_burn
         lea     legion_curves,a4
+        movea.l a5,a6
+        adda.l  #LEGION_STORE,a6
 .curve: move.w  d7,d0
         sub.w   (a4),d0
         bmi.s   .count                  ; the rest is still to come
         cmpi.w  #LEGION_CURVE,d0
         bcc.s   .over
-        movem.l d7/a4-a5,-(sp)
+        movem.l d7/a4-a6,-(sp)
         bsr.w   legion_fly
-        movem.l (sp)+,d7/a4-a5
+        movem.l (sp)+,d7/a4-a6
 .over:  lea     LEGION_CURVE_BYTES(a4),a4
+        lea     LEGION_STORED(a6),a6
         bra.s   .curve
 .count: bra.w   legion_count
 
@@ -812,7 +830,7 @@ legion_own_palette:                     ; a0 = it
 ; In legion_colours, in bytes:
 LEGION_DIMMED   equ     16*8
 LEGION_CROSSES  equ     24*8
-LEGION_CURVE_BYTES equ  20              ; for each of legion_curves
+LEGION_CURVE_BYTES equ  22              ; for each of legion_curves
 
 ; legion_copy: the pentagram that is left, onto a screen.
 ;
@@ -857,7 +875,8 @@ place   set     place+8
         dbra    d1,.next
         rts
 
-; legion_unpack: what the crosses need.
+; legion_unpack: where the crosses on the lines are. legion_unpack_counter: what the counter needs. Both in one frame are too
+; much.
 ;
 ; In:       a5.l  the effect's memory
 ; Changes:  d0-d2, a0-a3
@@ -871,6 +890,13 @@ legion_unpack:
         bsr.w   unpack
         lea     legion_swarm_sums(pc),a0
         bra.w   unpack_sums
+
+legion_unpack_counter:
+        lea     legion_counter_words,a0
+        movea.l a5,a1
+        adda.l  #LEGION_NUMBERS,a1
+        lea     legion_counter_bytes,a2
+        bra.w   unpack
 
 legion_swarm_sums:
         dc.l    effect_memory+LEGION_PLACES+LEGION_CHAIN-2*LEGION_CHAIN_SUMS-2
@@ -975,11 +1001,28 @@ legion_lay:
         bcs.s   .screen
         rts
 
-; legion_fly: one more cross for each part of a curve. It is that of a small circle that goes round on a big one.
-; 68,100 cycles, measured in Hatari.
+; legion_find: from the upper left corner of a cross, d0.w and d1.w, to where it is on a screen, d1.w, and how far it is shifted
+; there, times LEGION_CROSS, d0.w. Changes d2.
+legion_find macro
+        mulu.w  #SCREEN_LINE,d1
+        move.w  d0,d2
+        lsr.w   #4,d2
+        lsl.w   #3,d2
+        add.w   d2,d1
+        moveq   #15,d2
+        and.w   d2,d0
+        lsl.w   #6,d0
+        move.w  d0,d2
+        add.w   d0,d0
+        add.w   d2,d0
+        endm
+
+; legion_fly: one more cross for each part of a curve. It is that of a small circle that goes round on a big one. Where they are
+; is kept, for legion_burn. 68,500 cycles, measured in Hatari.
 ;
-; In:       a5.l  the effect's memory; a4 = the curve in legion_curves; d0.w  its frame; legion_screen
-; Changes:  d0-d7, a0-a4, a6
+; In:       a5.l  the effect's memory; a4 = the curve in legion_curves; a6 = where its places are kept; d0.w  its frame;
+;           legion_screen
+; Changes:  d0-d7, a0-a6
 ; Stack:    28 bytes beyond the return address
 ; Interrupts: safe with them on
 legion_fly:
@@ -1004,6 +1047,8 @@ legion_fly:
         move.l  8(a4),d1
         bsr.w   legion_times
         move.l  d1,legion_apart+4
+        mulu.w  #LEGION_HEADS*4,d7
+        lea     (a6,d7.w),a5            ; a5 = where the places are kept
         lea     12(a4),a6               ; a6 = the sizes
         movea.l legion_screen(pc),a4
         lea     vectors_sine,a2
@@ -1035,7 +1080,10 @@ legion_fly:
         addi.w  #LEGION_HEIGHT/2-6,d1
         move.w  #LEGION_WIDTH/2-4,d0
         sub.w   d2,d0
-        bsr.s   legion_stamp
+        legion_find
+        move.w  d1,(a5)+
+        move.w  d0,(a5)+
+        bsr.s   legion_put
         add.l   legion_apart(pc),d4
         add.l   legion_apart+4(pc),d5
         dbra    d7,.part
@@ -1056,25 +1104,16 @@ legion_times:
 ; legion_stamp: a cross.
 ;
 ; In:       d0.w, d1.w  its upper left corner; a3 = the crosses of its kind; a4.l  the screen
-; Changes:  d0-d3, a0-a1
+; Changes:  d0-d2, a0-a1
 ; Stack:    none beyond the return address
 ; Interrupts: safe with them on
 legion_stamp:
-        mulu.w  #SCREEN_LINE,d1
-        lea     (a4,d1.l),a0
-        move.w  d0,d1
-        lsr.w   #4,d1
-        lsl.w   #3,d1
-        adda.w  d1,a0
-        moveq   #15,d1
-        and.w   d1,d0
-        move.w  d0,d2
-        lsl.w   #6,d0
-        move.w  d0,d1
-        add.w   d0,d0
-        add.w   d1,d0                   ; times LEGION_CROSS
+        legion_find
+; legion_put: the same, in: d0.w, d1.w  as legion_find leaves them.
+legion_put:
+        lea     (a4,d1.w),a0
         lea     (a3,d0.w),a1
-        cmpi.w  #8,d2
+        cmpi.w  #8*LEGION_CROSS,d0
         bhi.w   .wide
 line    set     0
         rept    12
@@ -1101,7 +1140,240 @@ line    set     line+1
         endr
         rts
 
-; legion_count: the counter in the middle of the screen, in planes 2 and 3. It never gets shorter, so it covers the last one.
+; legion_burn: flames along the curves, where the crosses have come. In each frame every flame is one place further on. What was
+; drawn 8 frames ago on this screen goes, and the cross with it. 71,000 cycles in a frame in which two curves burn, 28,000 for the last flame, measured in Hatari.
+;
+; In:       a5.l  the effect's memory; d7.w  the frame; legion_screen
+; Changes:  d0-d7, a0-a4, a6
+; Stack:    8 bytes beyond the return address
+; Interrupts: safe with them on
+LEGION_STRIP    equ     (LEGION_HEIGHT-LEGION_HIGH)/2*SCREEN_LINE+6*8+4 ; planes 2 and 3 of the longest number
+legion_burn:
+        movea.l legion_screen(pc),a4
+; The counter gets shorter.
+        lea     LEGION_STRIP(a4),a0
+        moveq   #0,d0
+        moveq   #LEGION_HIGH-1,d1
+.strip:
+group   set     0
+        rept    8
+        move.l  d0,group(a0)
+group   set     group+8
+        endr
+        lea     SCREEN_LINE(a0),a0
+        dbra    d1,.strip
+
+        moveq   #LEGION_TURNING,d5
+        lea     legion_wash(pc),a6
+        bsr.w   legion_along
+; The last one has gone along the pentagram, 16 places in each frame, and takes 16 crosses from this screen.
+        move.w  d7,d6
+        subi.w  #LEGION_RUNS,d6
+        bmi.s   .embers
+        move.w  d6,d0
+        subq.w  #LEGION_TURNING,d0
+        bmi.s   .chain
+        bsr.w   legion_run
+        bsr.w   legion_wash
+.chain: move.w  d6,d5
+        subq.w  #LEGION_TURNING,d5
+        add.w   d5,d5                   ; d5.w  the first cross
+        moveq   #2*LEGION_TURNING-1,d4
+.cross: cmpi.w  #LEGION_CHAINED,d5
+        bcc.s   .none                   ; or it is before the first one
+        moveq   #LEGION_TURNING-1,d1
+        and.w   d7,d1
+        move.w  d5,d0
+        lsl.w   #3,d0
+        add.w   d1,d0
+        bsr.w   legion_placed
+        bsr.w   legion_wash
+.none:  addq.w  #1,d5
+        dbra    d4,.cross
+
+.embers:
+        movea.l a5,a3
+        adda.l  #LEGION_SPARKS,a3
+        btst    #2,d7
+        beq.s   .shape
+        lea     16*LEGION_SPARK(a3),a3
+.shape: moveq   #0,d5
+        lea     legion_spark(pc),a6
+        bsr.s   legion_along
+        move.w  d7,d0
+        subi.w  #LEGION_RUNS,d0
+        bmi.s   .counts
+        bsr.s   legion_run
+        bsr.w   legion_spark
+.counts:
+        cmpi.w  #LEGION_ALONE,d7
+        bcs.w   legion_count
+        rts
+
+; legion_along: do something with all flames on the curves.
+;
+; In:       a5.l  the effect's memory; a4.l  the screen; a6 = the routine, which gets d0 and d1 as from legion_find;
+;           d7.w  the frame; d5.w  how many frames ago
+; Changes:  d0-d4, d6, a0-a2, and what the routine changes
+; Stack:    4 bytes beyond the return address
+legion_along:
+        moveq   #0,d6                   ; d6.w  22 for each curve
+        move.l  a5,d3
+        addi.l  #LEGION_STORE,d3        ; d3.l  where its places are
+.curve: lea     legion_curves+LEGION_CURVE_BYTES-2,a2
+        move.w  d7,d4
+        sub.w   (a2,d6.w),d4
+        sub.w   d5,d4
+        cmpi.w  #LEGION_CURVE,d4
+        bcc.s   .next                   ; not yet, or not any more
+        mulu.w  #LEGION_HEADS*4,d4
+        movea.l d3,a2
+        adda.w  d4,a2
+        moveq   #LEGION_HEADS-1,d4
+.part:  move.w  (a2)+,d1
+        move.w  (a2)+,d0
+        jsr     (a6)
+        dbra    d4,.part
+.next:  addi.l  #LEGION_STORED,d3
+        addi.w  #LEGION_CURVE_BYTES,d6
+        cmpi.w  #LEGION_CURVES*LEGION_CURVE_BYTES,d6
+        bne.s   .curve
+        rts
+
+; legion_run: where the flame on the pentagram is. In: d0.w  its frame. Out: as legion_find. Changes d2, a0.
+; legion_placed: the same for a place, d0.w.
+legion_run:
+        lsl.w   #4,d0
+        cmpi.w  #LEGION_CHAINED*LEGION_TURNING,d0
+        bcs.s   legion_placed
+        move.w  #LEGION_CHAINED*LEGION_TURNING-1,d0
+legion_placed:
+        add.w   d0,d0
+        movea.l a5,a0
+        adda.l  #LEGION_PLACES,a0
+        adda.w  d0,a0
+        moveq   #0,d0
+        move.b  (a0)+,d0
+        moveq   #0,d1
+        move.b  (a0),d1
+        legion_find
+        rts
+
+; legion_wash: take away all that is where a cross is, or was.
+;
+; In:       d0.w, d1.w  as legion_find leaves them; a4.l  the screen
+; Changes:  d0-d2, a0-a1
+; Stack:    none beyond the return address
+legion_wash:
+        lea     (a4,d1.w),a0
+        lsr.w   #4,d0                   ; 12 bytes for each place
+        lea     legion_holes(pc),a1
+        adda.w  d0,a1
+        cmpi.w  #8*LEGION_CROSS/16,d0
+        bhi.s   .wide
+        move.l  (a1),d0
+line    set     0
+        rept    12
+        and.l   d0,line*SCREEN_LINE(a0)
+        and.l   d0,line*SCREEN_LINE+4(a0)
+line    set     line+1
+        endr
+        rts
+.wide:  move.l  (a1)+,d0
+        move.l  (a1),d1
+line    set     0
+        rept    12
+        and.l   d0,line*SCREEN_LINE(a0)
+        and.l   d0,line*SCREEN_LINE+4(a0)
+        and.l   d1,line*SCREEN_LINE+8(a0)
+        and.l   d1,line*SCREEN_LINE+12(a0)
+line    set     line+1
+        endr
+        rts
+; What is left of 16 pixels, for two planes, and of the next 16.
+legion_holes:
+place   set     0
+        rept    16
+hole    set     $ff<<(24-place)          ; not $ff000000>>place: that keeps the sign
+        dc.w    ~(hole>>16)&$ffff,~(hole>>16)&$ffff
+        dc.w    ~hole&$ffff,~hole&$ffff
+        dc.l    0
+place   set     place+1
+        endr
+
+; legion_spark: a flame, in planes 2 and 3.
+;
+; In:       d0.w, d1.w  as legion_find leaves them; a3 = its picture in 16 places; a4.l  the screen
+; Changes:  d0, a0-a1
+; Stack:    none beyond the return address
+legion_spark:
+        lea     4(a4,d1.w),a0
+        lsr.w   #1,d0
+        lea     (a3,d0.w),a1
+        cmpi.w  #8*LEGION_SPARK,d0
+        bhi.s   .wide
+line    set     0
+        rept    12
+        move.l  (a1)+,d0
+        or.l    d0,line*SCREEN_LINE(a0)
+        addq.l  #4,a1
+line    set     line+1
+        endr
+        rts
+.wide:
+line    set     0
+        rept    12
+        move.l  (a1)+,d0
+        or.l    d0,line*SCREEN_LINE(a0)
+        move.l  (a1)+,d0
+        or.l    d0,line*SCREEN_LINE+8(a0)
+line    set     line+1
+        endr
+        rts
+
+; legion_kindle: a flame in all 16 places. 33,000 cycles, measured in Hatari. One of the two in a frame.
+;
+; In:       a5.l  the effect's memory; d7.w  which one, 0 or 1
+; Changes:  d0-d1, d5-d7, a0-a2
+; Stack:    none beyond the return address
+; Interrupts: safe with them on
+legion_kindle:
+        lea     legion_embers,a0
+        movea.l a5,a1
+        adda.l  #LEGION_SPARKS,a1
+        tst.w   d7
+        beq.s   .first
+        lea     2*12(a0),a0
+        lea     16*LEGION_SPARK(a1),a1
+.first: moveq   #0,d6
+.place: movea.l a0,a2
+        moveq   #12-1,d5
+.line:  move.w  (a2)+,d0                ; a byte for each plane
+        move.w  d0,d1
+        andi.w  #$ff00,d0
+        swap    d0
+        clr.w   d0
+        lsr.l   d6,d0
+        lsl.w   #8,d1
+        swap    d1
+        clr.w   d1
+        lsr.l   d6,d1
+        swap    d0
+        move.w  d0,(a1)+
+        swap    d1
+        move.w  d1,(a1)+
+        swap    d0
+        move.w  d0,(a1)+
+        swap    d1
+        move.w  d1,(a1)+
+        dbra    d5,.line
+        addq.w  #1,d6
+        cmpi.w  #16,d6
+        bne.s   .place
+        rts
+
+; legion_count: the counter in the middle of the screen, in planes 2 and 3. It covers the last one, unless it gets shorter:
+; legion_burn takes that away.
 ;
 ; In:       a5.l  the effect's memory; d7.w  the frame; legion_screen
 ; Changes:  d0-d7, a0-a3
@@ -1109,10 +1381,7 @@ line    set     line+1
 ; Interrupts: safe with them on
 LEGION_COLUMNS  equ     2*LEGION_HIGH   ; bytes of 8 pixels of a digit
 legion_count:
-        cmpi.w  #LEGION_ENDS,d7
-        bls.s   .goes
-        move.w  #LEGION_ENDS,d7
-.goes:  subi.w  #LEGION_SAYS,d7
+        subi.w  #LEGION_SAYS,d7
         add.w   d7,d7
         add.w   d7,d7
         movea.l a5,a3
