@@ -35,6 +35,7 @@ import {
   tunnelView,
 } from '../graphics/tunnel.ts';
 import { crashEase, crashGreys, crashLoom, crashOrders, crashSprites, crashTones } from '../graphics/crash.ts';
+import { encodeLand, landColours, landEyes, landLimits, landPatterns, landRays, landRows, landSky } from '../graphics/land.ts';
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
 import { loadingTable } from '../graphics/loading.ts';
@@ -89,6 +90,14 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'crash.spr': crashSprites,
   'crash.ton': crashTones,
   'crash.wrd': () => pack(crashLoom()).words,
+  'land.eye': landEyes,
+  'land.lim': landLimits,
+  'land.map': encodeLand,
+  'land.pal': landColours,
+  'land.pat': landPatterns,
+  'land.ray': landRays,
+  'land.row': landRows,
+  'land.sky': landSky,
   'solid.brk': solidBreaks,
   'solid.lit': solidLights,
   'solid.txt': encodeSolidText,
