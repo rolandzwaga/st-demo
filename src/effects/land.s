@@ -101,16 +101,6 @@ LAND_LIMITS     equ     $180            ; and for each step the height, and what
 LAND_LIMIT_ROW  equ     2*(LAND_ROWS+1)
 LAND_LOW_BYTES  equ     LAND_LIMITS+LAND_STEPS*LAND_LIMIT_ROW
 
-; The timer that counts lines. The Concise Atari ST Reference Guide, 1.24 and 1.26, and "Interrupts,
-; rasters, borders and other stuff" by Stefan Posthuma, ST NEWS volume 4 issue 3.
-mfp_enable_a    equ     $fffffa07
-mfp_service_a   equ     $fffffa0f
-timer_b_control equ     $fffffa1b
-timer_b_data    equ     $fffffa21
-timer_b_vector  equ     $120
-TIMER_B_BIT     equ     0
-COUNT_LINES     equ     8
-
 effect_land:
         dc.l    land_init
         dc.l    land_frame

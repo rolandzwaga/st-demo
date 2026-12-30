@@ -18,6 +18,7 @@
     "measure": "node tools/measure/cli.ts",
     "convert": "node tools/graphics/cli.ts",
     "sculpt": "node tools/face/cli.ts",
+    "sculpt:ending": "node tools/ending/cli.ts",
     "sculpt:procession": "node tools/procession/cli.ts",
     "sculpt:wall": "node tools/wall/cli.ts",
     "check": "tsc --noEmit",

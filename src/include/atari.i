@@ -34,6 +34,16 @@ PORT_A_DRIVES   equ     %00000110       ; 0 selects drive A (bit 1), B (bit 2)
 mfp_mask_a      equ     $fffffa13       ; .b  1 lets an interrupt through: timers A, B
 mfp_mask_b      equ     $fffffa15       ; .b  the same: timers C, D, keyboard, ...
 
+; Timer B, which counts lines. The Concise Atari ST Reference Guide, 1.24 and 1.26, and "Interrupts,
+; rasters, borders and other stuff" by Stefan Posthuma, ST NEWS volume 4 issue 3.
+mfp_enable_a    equ     $fffffa07
+mfp_service_a   equ     $fffffa0f
+timer_b_control equ     $fffffa1b
+timer_b_data    equ     $fffffa21
+timer_b_vector  equ     $120
+TIMER_B_BIT     equ     0
+COUNT_LINES     equ     8
+
 hbl_vector      equ     $68             ; .l  level 2 autovector, horizontal blank
 vbl_vector      equ     $70             ; .l  level 4 autovector, vertical blank
 

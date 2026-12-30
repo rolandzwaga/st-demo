@@ -42,6 +42,7 @@ import { crashEase, crashGreys, crashLoom, crashOrders, crashSprites, crashTones
 import {
   legionChain, legionColours, legionCounts, legionCross, legionCurves, legionDigits, legionEmbers, legionSizes, legionWay, legionZoom,
 } from '../graphics/legion.ts';
+import { lakeArt, lakeNumbers, lakeTables } from '../graphics/lake.ts';
 import { landColours, landDistances, landGlows, landLooks, landMaterials, landWaves } from '../graphics/land.ts';
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
@@ -189,6 +190,7 @@ const keptStreams = once(() => keep({
   HANDS: packedStill(wallParts('hands')),
   SCREAM: packedStill(wallParts('scream')),
   MONKS: packedMonks(),
+  LAKE: [Buffer.concat(lakeArt()), Buffer.concat(Object.values(lakeTables()))].map((part) => pack(part)),
 }));
 
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
@@ -215,6 +217,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = Object.fromEntrie
   'crash.spr': crashSprites,
   'crash.ton': crashTones,
   'crash.wrd': () => pack(crashLoom()).words,
+  'lake.i': () => constants(lakeNumbers()),
   'land.dis': landDistances,
   'land.glo': landGlows,
   'land.lok': landLooks,
