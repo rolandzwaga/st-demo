@@ -34,8 +34,8 @@ With an original TOS 1.00 or 1.04 UK, also in Hatari, all of this is earlier (ei
 the loading screen is there at 248 to 262, everything is loaded at 526 to 542, and the first effect
 comes at 673 to 687. Before the first sector of each side was left empty ("One turn for each side",
 below), each side took these ROMs two turns, and the first effect came at 927 to 942. All this was with 269
-sectors. There are 408 now, as the music has samples and a voice, and the demo two more parts: seventeen more sides. In Hatari with EmuTOS
-everything is loaded at 877, the demo has the interrupts at about 995, and the first effect comes at 1,065.
+sectors. There are 413 now, as the music has samples and a voice, and the demo three more parts: eighteen more sides. In Hatari with EmuTOS
+and 408 sectors everything is loaded at 877, the demo has the interrupts at about 995, and the first effect comes at 1,065.
 
 The white screen is not ours to change. Until the ROM calls the boot sector, none of our
 code is in the machine. On a real ST it is the ROM that shows it too.

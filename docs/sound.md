@@ -204,6 +204,10 @@ of the melody for as long. It is louder the more noise there is in the picture, 
 left, and in every frame it is another noise, from a hiss to a rumble. Bass and drums go on. All of it is in the tune
 (`received` in `tools/sound/dubstep.ts`), which knows from `breaks` in `tools/graphics/vectors.ts` when it has to be, so it takes no time.
 
+**A way round.** In the landscape (`effects.md`) the tune does not go on to the first drop. After the voice `land_vbl` puts another
+address into `music_next`: bars 42 to 45 come first, which have drums and lead to the second drop, and then bars 8 to 11 once more, with the
+voice at their end. So the drop is promised twice. That is 683 frames.
+
 **The crash.** When the demo pretends to crash (`effects.md`), nobody calls `music_tick` any more, so the chip goes on with
 what it had, as it does when a program dies. Each frame's registers have the address of the next one with them, so the tune can go on
 anywhere: `crash_vbl` puts another address into `music_next`. It plays bars 4 to 10 again, which lead up to the first drop, and then

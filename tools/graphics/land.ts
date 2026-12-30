@@ -1,19 +1,19 @@
 /**
- * The landscape of src/experiments/land_test.s: its map, its tables, and a model of the program with the same whole
- * numbers. For each column of the picture the program walks away from the eye over a map of heights, and draws what
- * is higher than all that was there before. Pure.
+ * The landscape of src/effects/land.s: a model of the program with the same whole numbers, and the little that the
+ * program does not work out by itself. For each column of the picture the program walks away from the eye over a map of
+ * heights, and draws what is higher than all that was there before. The map it makes first. Pure.
  */
 
+import { frameOfBar } from '../sound/dubstep.ts';
 import { encodeTable } from './tables.ts';
 
 /** The map: a word for each place, the height and what is there. It repeats itself in both directions. */
 export const land = { width: 256, length: 256, beyond: 128 } as const;
 /** The picture: blocks of 4 pixels by 2 lines. The horizon is in row `horizon`. A height of `units` is as much as a step ahead. */
-export const view = { columns: 80, rows: 60, horizon: 22, top: 40, wide: 220, high: 50, eye: 58, units: 3 } as const;
+export const view = { columns: 80, rows: 60, horizon: 22, top: 40, high: 50, eye: 58, units: 3 } as const;
 /** How far away the program looks. The further, the longer its steps. */
 export const distances: readonly number[] = [
-  ...Array.from({ length: 6 }, (_, step) => 21 + 2 * step),
-  ...Array.from({ length: 10 }, (_, step) => 33 + 2 * step),
+  ...Array.from({ length: 16 }, (_, step) => 21 + 2 * step),
   ...Array.from({ length: 9 }, (_, step) => 54 + 6 * step),
 ];
 /** For so many steps two columns look the same way: there a place in the map is wider than a column. */
@@ -21,30 +21,84 @@ export const shared = 6;
 /** The steps from which it looks darker. */
 export const bands = [0, 8, 16] as const;
 const bandAt = (step: number): number => bands.filter((first) => first <= step).length - 1;
-
 /** Rays that the eye can look along, one for each pixel, so that it can turn smoothly. */
 export const rays = 320 + 160;
 
-const mix = (from: number, to: number, part: number): number => from + (to - from) * part;
-const smooth = (part: number): number => { const p = Math.min(1, Math.max(0, part)); return p * p * (3 - 2 * p); };
-const hash = (x: number, y: number, seed: number): number => {
-  const a = Math.imul(x * 374761393 + y * 668265263 + seed * 1442695041, 1274126177);
-  return (((a ^ (a >>> 13)) >>> 0) % 4096) / 4096;
+const word = (value: number): number => (value << 16) >> 16;
+const limited = (value: number, least: number, most: number): number => Math.min(most, Math.max(least, value));
+/** The sine of vectors.s: 1,024 to a turn, 16,384 is 1. */
+const sineAt = (index: number): number => Math.round(16384 * Math.sin((2 * Math.PI * (index & 1023)) / 1024));
+
+// When the flight is.
+
+/** Its share of the sequence, with the change to it. As much is added to the tune. */
+export const landFrames = 683;
+/**
+ * Where the drop would come, the tune goes on with the bars with drums before the second drop, and then with those that
+ * lead to the first one again.
+ */
+export const landTune = { leaves: frameOfBar(12), to: frameOfBar(42), returns: frameOfBar(46), again: frameOfBar(8) } as const;
+
+// The mountains: one patch of 128 x 128 places, which is laid along both banks of the river.
+
+const patch = 128;
+/** The random numbers of the program. */
+const randomWords = () => {
+  let [one, other] = [0x5afec0de, 0x13579bdf];
+  return (): number => {
+    one = (((one << 5) | (one >>> 27)) + other) | 0;
+    other ^= one;
+    return word(one);
+  };
 };
-/** Noise with hills that wide, which repeats as the map does. */
-const noise = (x: number, y: number, wide: number, long: number, seed: number): number => {
-  const [cx, cy] = [Math.floor(x / wide), Math.floor(y / long)];
-  const [px, py] = [smooth(x / wide - cx), smooth(y / long - cy)];
-  const at = (ix: number, iy: number): number => hash(ix % (land.width / wide), iy % (land.length / long), seed);
-  return mix(mix(at(cx, cy), at(cx + 1, cy), px), mix(at(cx, cy + 1), at(cx + 1, cy + 1), px), py);
+/**
+ * Halfway between two heights is their average and something by chance, less and less the nearer they are to each
+ * other. The patch continues on its other side.
+ */
+export const fractal = (): Int16Array => {
+  const next = randomWords();
+  const heights = new Int16Array(patch * patch);
+  const at = (x: number, y: number): number => (y % patch) * patch + (x % patch);
+  const between = (one: number, other: number, less: number | undefined): number =>
+    ((heights[one] ?? 0) >> 1) + ((heights[other] ?? 0) >> 1) + (less === undefined ? 0 : next() >> less);
+  const across = (wide: number, long: number, less?: number): void => {
+    for (let y = 0; y < patch; y += long) {
+      for (let x = 0; x < patch; x += wide) heights[at(x + wide / 2, y)] = between(at(x, y), at(x + wide, y), less);
+    }
+  };
+  const along = (wide: number, long: number, less?: number): void => {
+    for (let y = 0; y < patch; y += long) {
+      for (let x = 0; x < patch; x += wide) heights[at(x, y + long / 2)] = between(at(x, y), at(x, y + long), less);
+    }
+  };
+  for (let y = 0; y < patch; y += 32) for (let x = 0; x < patch; x += 64) heights[at(x, y)] = next();
+  across(64, 32, 1);
+  [32, 16, 8, 4, 2].forEach((size, index) => {
+    const less = size === 2 ? undefined : index + 2;
+    across(size, size, less);
+    along(size / 2, size, less);
+  });
+  return heights;
+};
+/** 0 to 63, with a sharp ridge where the fractal goes through 0. */
+export const ridgeOf = (value: number): number => {
+  const byte = value >> 8;
+  const down = 127 - (byte < 0 ? ~byte : byte);
+  return (down * down) >> 8;
+};
+/** The light on a place, 0 to 7: more if it rises away from the eye, or to the left. */
+export const lightOf = (difference: number): number => limited(3 + ((difference + 4) >> 3), 0, 7);
+/** For each place 64 times: its light times 64, and its height. */
+export const mountains = (): Int16Array => {
+  const heights = Array.from(fractal(), ridgeOf);
+  const size = patch * patch;
+  return Int16Array.from(heights, (height, index) => {
+    const [behind, before] = [heights[(index + patch - 2) % size] ?? 0, heights[(index - patch + 2 + size) % size] ?? 0];
+    return (lightOf(behind - before) * 64 + height) * 64;
+  });
 };
 
-/** The middle of the river. */
-export const riverAt = (row: number): number => {
-  const turn = (2 * Math.PI * row) / land.length;
-  return 128 + 34 * Math.sin(turn) + 14 * Math.sin(3 * turn + 1);
-};
-const wrap = (value: number, size: number): number => ((value % size) + size) % size;
+// The river, and how the mountains rise from it.
 
 /**
  * What a place is made of. 0 is the sky, which is not in the map; then 5 of lava, its crust, and 14 kinds of rock:
@@ -55,32 +109,85 @@ export const kinds = 21;
 const [lava, crusted, rock, lit] = [1, 6, 7, 14] as const;
 type Place = { readonly height: number; readonly kind: number };
 
-const groundAt = (x: number, y: number): { readonly height: number; readonly shore: number } => {
-  const away = Math.abs(wrap(x - riverAt(y) + 128, 256) - 128);
-  const shore = away - 11 - 7 * noise(x, y, 16, 16, 1);
-  const ridge = 1 - Math.abs(2 * noise(x, y, 64, 32, 2) - 1);
-  const small = 1 - Math.abs(2 * noise(x, y, 16, 8, 3) - 1);
-  const tiny = noise(x, y, 8, 4, 4);
-  const mountain = 14 + 74 * ridge * ridge + 30 * small * ridge + 8 * tiny;
-  return { height: shore <= 0 ? 0 : 2 + smooth(shore / 52) * mountain + 4 * tiny * smooth(shore / 8), shore };
+/** The middle of the river. */
+export const riverAt = (row: number): number => {
+  const turn = 4 * (row % land.length);
+  return 128 + ((34 * sineAt(turn) + 14 * sineAt(3 * turn + 163) + 8192) >> 14);
 };
+/** So many places of the river are lava in every row. */
+export const riverWidth = 22;
+/** Steps of two places away from there: the first three are the bank, then it takes 26 until the mountains have their full height. */
+export const banks = { steps: 32, edge: 3, rising: 26, inShade: 24 } as const;
+/** How much of its height a mountain has after so many steps, 256 is all of it: slowly, then fast, then slowly. */
+export const risen: readonly number[] = Array.from({ length: banks.rising }, (_, index) =>
+  Math.floor((64 * (index + 1) ** 2 * (39 - index - 1)) / 2197));
+/** How much the lava shines on a step, 0 to 6; 7 is crust, and 8 is lava. */
+export const glows: readonly number[] = [8, 8, 7, 6, 5, 5, 4, 4, 3, 3, 2, 2, 2, 1, 1, 1, ...Array.from({ length: 16 }, () => 0)];
+/** The kind of a place by that and its light. */
+export const kindOf = (glow: number, light: number): number => {
+  if (glow === 8) return lava;
+  if (glow === 7) return crusted;
+  const warm = glow + ((light - 3) >> 1);
+  if (warm <= 0) return rock + Math.min(6, light);
+  if (warm >= 6) return lit + 6;
+  return lit + 2 * Math.min(2, (warm - 1) >> 1) + (light > 3 ? 1 : 0);
+};
+/** A place of a mountain, so many steps from the river. The left bank has more light than the right one. */
+export const wallAt = (isLeft: boolean, mountain: number, step: number): Place => {
+  const [light, height] = [mountain >> 12, (mountain >> 6) & 63];
+  const away = step - banks.edge;
+  const side = away >= 0 && away < banks.inShade ? (isLeft ? 1 : -1) : 0;
+  const kind = kindOf(glows[step] ?? 0, limited(light + (height >> 4) - 1 + side, 0, 7));
+  if (away < 0) return { height: 0, kind };
+  const part = risen[Math.min(banks.rising - 1, away)] ?? 0;
+  return { height: (512 + 14 * part + height * ((455 * part) >> 8)) >> 8, kind };
+};
+/** Where the waves of the lava are in a column of the river, and in a row. */
+export const waves = {
+  column: (column: number): number =>
+    Math.abs(column - riverWidth / 2) + (column >> 1) + 5 + Math.round(5 * Math.sin((2 * Math.PI * column) / 16)),
+  row: (row: number): number => (4 * row + 5 + Math.round(5 * Math.sin((2 * Math.PI * row) / 32))) & 31,
+};
+/** The lava: 5 colours, one after the other, bent by the heights of the mountains, which are not there. */
+export const lavaAt = (mountain: number, column: number, row: number): Place => {
+  const at = ((mountain >> 6) & 63) * 32 + waves.column(column) + waves.row(row);
+  const [height, wave] = [at >> 5, at & 31];
+  return { height: 0, kind: height <= 2 ? crusted : lava + Math.floor((((wave + (height >> 1)) & 31) * 5) / 32) };
+};
+
+/** So many places on each side are beyond the last step of the bank. A few too many, as the river winds. */
+const beyond = 64;
+/**
+ * The map, row by row from the left bank to the right one. A row that goes beyond the map's edge goes on in the next
+ * row, for the program as well as here. The mountains on the right are those from the other half of the patch.
+ */
 export const landMap = (): readonly Place[] => {
-  const grounds = Array.from({ length: land.width * land.length }, (_, at) => groundAt(at % land.width, Math.floor(at / land.width)));
-  const heightAt = (x: number, y: number): number => grounds[wrap(y, land.length) * land.width + wrap(x, land.width)]?.height ?? 0;
-  return grounds.map(({ height, shore }, at) => {
-    const [x, y] = [at % land.width, Math.floor(at / land.width)];
-    if (shore <= 0) {
-      const crust = noise(x, y, 8, 8, 5) + 0.5 * noise(x, y, 4, 4, 6);
-      const phase = Math.floor(5 * (y / 8 + noise(x, y, 16, 16, 7) * 2)) % 5;
-      return { height: 0, kind: crust > 1.02 ? crusted : lava + phase };
-    }
-    const slope = heightAt(x - 2, y) - heightAt(x + 2, y) + 0.6 * (heightAt(x, y + 2) - heightAt(x, y - 1));
-    const light = 2.2 + slope * 0.16 + height * 0.025;
-    const glow = 5.6 * Math.exp(-shore / 11) + 1.2 * noise(x, y, 8, 8, 9) - 0.6;
-    const level = (value: number, most: number): number => Math.min(most, Math.max(0, Math.round(value)));
-    const kind = glow < 0.75 ? rock + level(light, 6) : glow > 4 ? lit + 6 : lit + 2 * level(glow - 1.25, 2) + (light > 2.6 ? 1 : 0);
-    return { height: Math.min(127, Math.round(height)), kind };
+  const patchAt = mountains();
+  const map = Array.from({ length: land.width * land.length }, (): Place => ({ height: 0, kind: crusted }));
+  const last = banks.steps - 4;
+  Array.from({ length: land.length }, (_, row) => row).forEach((row) => {
+    const middle = beyond + 2 * last;
+    const start = row * land.width + riverAt(row) - riverWidth / 2 - middle;
+    const left = row * patch + (row < patch ? 0 : patch / 2);
+    const right = left + middle + riverWidth + 63 * patch;
+    const mountain = (index: number): number => patchAt[index % (patch * patch)] ?? 0;
+    const [leftEdge, rightEdge] = [left, right].map((index) => (mountain(index) >> 10) & 3);
+    const put = (index: number, place: Place): void => {
+      map[(start + index + map.length) % map.length] = place;
+    };
+    Array.from({ length: middle }, (_, index) => index).forEach((index) => {
+      const step = Math.min(last, Math.ceil((middle - index) / 2));
+      put(index, wallAt(true, mountain(left + index), step + (leftEdge ?? 0)));
+    });
+    Array.from({ length: riverWidth }, (_, index) => index).forEach((index) => {
+      put(middle + index, lavaAt(mountain(left + middle + index), index, row));
+    });
+    Array.from({ length: middle }, (_, index) => index).forEach((index) => {
+      const step = Math.min(last, 1 + (index >> 1));
+      put(middle + riverWidth + index, wallAt(false, mountain(right + index), step + (rightEdge ?? 0)));
+    });
   });
+  return map;
 };
 
 /** Colour 0 is black, and the border. 1 is the sky, another one every 4 lines. 10 to 14 are the lava, which flows as they move on. */
@@ -123,23 +230,27 @@ export const looks: readonly (readonly (readonly [number, number])[])[] = bands.
 /** Where the eye is in a picture: its place in the map, and the ray in the middle of the picture. */
 export type Eye = { readonly row: number; readonly x: number; readonly ray: number };
 export const eyeAt = (picture: number): Eye => {
-  const row = wrap(picture, land.length);
-  const [here, there] = [riverAt(row), riverAt(row + 34)];
-  const x = Math.round(mix(here, there, 0.3));
-  // Half a unit across for each unit ahead.
-  const angle = Math.atan2((there - here) * 0.5, 34);
-  return { row, x: wrap(x, land.width), ray: Math.round(Math.min(80, Math.max(-80, angle * view.wide * 0.8))) };
+  const row = picture % land.length;
+  const here = riverAt(row);
+  const ahead = riverAt(row + 34) - here;
+  return { row, x: here + ((ahead * 5) >> 4), ray: limited((ahead * 5) >> 1, -rays / 6, rays / 6) };
 };
 
 /** Words in the map from the eye to where a ray is after a step. */
 export const reachAt = (ray: number, step: number): number => {
-  const angle = (ray - rays / 2) / view.wide;
+  // 190/256 of an index of the sine for each ray.
+  const angle = (ray - rays / 2) * 190;
+  const fine = (index: number): number => sineAt(index) + (((sineAt(index + 1) - sineAt(index)) * (angle & 255)) >> 8);
+  const [across, along] = [fine(angle >> 8), fine((angle >> 8) + 256)];
   const away = distances[step] ?? 0;
-  return Math.round(away * Math.cos(angle)) * land.width + Math.round(2 * away * Math.sin(angle));
+  // Half a unit across for each unit ahead. Rounded to the nearest place.
+  return ((along * 1024 * away + 2 ** 23) >> 24) * land.width + ((across * 8 * away + 2 ** 15) >> 16);
 };
 /** The row in which something that high is seen from so far. */
-export const rowAt = (height: number, step: number): number =>
-  Math.min(view.rows, Math.max(0, view.horizon - Math.floor(((height - view.eye) * view.high) / (view.units * (distances[step] ?? 1)))));
+export const rowAt = (height: number, step: number): number => {
+  const steep = Math.floor((view.high * 65536) / view.units / (distances[step] ?? 1));
+  return limited(view.horizon - (((height - view.eye) * steep) >> 16), 0, view.rows);
+};
 
 /** Spans of a column from the bottom up: the row in which each begins, and its two colours. */
 type Span = { readonly row: number; readonly pair: readonly [number, number] };
@@ -149,7 +260,7 @@ export const columnAt = (map: readonly Place[], eye: Eye, column: number): reado
   let row: number = view.rows;
   return distances.flatMap((_, step): readonly Span[] => {
     const ray = step < shared ? rayOf(column & ~1) + 2 : rayOf(column);
-    const place = map[wrap(base + reachAt(ray, step), land.width * land.length)] ?? { height: 0, kind: 0 };
+    const place = map[(base + reachAt(ray, step)) % (land.width * land.length)] ?? { height: 0, kind: 0 };
     const next = rowAt(place.height, step);
     if (next >= row) return [];
     row = next;
@@ -209,8 +320,8 @@ export const landRays = (): Buffer =>
       return 2 * (reachAt(ray, step) - (step === 0 || step === shared ? 0 : reachAt(ray, step - 1)));
     },
   });
-/** Where src/experiments/land_test.s notes what changes in which row. A word is enough for an address up to $7FFF. */
-export const landChanges = 0x3000;
+/** Where src/effects/land.s notes what changes in which row. A word is enough for an address up to $7FFF. */
+export const landChanges = 0x1000;
 /** For each step and row the height, and what is there, that is just not seen above it. */
 export const landLimits = (): Buffer =>
   encodeTable({
@@ -233,17 +344,33 @@ export const encodeLand = (): Buffer => {
   const map = landMap();
   return encodeTable({ entry: 'word', length: map.length, valueAt: (index) => (map[index]?.height ?? 0) * 256 + (map[index]?.kind ?? 0) * 2 });
 };
-/** For each picture 8 bytes: a long with the eye's place in the map, a word with the ray at the left edge, and nothing. */
-export const landEyes = (): Buffer => {
-  const eyes = Array.from({ length: land.length }, (_, picture) => eyeAt(picture));
-  const words = eyes.flatMap(({ row, x, ray }) => {
-    const place = 2 * (row * land.width + x);
-    return [place >> 16, ((place & 0xffff) << 16) >> 16, (rays / 2 + ray - 158) * 2 * distances.length, 0];
-  });
-  return encodeTable({ entry: 'word', length: words.length, valueAt: (index) => words[index] ?? 0 });
-};
-/** The sky's colours, black for what is below, and the end. */
-export const landSky = (): Buffer =>
-  encodeTable({ entry: 'word', length: skyBands + 2, valueAt: (index) => (index < skyBands ? skyAt(4 * index) : index === skyBands ? 0 : -1) });
-/** The palette, and the lava's colours twice, so that five of them can be taken from each. */
-export const landColours = (): Buffer => encodeTable({ entry: 'word', length: 26, valueAt: (index) => landPalette[index < 16 ? index : 10 + ((index - 16) % 5)] ?? 0 });
+
+// What the program does not work out: src/effects/land.s and land_data.s.
+
+const bytes = (values: readonly number[]): Buffer =>
+  encodeTable({ entry: 'byte', length: values.length + (values.length % 2), valueAt: (index) => values[index] ?? 0 });
+const words = (values: readonly number[]): Buffer =>
+  encodeTable({ entry: 'word', length: values.length, valueAt: (index) => values[index] ?? 0 });
+
+/** The palette; the lava's colours twice, so that five of them can be taken from each; the sky's, black below it, and the end. */
+export const landColours = (): Buffer =>
+  words([
+    ...landPalette,
+    ...Array.from({ length: 10 }, (_, index) => landPalette[10 + (index % 5)] ?? 0),
+    ...Array.from({ length: skyBands }, (_, band) => skyAt(4 * band)),
+    0, 0,
+  ]);
+/** For each look its two colours. */
+export const landLooks = (): Buffer => Buffer.from([...allLooks.map(([one, other]) => one * 16 + other), 0]);
+export const landDistances = (): Buffer => bytes(distances);
+/** For each step from the river 8 times how much the lava shines there. */
+export const landGlows = (): Buffer => bytes(glows.map((glow) => 8 * glow));
+/** For each of that, and each light, twice the kind. */
+export const landMaterials = (): Buffer =>
+  bytes(Array.from({ length: 9 * 8 }, (_, index) => 2 * kindOf(Math.floor(index / 8), index % 8)));
+/** Where the waves of the lava are: a word for each column of the river, a byte for each of 32 rows, all times 2. */
+export const landWaves = (): Buffer =>
+  Buffer.concat([
+    words(Array.from({ length: riverWidth }, (_, column) => 2 * waves.column(column))),
+    bytes(Array.from({ length: 32 }, (_, row) => 2 * waves.row(row))),
+  ]);

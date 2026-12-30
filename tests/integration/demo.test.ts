@@ -19,6 +19,10 @@ import { checkGolden } from '../../tools/frames/golden.ts';
 import { decodePng } from '../../tools/frames/png.ts';
 import { crossProgram, crossTimes, starsWithCross } from '../../tools/graphics/cross.ts';
 import { faded, fullLevel, levelAt } from '../../tools/graphics/fade.ts';
+import {
+  distances, encodeLand, flowed, landChanges, landFrames, landLimits, landMap, landPatterns, landPicture, landRays, landRows, landTune, lavaFrames, skyAt,
+  skyColour, view,
+} from '../../tools/graphics/land.ts';
 import { litPalette } from '../../tools/graphics/lights.ts';
 import { bloodHeights, levelOfLine, withBlood } from '../../tools/graphics/loading.ts';
 import { allOpen, displayedColumns, displayedLines, lineBytes, normal, visible } from '../../tools/graphics/overscan.ts';
@@ -52,8 +56,8 @@ const goldenOf = (name: string): string =>
 /** When the title begins to prepare itself, or a little later, in frames since the demo took the interrupts. */
 const begin = 57;
 
-/** A round is longer than the tune, which stands still during the crash, and then plays a part of itself again. */
-const round = dubstep.frames.length + crashFrames;
+/** A round is longer than the tune, which goes a way round in the landscape, and stands still during the crash. */
+const round = dubstep.frames.length + landFrames + crashFrames;
 
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
@@ -61,11 +65,12 @@ const round = dubstep.frames.length + crashFrames;
  */
 const parts = {
   title: { from: begin + 600, entry: 0, frame: 591 },
-  tunnel: { from: begin + 1210, entry: 1, frame: 230 },
-  starTunnel: { from: begin + 1911, entry: 2, frame: 247 },
-  stars: { from: begin + 2695, entry: 3, frame: 346 },
-  solid: { from: begin + 3735, entry: 4, frame: 203 },
-  plasma: { from: begin + 4234 + crashFrames, entry: 5, frame: 183 },
+  land: { from: begin + 1300, entry: 1, frame: 319 },
+  tunnel: { from: begin + 1210 + landFrames, entry: 2, frame: 230 },
+  starTunnel: { from: begin + 1911 + landFrames, entry: 3, frame: 247 },
+  stars: { from: begin + 2695 + landFrames, entry: 4, frame: 346 },
+  solid: { from: begin + 3735 + landFrames, entry: 5, frame: 203 },
+  plasma: { from: begin + 4234 + landFrames + crashFrames, entry: 6, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -327,6 +332,89 @@ const actionAt = (name: string, frame: number): FrameAction => ({
   debuggerCommands: stateCommands(),
 });
 
+test('the landscape is worked out while the voice speaks, and is what the model of it says', async () => {
+  // Where the map is, and the tables behind the two screens: the equates in src/effects/land.s.
+  const memory = addressOf('tune') + dubstep.frames.length * 32;
+  const map = encodeLand();
+  const tables = memory + (map.length * 3) / 2 + 2 * 32000;
+  const [patterns, places, ways] = [landPatterns(), landRows(), landRays()];
+  type Table = { readonly name: string; readonly at: number; readonly expected: Buffer; readonly isUsed?: (at: number) => boolean };
+  const all: readonly Table[] = [
+    { name: 'map', at: memory, expected: map },
+    { name: 'again', at: memory + map.length, expected: map.subarray(0, map.length / 2) },
+    // Between what is used is still what was needed for the map.
+    { name: 'patterns', at: tables, expected: patterns, isUsed: (at) => at % 512 < 4 * (patterns.length / 512) },
+    { name: 'places', at: tables + patterns.length, expected: places, isUsed: (at) => at % 256 < 2 * distances.length },
+    { name: 'ways', at: tables + patterns.length + places.length, expected: ways },
+    { name: 'limits', at: landChanges + 0x180, expected: landLimits() },
+  ];
+  const outDir = join(dir, 'land-tables');
+  const result = await runHatari(
+    {
+      media: { kind: 'floppy', image },
+      display: 'headless',
+      frames: 2,
+      after: reaching(labels, 'land_frame'),
+      actions: [{
+        frame: 1,
+        debuggerCommands: all.map(({ name, at, expected }) => `savebin ${name}.bin $${at.toString(16)} ${expected.length}`),
+      }],
+    },
+    { outDir },
+  );
+  assert.ok(result.ok, result.log);
+  await Promise.all(all.map(async ({ name, expected, isUsed = () => true }) => {
+    const there = await readFile(join(outDir, `${name}.bin`));
+    assert.equal(there.length, expected.length);
+    assert.equal(expected.findIndex((value, at) => isUsed(at) && there[at] !== value), -1, name);
+  }));
+});
+
+test('a landscape is flown over at 25 pictures a second, and every pixel is where it should be', async () => {
+  const map = landMap();
+  // While it fades in, then an odd number of frames apart, so that both frames of a picture are seen, and until the end.
+  const moments = [
+    ...Array.from({ length: 20 }, (_, index) => index),
+    ...Array.from({ length: 41 }, (_, index) => 27 + index * 13),
+    ...Array.from({ length: 18 }, (_, index) => 566 + index),
+  ];
+  const own = [
+    `e ${contentOf('land_flow', 'w')}`, `e ${contentOf('fade_level', 'w')}`, 'e ($466).l', `e ${contentOf('effect_started', 'l')}`,
+  ];
+  const { captures, values } = await run('land', moments.map((moment) => ({
+    frame: parts.land.from + 8 - parts.land.frame + 3 + moment,
+    screenshot: `land-${moment}.png`,
+    debuggerCommands: [...own, ...stateCommands()],
+  })));
+  const size = own.length + stateCommands().length;
+  captures.forEach((capture, index) => {
+    const [flow = NaN, level = NaN, now = NaN, started = NaN, , missed, , next = NaN, start = NaN] =
+      values.slice(index * size, (index + 1) * size);
+    const frame = now - started;
+    assert.equal(missed, 0, `frame ${frame}`);
+    // Picture n is seen in frames 2n + 1 and 2n + 2.
+    const picture = Math.floor((frame - 1) / 2);
+    const palette = flowed(Math.floor(flow / lavaFrames));
+    // There is no sky in the first frame, which is nearly dark.
+    const skyIn = (at: number): number => (frame > 1 ? skyAt(Math.floor(at / normal.width) - view.top) : 0);
+    const colours = [...landPicture(map, picture)].map((pixel, at) =>
+      faded(pixel === skyColour ? skyIn(at) : palette[pixel] ?? 0, level));
+    const expected: Frame = { width: normal.width, height: normal.height, rgb: Buffer.from(colours.flatMap(rgbOf)) };
+    const shown = decodePng(capture);
+    assert.deepEqual(compareFrames(expected, crop(shown, ordinary)), { kind: 'same' }, `frame ${frame}`);
+    [0, normal.left + normal.width].forEach((x) => {
+      const border = crop(shown, { x, y: 0, width: normal.left, height: shown.height });
+      assert.ok(border.rgb.every((part) => part === 0), `the border in frame ${frame}`);
+    });
+    // The tune goes a way round: from where the drop would come, and back to the bars that lead to it.
+    const beyond = frame - 1;
+    const back = landTune.returns - landTune.to;
+    const heard =
+      beyond === 0 ? landTune.leaves : beyond < back ? landTune.to + beyond : landTune.again + beyond - back;
+    assert.equal(((next & 0xffffff) - start) / 32, heard === landTune.again ? landTune.returns : heard, `the tune in frame ${frame}`);
+  });
+});
+
 const starFrame = (stars: readonly Star[]): Frame => {
   const planes = stars.reduce((all, { x, y, isBright }) => {
     const at = y * visible.width + x;
@@ -547,8 +635,10 @@ const brightest = (capture: Buffer): number =>
 
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
-  // screen, the six parts, and the title of the next round.
-  const changes = [860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames].map((after) => begin + after);
+  // screen, the seven parts, and the title of the next round.
+  const changes = [
+    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames].map((after) => after + landFrames),
+  ].map((after) => begin + after);
   const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
     Array.from({ length: window }, (_, index) => actionAt('fade', from + index));
@@ -564,7 +654,7 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     const levels = captures.map(brightest);
     const changed = levels.filter((level, at) => level !== levels[at - 1]);
     // In the end of the crash only the sign is left, which is dark red.
-    assert.deepEqual(changed, index === 5 ? steps.slice(fullLevel - signLevel) : steps, `change ${index}`);
+    assert.deepEqual(changed, index === 6 ? steps.slice(fullLevel - signLevel) : steps, `change ${index}`);
     assert.equal(states.at(-1)?.[1], 0, 'no frame is missed');
   });
 
@@ -582,7 +672,7 @@ test('every part comes out of the dark and goes back into it, in even steps', as
   assert.equal(new Set(seen).size, fullLevel);
 
   // The plasma has a palette per line.
-  const plasma = all[5];
+  const plasma = all[6];
   const colours = (plasma?.captures ?? []).flatMap((capture, index) => {
     const [frame = 0, , entry = 0, next = 0, start = 0] = plasma?.states[index] ?? [];
     if ((entry - addressOf('sequence')) / 12 !== parts.plasma.entry || frame < 2 || frame % 3 !== 0) return [];
@@ -635,13 +725,14 @@ test('a sample is played in every line, and they are those of the tape', async (
   }));
 });
 
-test('the voice speaks in the dark before each drop, backwards the second time, while the next part is prepared', async () => {
+test('the voice speaks in the dark before the landscape and before each drop, while the next part is prepared, and backwards the last time', async () => {
   const voiceLength = voiceFrames * samplesPerFrame;
-  await Promise.all([12, 48].map(async (bar) => {
-    // The second time backwards. In front of the voice are 4 bytes that are not played.
+  await Promise.all([
+    { bar: 12, later: 0 }, { bar: 12, later: landFrames }, { bar: 48, later: landFrames + crashFrames },
+  ].map(async ({ bar, later }) => {
+    // The last time backwards. In front of the voice are 4 bytes that are not played.
     const all = bar === 12 ? voiceTape().subarray(4) : undone(voiceTape());
     // The tune begins 18 or 19 frames after the interrupts are taken.
-    const later = bar === 12 ? 0 : crashFrames;
     const [from, frames] = [frameOfBar(bar) - 64 + 16 + later, voiceFrames + 8];
     const result = await runHatari(
       {
@@ -655,7 +746,7 @@ test('the voice speaks in the dark before each drop, backwards the second time, 
           { frame: from + frames, debuggerCommands: ['trace none'] },
         ],
       },
-      { outDir: join(dir, `voice-${bar}`) },
+      { outDir: join(dir, `voice-${bar}-${later}`) },
     );
     assert.ok(result.ok, result.log);
     const written = Buffer.from([...result.log.matchAll(/data reg=0x([89]) val=0x([0-9a-f]+) /g)].map((match) =>

@@ -80,6 +80,7 @@ tape_copy:
 ; Before the drops that is longer, as a voice speaks meanwhile (samples_vbl).
 sequence:
         dc.l    effect_title,932,0
+        dc.l    effect_land,683,0       ; in the dark until the drop would come: then the tune takes a way round
         dc.l    effect_tunnel,724,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
         dc.l    effect_stars,1210,0
@@ -106,10 +107,12 @@ sequence:
         include "tunnel.s"
         include "vectors.s"
         include "crash.s"
+        include "land.s"
 
 ; The build's memory report goes by the labels from here on.
         even
 data_start:
+        include "land_data.s"
         include "plasma_data.s"
         include "solid_data.s"
         include "stars_data.s"
@@ -143,5 +146,9 @@ samples_room    equ     RAM_END-2*(tape_end-tape)
 ; Where the tape stays: right below the demo, in what was the ROM's own memory.
 samples_tape    equ     LOAD_ADDRESS-(voice_end-tape)
 samples_tape_end equ    samples_tape+(tape_end-tape)
+; effect_land borrows a part of it, but not of the voice, which speaks while that prepares itself.
+        ifgt    land_changes+LAND_LOW_BYTES-samples_tape_end
+        fail    "effect_land would overwrite the voice"
+        endc
 ; Who counts the frames between two effects:
 black_vbl       equ     samples_vbl

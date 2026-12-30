@@ -35,7 +35,7 @@ import {
   tunnelView,
 } from '../graphics/tunnel.ts';
 import { crashEase, crashGreys, crashLoom, crashOrders, crashSprites, crashTones } from '../graphics/crash.ts';
-import { encodeLand, landColours, landEyes, landLimits, landPatterns, landRays, landRows, landSky } from '../graphics/land.ts';
+import { landColours, landDistances, landGlows, landLooks, landMaterials, landWaves } from '../graphics/land.ts';
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
 import { loadingTable } from '../graphics/loading.ts';
@@ -90,14 +90,12 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'crash.spr': crashSprites,
   'crash.ton': crashTones,
   'crash.wrd': () => pack(crashLoom()).words,
-  'land.eye': landEyes,
-  'land.lim': landLimits,
-  'land.map': encodeLand,
+  'land.dis': landDistances,
+  'land.glo': landGlows,
+  'land.lok': landLooks,
+  'land.mat': landMaterials,
   'land.pal': landColours,
-  'land.pat': landPatterns,
-  'land.ray': landRays,
-  'land.row': landRows,
-  'land.sky': landSky,
+  'land.wav': landWaves,
   'solid.brk': solidBreaks,
   'solid.lit': solidLights,
   'solid.txt': encodeSolidText,
