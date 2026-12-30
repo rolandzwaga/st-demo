@@ -98,6 +98,7 @@ npm run hatari -- --floppy build/demo.st
 | [docs/graphics.md](docs/graphics.md) | Converting images, fonts, textures and tables |
 | [docs/sound.md](docs/sound.md) | How music is played, and what it costs |
 | [docs/vectors.md](docs/vectors.md) | How the solid cross is drawn |
+| [docs/landscape.md](docs/landscape.md) | An experiment: a flight over a landscape |
 | [docs/web-page.md](docs/web-page.md) | The browser version, the releases, and how they are published |
 | [The specification](atari_stfm_demo_development_spec.md) and [research notes](atari_stfm_technical_research.md) | What the project set out to do, and what is known about the hardware |
 
