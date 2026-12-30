@@ -28,6 +28,7 @@ import type { Star } from '../../tools/graphics/stars.ts';
 import { loadingPicture } from '../../tools/graphics/title.ts';
 import { glowSteps, placeOf, starTunnelView, tunnelFrame, tunnelView } from '../../tools/graphics/tunnel.ts';
 import type { View } from '../../tools/graphics/tunnel.ts';
+import { crashFrames, crashPicture, crashPictures, crashTimes, crashTune, frozenAt, frozenPicture } from '../../tools/graphics/crash.ts';
 import { breaks, solidBegins, solidPicture, twist, twistFrame } from '../../tools/graphics/vectors.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
 import { logoPalette } from '../../tools/graphics/uncial.ts';
@@ -51,6 +52,9 @@ const goldenOf = (name: string): string =>
 /** When the title begins to prepare itself, or a little later, in frames since the demo took the interrupts. */
 const begin = 57;
 
+/** A round is longer than the tune, which stands still during the crash, and then plays a part of itself again. */
+const round = dubstep.frames.length + crashFrames;
+
 /**
  * When each part is looked at in the first round. A picture is chosen by the effect's own
  * count of frames, out of as many captures as `span`: 8 before it is expected, and 8 after.
@@ -61,7 +65,7 @@ const parts = {
   starTunnel: { from: begin + 1911, entry: 2, frame: 247 },
   stars: { from: begin + 2695, entry: 3, frame: 346 },
   solid: { from: begin + 3735, entry: 4, frame: 203 },
-  plasma: { from: begin + 4234, entry: 5, frame: 183 },
+  plasma: { from: begin + 4234 + crashFrames, entry: 5, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -393,7 +397,7 @@ test('a cross grows that only the stars show, and each of them is where it shoul
 
 test('the cross is there again, solid, and turns above two words in every frame', async () => {
   // From when it has faded in to when it begins to fade out, and every one around the moment in which the
-  // text says something else. And of each time the reception is bad the first picture, those that are only
+  // text says something else, until it freezes. And of each time the reception is bad the first picture, those that are only
   // noise, and the first one that is whole again.
   const broken = breaks.map(({ picture }) => picture);
   const moments = [...new Set([
@@ -403,7 +407,7 @@ test('the cross is there again, solid, and turns above two words in every frame'
     ...broken.filter((picture) => !broken.includes(picture - 1)),
     ...broken.filter((picture) => !broken.includes(picture + 1)).map((picture) => picture + 1),
     ...breaks.filter(({ snow }) => snow !== 0).map(({ picture }) => picture),
-  ])].toSorted((one, other) => one - other);
+  ])].filter((picture) => picture <= frozenPicture).toSorted((one, other) => one - other);
   const ownFrames = parts.solid.from + 8 - parts.solid.frame;
   const shown = `e ($${addressOf('solid_shown').toString(16)}).w`;
   const { captures, values } = await run('solid', moments.map((moment) => ({
@@ -436,6 +440,48 @@ test('the cross is there again, solid, and turns above two words in every frame'
   });
 });
 
+test('then it freezes, there are bombs, and out of them comes the cross again, of pentagrams', async () => {
+  // The first picture, every one while the bombs come, and the first ones of each change. The debugger
+  // stops as a new frame begins, so a moment is known by what the demo has counted, not by the frame.
+  const own = [
+    ...Array.from({ length: 13 }, (_, index) => 1 + index * 10),
+    ...Array.from({ length: 24 }, (_, index) => crashTimes.flood + index),
+    ...[crashPictures.turn, crashPictures.star, crashPictures.leap].flatMap((picture) =>
+      Array.from({ length: 12 }, (_, index) => crashTimes.swap + picture + index * 3)),
+    ...Array.from({ length: 40 }, (_, index) => crashTimes.swap + crashPictures.leap + 40 + index * 10),
+    // They go one by one, and only the sign behind them is left.
+    ...Array.from({ length: 24 }, (_, index) => crashTimes.swap + crashPictures.goes + index * 5),
+  ];
+  const moments = [...new Set(own)].toSorted((one, other) => one - other);
+  const freezes = parts.solid.from + 8 - parts.solid.frame + frozenPicture;
+  const words = ['crash_clock', 'crash_shown', 'solid_struck'].map((label) => `e ($${addressOf(label).toString(16)}).w`);
+  const { captures, values } = await run('crash', moments.map((moment) => ({
+    frame: freezes + moment,
+    screenshot: `crash-${moment}.png`,
+    debuggerCommands: [...words, ...stateCommands()],
+  })));
+  const size = stateCommands().length + words.length;
+  captures.forEach((capture, index) => {
+    const [clock = NaN, shown = NaN, struck = NaN, , missed, , next = NaN, start = NaN, crash] =
+      values.slice(index * size, (index + 1) * size);
+    assert.deepEqual([missed, crash], [0, 0], 'no frame is missed, and the ROM knows of no crash');
+    const isFrozen = shown === 0xffff;
+    assert.equal(isFrozen, clock < crashTimes.swap);
+    // The one before was chosen by the count of the frame before.
+    if (!isFrozen) assert.equal(shown, clock - crashTimes.swap);
+    const { pixels, palette } = isFrozen ? frozenAt(clock, struck) : crashPicture(shown);
+    const expected: Frame = {
+      width: normal.width,
+      height: normal.height,
+      rgb: Buffer.from([...pixels].flatMap((colour) => rgbOf(palette[colour] ?? 0))),
+    };
+    assert.deepEqual(compareFrames(expected, screenOf(capture)), { kind: 'same' }, `frame ${clock}`);
+    const heard = ((next & 0xffffff) - start) / 32;
+    const since = clock - crashTimes.swap - crashPictures.leap;
+    assert.equal(heard, since < 0 ? crashTune.stops : crashTune.again + since + 1, `the tune in frame ${clock}`);
+  });
+});
+
 /** Where in a run that began with the spans of all parts the chosen picture of this one is. */
 const chosen = (name: Part, states: readonly (readonly number[])[]): number => {
   const first = names.indexOf(name) * span;
@@ -446,7 +492,6 @@ const chosen = (name: Part, states: readonly (readonly number[])[]): number => {
 };
 
 test('for more than ten minutes every part looks the same in every round, and no frame is lost', async () => {
-  const round = dubstep.frames.length;
   const later = [1, 2, 3, 4, 5, 6];
   const { captures, paths, states } = await run('rounds', [
     ...names.flatMap((name) => spanOf(name).map((frame) => actionAt(name, frame))),
@@ -503,7 +548,7 @@ const brightest = (capture: Buffer): number =>
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
   // screen, the six parts, and the title of the next round.
-  const changes = [860, 1594, 2285, 3490, 3954, 5051].map((after) => begin + after);
+  const changes = [860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames].map((after) => begin + after);
   const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
     Array.from({ length: window }, (_, index) => actionAt('fade', from + index));
@@ -513,10 +558,13 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     ...changes.map((from) => run(`fade-${from}`, actionsFrom(from))),
   ]);
   const steps = Array.from({ length: 2 * fullLevel + 1 }, (_, index) => Math.abs(fullLevel - index));
+  const signLevel = Math.max(...crashPicture(crashPictures.goes + 100).palette.filter((_, colour) => colour % 4 === 0).map((colour) => colour >> 8));
+  assert.equal(signLevel, 4);
   all.forEach(({ captures, states }, index) => {
     const levels = captures.map(brightest);
     const changed = levels.filter((level, at) => level !== levels[at - 1]);
-    assert.deepEqual(changed, steps, `change ${index}`);
+    // In the end of the crash only the sign is left, which is dark red.
+    assert.deepEqual(changed, index === 5 ? steps.slice(fullLevel - signLevel) : steps, `change ${index}`);
     assert.equal(states.at(-1)?.[1], 0, 'no frame is missed');
   });
 
@@ -593,7 +641,8 @@ test('the voice speaks in the dark before each drop, backwards the second time, 
     // The second time backwards. In front of the voice are 4 bytes that are not played.
     const all = bar === 12 ? voiceTape().subarray(4) : undone(voiceTape());
     // The tune begins 18 or 19 frames after the interrupts are taken.
-    const [from, frames] = [frameOfBar(bar) - 64 + 16, voiceFrames + 8];
+    const later = bar === 12 ? 0 : crashFrames;
+    const [from, frames] = [frameOfBar(bar) - 64 + 16 + later, voiceFrames + 8];
     const result = await runHatari(
       {
         media: { kind: 'floppy', image },
@@ -630,7 +679,7 @@ test('the voice speaks in the dark before each drop, backwards the second time, 
 
 test('the tune has samples only while somebody plays them, and the tape stays as it is', async () => {
   // Every third frame of a round, and the tape in the next round, after the title has had its memory.
-  const looks = Array.from({ length: Math.floor((dubstep.frames.length + 100) / 3) }, (_, index) => begin + index * 3);
+  const looks = Array.from({ length: Math.floor((round + 100) / 3) }, (_, index) => begin + index * 3);
   const [room, end] = [0x100000 - 2 * tape().length, 0x100000];
   const { states, vectors, expanded } = await (async () => {
     const outDir = join(dir, 'vectors');
@@ -638,11 +687,11 @@ test('the tune has samples only while somebody plays them, and the tape stays as
       {
         media: { kind: 'floppy', image },
         display: 'headless',
-        frames: 6624,
+        frames: round + 1504,
         after: reaching(labels, 'interrupts_take'),
         actions: [
           ...looks.map((frame) => ({ frame, debuggerCommands: ['e ($70).l', ...stateCommands()] })),
-          { frame: 6524, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
+          { frame: round + 1404, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
         ],
       },
       { outDir },

@@ -29,7 +29,7 @@ SOLID_NOISE     equ     (SOLID_BLACK+2*PALETTE_COLOURS+255)&-256 ; planes 0 to 2
 SOLID_NOISE_PAGES equ   16              ; of 256 bytes: at so many places a screen of it can begin
 SOLID_NOISE_BYTES equ   SCREEN_BYTES+(SOLID_NOISE_PAGES-1)*256
 SOLID_NOISE_BLOCK equ   8192            ; then it repeats, which nobody sees: 51.2 lines
-SOLID_MEMORY    equ     SOLID_NOISE+SOLID_NOISE_BYTES
+SOLID_MEMORY    equ     CRASH_END       ; crash.s goes on where this ends
 SOLID_TEXT_GROUPS equ   14              ; of 16 pixels
 SOLID_TEXT_LINES equ    31
 SOLID_TEXT_AT   equ     VECTORS_LINES*SCREEN_LINE+(20-SOLID_TEXT_GROUPS)/2*8
@@ -39,8 +39,6 @@ SOLID_METAL     equ     7               ; the first colour of the letters, and h
 SOLID_METALS    equ     8
 SOLID_LIGHTS    equ     16              ; levels of light on them
 SOLID_TWIST     equ     3798            ; the frame of the tune in which the text is struck
-SOLID_WHITES    equ     $06660777       ; colours 4 and 5, for noise
-SOLID_GREY      equ     $0444           ; and 6
 ; For each screen, 32 bytes:
 SOLID_COLOURS   equ     0               ; 3 .w  colours 1 to 3 of its picture
 SOLID_LIGHT     equ     6               ; .w  the light on the letters
@@ -48,6 +46,9 @@ SOLID_LINES     equ     8               ; .l  the lines that have the other text
 SOLID_BANDS     equ     12              ; .l  two bands of noise: first line and lines, a byte each
 SOLID_SNOW      equ     16              ; .w  not 0 if noise is shown instead: from which page on
 SOLID_PICTURE   equ     32
+; The last picture. It freezes, and crash.s has the rest of the time.
+SOLID_LAST      equ     404
+SOLID_LAST_SCREEN equ   4               ; the rest of 404 by VECTORS_SCREENS
 ; What solid_breaks has for a picture, 8 bytes:
 BREAK_PICTURE   equ     0               ; .w
 BREAK_SNOW      equ     2               ; .b
@@ -103,6 +104,7 @@ solid_init:
         move.w  #-1,(a0)+               ; solid_glow
         move.w  #$7fff,(a0)             ; solid_struck
         move.l  #solid_breaks,solid_break
+        bsr.w   crash_init
         lea     solid_pictures(pc),a0
         moveq   #VECTORS_SCREENS-1,d0
 .same:  clr.l   SOLID_LINES(a0)
@@ -351,6 +353,8 @@ solid_write:
 ; Stack:    18 bytes beyond the return address
 solid_frame:
         move.w  solid_ready(pc),d0
+        cmpi.w  #SOLID_LAST+1,d0
+        beq.w   crash_frame
         sub.w   solid_shown(pc),d0      ; the one that is seen, and those after it
         cmpi.w  #VECTORS_SCREENS,d0
         bcc.s   .done
@@ -384,38 +388,11 @@ solid_vbl:
         addi.w  #SOLID_TWIST+1,d0
         move.w  d0,solid_struck-solid_ready(a3)
         bra.s   .colours
-.begun:
-
-; The engine is not there to do this while solid_frame is at work. No frame is missed by that.
-        move.l  _frclock.w,d0
-        move.l  sequence_due,d1
-        sub.l   d0,d1
-        bls.s   .colours                ; the effect is over
-        sub.l   effect_started,d0
-        move.l  d0,d2
-        subq.l  #1,d2
-        move.l  d2,effect_frame
-        bsr.w   fade_follow
-
+.begun: bsr.w   solid_follow
 .colours:
         move.w  solid_chosen-solid_ready(a3),d0
         move.w  d0,solid_shown-solid_ready(a3)
-        move.w  solid_chosen_screen-solid_ready(a3),d0
-        lsl.w   #5,d0
-        lea     solid_pictures(pc),a1
-        adda.w  d0,a1
-        move.l  #SOLID_WHITES,(palette+8).w ; the noise, which is never there during a fade
-        move.w  #SOLID_GREY,(palette+12).w
-        lea     (palette+2).w,a0
-        moveq   #3-1,d2
-        bsr.s   solid_colours
-        move.w  (a1),d0                 ; SOLID_LIGHT
-        lsl.w   #4,d0
-        lea     solid_lights,a1
-        adda.w  d0,a1
-        lea     (palette+2*SOLID_METAL).w,a0
-        moveq   #SOLID_METALS-1,d2
-        bsr.s   solid_colours
+        bsr.w   solid_palette
 
         move.w  solid_chosen-solid_ready(a3),d0
         addq.w  #1,d0
@@ -443,12 +420,55 @@ solid_vbl:
         bsr.w   screen_address
 .done:  movem.l (sp)+,d0-d2/a0-a3
         rte
-.late:  move.l  sequence_due,d1         ; the picture stays, which nobody sees at the end
-        sub.l   _frclock.w,d1
-        subq.l  #1,d1
-        ble.s   .done
+.late:  subq.w  #1,d0
+        cmpi.w  #SOLID_LAST,d0
+        bne.s   .missed
+        move.l  #crash_vbl,vbl_vector.w ; it stays, on purpose
+        bra.s   .done
+.missed:
         addq.l  #1,frames_missed
         bra.s   .done
+
+; solid_follow: what the engine cannot do while solid_frame is at work: count the effect's frames, and
+; set fade_level. No frame is missed by that.
+;
+; Changes:  d0-d2
+; Stack:    4 bytes beyond the return address
+; Memory:   effect_frame, fade_level
+solid_follow:
+        move.l  _frclock.w,d0
+        move.l  sequence_due,d1
+        sub.l   d0,d1
+        bls.s   .over
+        sub.l   effect_started,d0
+        move.l  d0,d2
+        subq.l  #1,d2
+        move.l  d2,effect_frame
+        bra.w   fade_follow
+.over:  rts
+
+; solid_palette: the colours of the picture on solid_chosen_screen, as bright as fade_level says.
+;
+; Changes:  d0-d2, a0-a2
+; Stack:    16 bytes beyond the return address
+; Memory:   colours 1 to 14 of the palette
+solid_palette:
+        move.w  solid_chosen_screen(pc),d0
+        lsl.w   #5,d0
+        lea     solid_pictures(pc),a1
+        adda.w  d0,a1
+        lea     (palette+2).w,a0
+        moveq   #3-1,d2
+        bsr.s   solid_colours
+        move.w  (a1),d0                 ; SOLID_LIGHT
+        lea     solid_whites(pc),a1     ; the noise
+        moveq   #3-1,d2
+        bsr.s   solid_colours
+        lsl.w   #4,d0
+        lea     solid_lights,a1
+        adda.w  d0,a1
+        moveq   #SOLID_METALS-1,d2
+        ; fall through
 
 ; solid_colours: set some of the colours as they should be now.
 ;
@@ -462,6 +482,7 @@ solid_colours:
         dbra    d2,solid_colours
         rts
 
+solid_whites:   dc.w    $0666,$0777,$0444 ; colours 4 to 6
 solid_ready:    ds.w    1               ; pictures that are finished
 solid_ready_screen: ds.w 1              ; and the screen for the next one
 solid_chosen:   ds.w    1               ; the picture whose address is set

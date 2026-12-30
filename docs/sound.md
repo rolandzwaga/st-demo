@@ -204,6 +204,12 @@ of the melody for as long. It is louder the more noise there is in the picture, 
 left, and in every frame it is another noise, from a hiss to a rumble. Bass and drums go on. All of it is in the tune
 (`received` in `tools/sound/dubstep.ts`), which knows from `breaks` in `tools/graphics/vectors.ts` when it has to be, so it takes no time.
 
+**The crash.** When the demo pretends to crash (`effects.md`), nobody calls `music_tick` any more, so the chip goes on with
+what it had, as it does when a program dies. Each frame's registers have the address of the next one with them, so the tune can go on
+anywhere: `crash_vbl` puts another address into `music_next`. It plays bars 4 to 10 again, which lead up to the first drop, and then
+bar 47, which leads up to the second. So the longer part needs no memory for music: each frame of the tune takes 32 bytes, 19 KB for those bars.
+The tones while the bombs and the crosses turn over are in no tune: `crash_sound` writes them to the chip.
+
 ## Where music can come from
 
 - **Code.** `tools/sound/dubstep.ts` has the tune of the demo, written for this

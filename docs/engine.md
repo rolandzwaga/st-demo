@@ -12,8 +12,8 @@ sequence:
         dc.l    effect_title,932,0
         dc.l    effect_tunnel,724,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,1212,0
-        dc.l    effect_solid,462,0
+        dc.l    effect_stars,1210,0
+        dc.l    effect_solid,1323,0
         dc.l    effect_plasma,1094,0
         dc.l    0
 ```

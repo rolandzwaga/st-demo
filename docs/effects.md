@@ -4,8 +4,8 @@ What the demo shows, how each part works and what it costs. All figures were mea
 Hatari 2.6.1 with this project's machine profile. They are not proof of what a physical
 ST does.
 
-The group is Spirits of Doom. The demo is one round of 5,120 frames, 102 seconds, as long
-as its tune, and then starts again.
+The group is Spirits of Doom. The demo is one round of 5,979 frames, 119 seconds, and then
+starts again. That is 859 frames more than its tune, which stands still in the crash and then repeats a part of itself.
 
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
@@ -13,8 +13,9 @@ as its tune, and then starts again.
 | Title | 932 | 50 | all of it, from the first line to the last | 437 KiB |
 | Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
 | Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
-| Stars, credits and a cross | 1,212 | 50 | all of it, from the first line to the last | 329 KiB |
-| The cross, solid | 462 | 50 | a picture, 142,500 cycles on average | 194 KiB |
+| Stars, credits and a cross | 1,210 | 50 | all of it, from the first line to the last | 329 KiB |
+| The cross, solid | 408 | 50 | a picture, 142,500 cycles on average | 311 KiB |
+| The crash, and a cross of pentagrams | 915 | 50 | a picture, 109,500 cycles on average | the same |
 | Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 387 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
@@ -22,7 +23,7 @@ the second. These three also play the bass and the drums of the drops, a sample 
 (`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 35 to 63 frames in black, and only 8 before the solid cross. The tunnels, the stars and the plasma
+Preparing a part takes 35 to 63 frames in black, and only 12 before the solid cross. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the two
 drops a voice says the name of the group meanwhile, the second time backwards (`sound.md`). That takes a third of the processor, and
 the dark lasts 89 and 66 frames.
@@ -282,6 +283,40 @@ needed for the cross. `vectors.md` describes how it is drawn.
 The tune has six more bars for it. For these and the code there was not enough memory: `packing.md`,
 *Packed in memory*.
 
+## The crash that is none
+
+`src/effects/crash.s`. In the riser before the second drop, in the middle of a burst of static, the picture freezes,
+the last tone hangs, and there are three bombs: that is how the ROM tells that a program has died.
+After 1.6 seconds there are more and more of them. The picture behind them goes dark, the bombs turn over one by one and
+are crosses, upside down, and these turn over and are pentagrams. The music comes back, and the pentagrams fly up.
+They are the pixels of a cross in space, which turns. Then they go one by one, as the bombs came, and for the last
+two seconds before the drop there is only the sign that was behind them.
+
+It is the same entry of the sequence as the solid cross. Between two entries the engine makes the
+screen black, and a crash does not announce itself.
+
+- **The bombs** are this project's own drawing, not the ROM's. The first 20 are where the ROM would put them, in the middle of the screen from the left
+  edge. They are drawn into the picture that is seen.
+- **There is no 3D object, only sizes.** The cross is 24 pentagrams, 8 above each other and 4 for the arms, twice, one
+  behind the other. `vectors_turn` turns three axes (`vectors.md`), and each pentagram is a whole number of steps along
+  them. The nearer it is, the bigger it is drawn: 10 sizes, from 16 to 34 pixels. The smallest are
+  darker, so they look far away.
+- **The far ones are drawn first.** There is nothing to sort: which comes first depends only on whether each of the three axes
+  points to the eye or away, so there are 8 orders, and the host has worked them out.
+- **Each pentagram is a program.** For every size and each of the 16 places in a word `crash_make` writes one: only instructions that change
+  the picture, one or two for 16 pixels, no loop, and nothing for what stays. The 160 of them take
+  118 KB, which is why it is the crash's own effect memory. They are written while everybody looks at the bombs, for about 30 frames.
+  Another set of programs wipes them off.
+- **A big pentagram looms behind it**, dark grey. It comes, goes until it can hardly be seen, and comes again. It is in the two bitplanes
+  that the small ones do not touch, so it is drawn once on each screen and costs three colours in a frame after that. The other
+  colours are there four times, for the pixels where something is in front of it. Its picture is packed.
+- **Three of its lines are a leaning A.** The second time these glow red, a ring closes around them, and it is the sign
+  of anarchy.
+- **It works ahead** like the solid cross, with four screens. The fifth has the frozen picture.
+- **Nothing is clipped.** A test looks at all pictures for one that would need it.
+
+`tools/graphics/crash.ts` has the pictures, the orders and a model of all of it.
+
 ## Plasma
 
 `src/effects/plasma.s`. All four borders open, all 16 colours rewritten in every line, and a
@@ -351,7 +386,7 @@ this, and a test compares it with a capture, pixel by pixel.
   while the cross grows;
 - for more than ten minutes, seven rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
-- the solid cross with its text, the plasma with its shadow and both tunnels equal their models, and the title and the stars
+- the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow and both tunnels equal their models, and the title and the stars
   their golden frames;
 - at every change the brightness goes down to black and up again one level at a time, without
   a missed frame, and the darker pictures of the title and the plasma have the right colours;
