@@ -257,6 +257,8 @@ const lightOf = (picture: number): number =>
 
 /** The frame of the tune in which the letters are struck: a snare. */
 export const twistFrame = 3798;
+/** The frame of the tune in which picture 0 is seen. A test sees to it that this is so. */
+export const solidBegins = 3573;
 /** For each picture from then on: which lines have the other text, the first one in the highest bit. */
 const torn = [0xf0f00ff0, 0x0ff0f00f, 0xccf333cc] as const;
 export const twist: readonly number[] = [...torn, ...Array<number>(12).fill(0xffffffff), ...torn.toReversed()];
@@ -292,7 +294,7 @@ const bursts: readonly { readonly from: number; readonly count: number; readonly
   { from: 403, count: 4 },
 ];
 /** 0 to `range` - 1, by chance, but the same in every build. */
-const chance = (picture: number, which: number, range: number): number => {
+export const chance = (picture: number, which: number, range: number): number => {
   const mixed = Math.imul(picture * 8 + which + 1, 0x9e3779b1);
   return ((Math.imul(mixed ^ (mixed >>> 15), 0x85ebca6b) >>> 16) * range) >>> 16;
 };

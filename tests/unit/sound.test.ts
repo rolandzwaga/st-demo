@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { breaks, solidBegins } from '../../tools/graphics/vectors.ts';
 import { dubstep, frameOfBar } from '../../tools/sound/dubstep.ts';
 import {
   between,
@@ -275,4 +276,18 @@ test('backwards the voice is the same sound from its end to its beginning', () =
   assert.deepEqual(levelsOf(undone(voice), [0, 0]), ahead.slice(3, -1).toReversed());
   // samples_back looks at 5 samples for the one it needs, not at more.
   assert.ok([...voice].every((_, index) => index < 5 || new Set(voice.subarray(index - 5, index + 1).map((byte) => byte >> 7)).size === 2));
+});
+
+test('where the picture of the cross breaks up, noise takes the voice of the melody', () => {
+  // The mixer: tone and noise of voice B are bits 1 and 4, and 0 is on.
+  const isCrackle = (frame: number): boolean => ((dubstep.frames[frame]?.registers[7] ?? 0) & 0b010010) === 0b000010;
+  const broken = breaks.map(({ picture }) => solidBegins + picture);
+  assert.ok(broken.every(isCrackle));
+  assert.equal(dubstep.frames.filter((_, frame) => isCrackle(frame)).length, broken.length);
+  // Loudest where nothing is left of the picture.
+  const volumes = (isLost: boolean): readonly number[] =>
+    breaks.filter(({ snow }) => (snow !== 0) === isLost)
+      .map(({ picture }) => dubstep.frames[solidBegins + picture]?.registers[9] ?? 0);
+  assert.ok(volumes(true).every((volume) => volume === 15));
+  assert.ok(volumes(false).every((volume) => volume > 0 && volume < 15));
 });

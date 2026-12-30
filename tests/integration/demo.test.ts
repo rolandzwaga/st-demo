@@ -28,7 +28,7 @@ import type { Star } from '../../tools/graphics/stars.ts';
 import { loadingPicture } from '../../tools/graphics/title.ts';
 import { glowSteps, placeOf, starTunnelView, tunnelFrame, tunnelView } from '../../tools/graphics/tunnel.ts';
 import type { View } from '../../tools/graphics/tunnel.ts';
-import { breaks, solidPicture, twist, twistFrame } from '../../tools/graphics/vectors.ts';
+import { breaks, solidBegins, solidPicture, twist, twistFrame } from '../../tools/graphics/vectors.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
 import { logoPalette } from '../../tools/graphics/uncial.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
@@ -420,7 +420,8 @@ test('the cross is there again, solid, and turns above two words in every frame'
     const [next = NaN, start = NaN] = values.slice(index * size + 4, index * size + 6);
     return picture + twistFrame - (((next & 0xffffff) - start) / 32 - 1);
   });
-  assert.equal(new Set(struck).size, 1);
+  // The tune crackles when the picture breaks up: tools/sound/dubstep.ts.
+  assert.deepEqual([...new Set(struck)], [twistFrame - solidBegins]);
   assert.equal(pictures.filter((picture) => twist[picture - (struck[0] ?? NaN)] !== undefined).length, twist.length);
   captures.forEach((capture, index) => {
     const picture = pictures[index] ?? NaN;

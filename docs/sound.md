@@ -199,6 +199,11 @@ tape writes to each voice that often. The result is exactly the same sound, for 
 say that both volumes are 0 there. It takes 196 to 292 cycles per line, measured in Hatari, and 220 on average.
 That is a quarter more than ahead, so the plasma, which is prepared meanwhile, begins with it 4 frames earlier. `undone` in `tools/sound/tapes.ts` is the model of it.
 
+**The crackle.** When the picture of the cross breaks up (`effects.md`), the sound does so too: noise takes the voice
+of the melody for as long. It is louder the more noise there is in the picture, with holes in it, loudest when nothing else is
+left, and in every frame it is another noise, from a hiss to a rumble. Bass and drums go on. All of it is in the tune
+(`received` in `tools/sound/dubstep.ts`), which knows from `breaks` in `tools/graphics/vectors.ts` when it has to be, so it takes no time.
+
 ## Where music can come from
 
 - **Code.** `tools/sound/dubstep.ts` has the tune of the demo, written for this
