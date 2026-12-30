@@ -75,14 +75,15 @@ tape_copy:
         rts
 
 ; What the demo consists of: effect, frames, parameter. It follows the tune, at 85 1/3
-; frames per bar: the first drop is bars 12 to 28, the second one bars 42 to 54. An effect
+; frames per bar: the first drop is bars 12 to 28, the second one bars 48 to 60. An effect
 ; starts so much before its bar as it needs to prepare itself, and is there when the bar begins.
 ; Before the drops that is longer, as a voice speaks meanwhile (samples_vbl).
 sequence:
         dc.l    effect_title,932,0
         dc.l    effect_tunnel,724,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,1166,0
+        dc.l    effect_stars,1214,0
+        dc.l    effect_solid,464,0
         dc.l    effect_plasma,1090,0
         dc.l    0
 
@@ -96,19 +97,24 @@ sequence:
         include "palette.s"
         include "samples.s"
         include "screen.s"
+        include "unpack.s"
 
         include "plasma.s"
+        include "solid.s"
         include "stars.s"
         include "title.s"
         include "tunnel.s"
+        include "vectors.s"
 
 ; The build's memory report goes by the labels from here on.
         even
 data_start:
         include "plasma_data.s"
+        include "solid_data.s"
         include "stars_data.s"
         include "title_data.s"
         include "tunnel_data.s"
+        include "vectors_data.s"
         even
 memory_start:                           ; for the build's memory report
         dc.l    effect_memory,samples_room
@@ -130,6 +136,7 @@ tape_end:
 voice_end:
 TUNE_ROOM_BYTES equ     (tune_end-tune-TUNE_RECORDS)/TUNE_BYTES*PLAY_BYTES
 effect_memory   equ     tune+(TUNE_ROOM_BYTES+255)/256*256
+vectors_memory  equ     effect_memory
 RAM_END         equ     $100000
 samples_room    equ     RAM_END-2*(tape_end-tape)
 ; Where the tape stays: right below the demo, in what was the ROM's own memory.

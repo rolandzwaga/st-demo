@@ -1,10 +1,11 @@
-; Experiment: a solid cross, upside down, that turns about its long beam and sways in the
-; other two directions. Its faces are filled, in perspective, on an ordinary screen of 320 x 200.
+; A solid cross, upside down, that turns about its long beam and sways in the other two
+; directions. Its faces are filled, in perspective, on an ordinary screen of 320 x 200. It stays
+; above line VECTORS_LINES. solid.s makes a part of the demo of it.
 ;
 ; All faces of a cross have one of three directions, and of each direction only one side
 ; can be seen at a time. So there are never more than three shades. Two planes are
 ; enough for them, and the shades follow the light by way of the palette. Planes 2 and 3
-; are not touched.
+; are not touched, and no plane from line VECTORS_LINES on.
 ;
 ; tools/graphics/vectors.ts has the tables, the sizes, and a model of all this for the test.
 ; The includer provides vectors_memory, VECTORS_MEMORY bytes on a 256-byte boundary.
@@ -16,10 +17,12 @@ CROSS_END       equ     92*16           ; to the ends of the long beam
 CROSS_OVER      equ     -21*16          ; upper and lower side of the arms
 CROSS_UNDER     equ     -55*16
 CROSS_AWAY      equ     384*16          ; from the eye to the middle
+; It is shown as large as it is at a distance of 326*16. That is in vectors_nearness.
 NEAREST         equ     256*16          ; where vectors_nearness begins
 ; Where the middle is, and half a pixel for rounding.
 MIDDLE_X        equ     160*16+8
-MIDDLE_Y        equ     100*16+8
+MIDDLE_Y        equ     84*16+8
+VECTORS_LINES   equ     168
 ; How far it turns in two pictures, of 1024. Tilt and roll swing: these are the steps
 ; of the swing, and it goes as far as a sine of 16384 shifted down: 45 degrees and 22.5.
 TURN_SPIN       equ     11
@@ -96,18 +99,14 @@ vectors_drawn   equ     $9bc            ; .w  six for each screen: the vectors_b
 
 FEWEST          equ     4               ; lines for which the loops for steep edges are worth it
 
-; vectors_init: clear the screens and make the tables.
+; vectors_init: make the tables. The screens have to be empty.
 ;
 ; Changes:  d0-d4, a0
 ; Stack:    none beyond the return address
 ; Memory:   vectors_memory and vectors_drawn
 ; Interrupts: safe with them on
 vectors_init:
-        lea     vectors_memory,a0
-        move.w  #VECTORS_SCREENS*SCREEN_BYTES/4-1,d0
-        moveq   #0,d1
-.clear: move.l  d1,(a0)+
-        dbra    d0,.clear
+        lea     vectors_memory+VECTORS_LEFT,a0
         moveq   #0,d0                   ; the tables by column
 .column:
         moveq   #15,d1
@@ -442,7 +441,7 @@ vectors_point:
         addi.w  #CROSS_AWAY,d5
         lsr.w   #1,d5
         andi.w  #$fffe,d5
-        move.w  (a2,d5.w),d5            ; 16384 * CROSS_AWAY / distance
+        move.w  (a2,d5.w),d5            ; 16384 * 326 * 16 / distance
         times   d5,d3
         times   d5,d4
         addi.w  #MIDDLE_X,d3
@@ -1308,10 +1307,3 @@ words   set     words+1
         span_words second,10
         span_words second,11
         span_words second,12
-
-vectors_sine:                           ; 1,280 words, 1,024 to a turn
-        incbin  "vectors.sin"
-vectors_nearness:                       ; for distances from NEAREST in steps of 4
-        incbin  "vectors.nea"
-vectors_shares:                         ; 32768 / 0 to 255
-        incbin  "vectors.shr"

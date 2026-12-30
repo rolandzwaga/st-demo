@@ -27,6 +27,11 @@ main:
         bsr.w   exceptions_install
         bsr.w   drives_wait_off
         bsr.w   interrupts_take
+        lea     vectors_memory,a0
+        move.w  #VECTORS_SCREENS*SCREEN_BYTES/4-1,d0
+        moveq   #0,d1
+.clear: move.l  d1,(a0)+
+        dbra    d0,.clear
         bsr.w   vectors_init
         lea     vectors_memory,a0
         lea     black,a1
@@ -113,6 +118,7 @@ black:
         include "palette.s"
         include "screen.s"
         include "vectors.s"
+        include "vectors_data.s"
 
         even
         ds.b    1024

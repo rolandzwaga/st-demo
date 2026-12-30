@@ -28,6 +28,7 @@ import type { Star } from '../../tools/graphics/stars.ts';
 import { loadingPicture } from '../../tools/graphics/title.ts';
 import { glowSteps, placeOf, starTunnelView, tunnelFrame, tunnelView } from '../../tools/graphics/tunnel.ts';
 import type { View } from '../../tools/graphics/tunnel.ts';
+import { solidPicture } from '../../tools/graphics/vectors.ts';
 import { encodeStrip, scrollText, scrollWave, stripHeight } from '../../tools/graphics/scroller.ts';
 import { logoPalette } from '../../tools/graphics/uncial.ts';
 import { debuggerValues } from '../../tools/hatari/log.ts';
@@ -55,11 +56,12 @@ const begin = 57;
  * count of frames, out of as many captures as `span`: 8 before it is expected, and 8 after.
  */
 const parts = {
-  title: { from: begin + 590, entry: 0, frame: 591 },
+  title: { from: begin + 600, entry: 0, frame: 591 },
   tunnel: { from: begin + 1210, entry: 1, frame: 230 },
   starTunnel: { from: begin + 1911, entry: 2, frame: 247 },
   stars: { from: begin + 2695, entry: 3, frame: 346 },
-  plasma: { from: begin + 3722, entry: 4, frame: 183 },
+  solid: { from: begin + 3735, entry: 4, frame: 203 },
+  plasma: { from: begin + 4234, entry: 5, frame: 183 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -389,6 +391,34 @@ test('a cross grows that only the stars show, and each of them is where it shoul
   });
 });
 
+test('the cross is there again, solid, and turns above two words in every frame', async () => {
+  // From when it has faded in to when it begins to fade out, and some in a row in between.
+  const moments = [...Array.from({ length: 40 }, (_, index) => 20 + index * 10), ...Array.from({ length: 9 }, (_, index) => 301 + index)]
+    .toSorted((one, other) => one - other);
+  const ownFrames = parts.solid.from + 8 - parts.solid.frame;
+  const shown = `e ($${addressOf('solid_shown').toString(16)}).w`;
+  const { captures, values } = await run('solid', moments.map((moment) => ({
+    frame: ownFrames + moment,
+    screenshot: `solid-${moment}.png`,
+    debuggerCommands: [shown, ...stateCommands()],
+  })));
+  const size = stateCommands().length + 1;
+  const pictures = moments.map((_, index) => values[index * size] ?? NaN);
+  // A new one in every frame: they are counted as the frames are.
+  assert.equal(new Set(pictures.map((picture, index) => picture - (moments[index] ?? NaN))).size, 1);
+  captures.forEach((capture, index) => {
+    const picture = pictures[index] ?? NaN;
+    const { pixels, palette } = solidPicture(picture);
+    const expected: Frame = {
+      width: normal.width,
+      height: normal.height,
+      rgb: Buffer.from([...pixels].flatMap((colour) => rgbOf(palette[colour] ?? 0))),
+    };
+    assert.equal(values[index * size + 2], 0, 'no frame is missed');
+    assert.deepEqual(compareFrames(expected, screenOf(capture)), { kind: 'same' }, `picture ${picture}`);
+  });
+});
+
 /** Where in a run that began with the spans of all parts the chosen picture of this one is. */
 const chosen = (name: Part, states: readonly (readonly number[])[]): number => {
   const first = names.indexOf(name) * span;
@@ -400,7 +430,7 @@ const chosen = (name: Part, states: readonly (readonly number[])[]): number => {
 
 test('for more than ten minutes every part looks the same in every round, and no frame is lost', async () => {
   const round = dubstep.frames.length;
-  const later = [1, 2, 3, 4, 5, 6, 7];
+  const later = [1, 2, 3, 4, 5, 6];
   const { captures, paths, states } = await run('rounds', [
     ...names.flatMap((name) => spanOf(name).map((frame) => actionAt(name, frame))),
     ...later.flatMap((index) => names.map((name) => actionAt(name, index * round + parts[name].from))),
@@ -455,8 +485,8 @@ const brightest = (capture: Buffer): number =>
 
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
-  // screen, the five parts, and the title of the next round.
-  const changes = [860, 1594, 2285, 3442, 4539].map((after) => begin + after);
+  // screen, the six parts, and the title of the next round.
+  const changes = [860, 1594, 2285, 3490, 3954, 5051].map((after) => begin + after);
   const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
     Array.from({ length: window }, (_, index) => actionAt('fade', from + index));
@@ -487,7 +517,7 @@ test('every part comes out of the dark and goes back into it, in even steps', as
   assert.equal(new Set(seen).size, fullLevel);
 
   // The plasma has a palette per line.
-  const plasma = all[4];
+  const plasma = all[5];
   const colours = (plasma?.captures ?? []).flatMap((capture, index) => {
     const [frame = 0, , entry = 0, next = 0, start = 0] = plasma?.states[index] ?? [];
     if ((entry - addressOf('sequence')) / 12 !== parts.plasma.entry || frame < 2 || frame % 3 !== 0) return [];
@@ -542,7 +572,7 @@ test('a sample is played in every line, and they are those of the tape', async (
 
 test('the voice speaks in the dark before each drop, while the next part is prepared', async () => {
   const [all, voiceLength] = [voiceTape(), voiceFrames * samplesPerFrame];
-  await Promise.all([12, 42].map(async (bar) => {
+  await Promise.all([12, 48].map(async (bar) => {
     // The tune begins 18 or 19 frames after the interrupts are taken.
     const [from, frames] = [frameOfBar(bar) - 64 + 16, voiceFrames + 8];
     const result = await runHatari(
@@ -589,11 +619,11 @@ test('the tune has samples only while somebody plays them, and the tape stays as
       {
         media: { kind: 'floppy', image },
         display: 'headless',
-        frames: 6112,
+        frames: 6624,
         after: reaching(labels, 'interrupts_take'),
         actions: [
           ...looks.map((frame) => ({ frame, debuggerCommands: ['e ($70).l', ...stateCommands()] })),
-          { frame: 6012, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
+          { frame: 6524, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
         ],
       },
       { outDir },

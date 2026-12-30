@@ -34,7 +34,7 @@ import {
   tunnelTurn,
   tunnelView,
 } from '../graphics/tunnel.ts';
-import { vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
+import { encodeSolidText, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
 import { loadingTable } from '../graphics/loading.ts';
 import { logoPalette } from '../graphics/uncial.ts';
@@ -59,6 +59,9 @@ const packedSource = join(repoRoot, 'src', 'demo', 'packed.s');
 export const engineTestSource = join(repoRoot, 'src', 'experiments', 'engine_test.s');
 const sourceDirs = ['include', 'engine', 'effects'].map((name) => join(repoRoot, 'src', name));
 
+/** What title_init unpacks: the picture around the loading screen, and the columns of the text. */
+const packedTitle = () => pack(Buffer.concat([titleBorder(), stripColumns(encodeStrip(scrollText)).columns]));
+
 /** Data the sources include with `incbin`, made from the descriptions in tools/graphics. */
 const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'fade.tab': fadeTable,
@@ -78,6 +81,7 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'plasma3.tab': shadowBend,
   'plasma.txt': shadowStrip,
   'raster.pal': () => toColourWords(rasterColours),
+  'solid.txt': encodeSolidText,
   'stars.crs': () => encodeProgram(crossProgram()),
   'stars.fnt': creditsFont,
   'stars.pal': () => toPaletteWords(starColours),
@@ -85,14 +89,14 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = {
   'stars.way': starWays,
   'title.bem': beamCells,
   'title.bit': hiddenBits,
-  'title.brd': titleBorder,
+  'title.byt': () => packedTitle().bytes,
   'title.chg': titleChanges,
-  'title.col': () => stripColumns(encodeStrip(scrollText)).columns,
   'title.deg': lightDegrees,
   'title.hid': hiddenWords,
   'title.lit': lightShades,
   'title.swy': beamSway,
   'title.tab': scrollWave,
+  'title.wrd': () => packedTitle().words,
   'title.txt': () => stripColumns(encodeStrip(scrollText)).order,
   'tunnel.lgt': tunnelLights,
   'tunnel.pal': tunnelPalettes,

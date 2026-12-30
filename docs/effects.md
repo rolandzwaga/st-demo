@@ -4,7 +4,7 @@ What the demo shows, how each part works and what it costs. All figures were mea
 Hatari 2.6.1 with this project's machine profile. They are not proof of what a physical
 ST does.
 
-The group is Spirits of Doom. The demo is one round of 4,608 frames, 92 seconds, as long
+The group is Spirits of Doom. The demo is one round of 5,120 frames, 102 seconds, as long
 as its tune, and then starts again.
 
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
@@ -13,7 +13,8 @@ as its tune, and then starts again.
 | Title | 932 | 50 | all of it, from the first line to the last | 437 KiB |
 | Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
 | Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
-| Stars, credits and a cross | 1,166 | 50 | all of it, from the first line to the last | 329 KiB |
+| Stars, credits and a cross | 1,214 | 50 | all of it, from the first line to the last | 329 KiB |
+| The cross, solid | 464 | 50 | a picture, 142,500 cycles on average | 159 KiB |
 | Plasma and a shadow | 1,090 | 50 | all of it, from before the first line to the last | 387 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
@@ -21,7 +22,7 @@ the second. These three also play the bass and the drums of the drops, a sample 
 (`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 35 to 63 frames in black. The tunnels, the stars and the plasma
+Preparing a part takes 35 to 63 frames in black, and only 8 before the solid cross. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the two
 drops a voice says the name of the group meanwhile (`sound.md`). That takes a third of the processor, and
 the dark lasts 89 and 66 frames.
@@ -247,6 +248,26 @@ So there are as many stars per second as without the cross, less those that are 
 What shows the shape best is the edge. Without the sparks it would hardly be seen where
 there are few stars, at the ends of the beams, so these get twice as many.
 
+## The cross, solid
+
+`src/effects/solid.s`. First only the stars show the cross. Then it is there, solid, with the drums, and turns
+above the words HAIL SATAN, in the letters of the title. It has an ordinary screen with borders, as every cycle is
+needed for the cross. `vectors.md` describes how it is drawn.
+
+- **It works ahead.** Some pictures take longer than a frame, but not on average. There are five screens,
+  and the lead gets the cross over the difficult ones. `solid_frame` draws until all of them are full.
+  So the engine is not there in every frame, and `solid_vbl` does what cannot wait: it chooses the screens, sets the
+  colours and follows the fade.
+- **The colours** 1 to 3 are the cross's own, new in every picture. The text does without them, so it
+  keeps its colours while the light on the cross changes.
+- **The text** is drawn once on each screen, below line 168. The cross stays above that, for which it is 15%
+  smaller than in the experiment it comes from.
+- `solid_vbl` shows the old picture again if a new one is not ready, and counts that in `frames_missed`. It
+  does not happen.
+
+The tune has six more bars for it. For these and the code there was not enough memory: `packing.md`,
+*Packed in memory*.
+
 ## Plasma
 
 `src/effects/plasma.s`. All four borders open, all 16 colours rewritten in every line, and a
@@ -314,9 +335,9 @@ this, and a test compares it with a capture, pixel by pixel.
   30 frames from before the beam until after it;
 - each of the 2,048 stars is where its model says, up to the edges of the monitor, and also
   while the cross grows;
-- for more than ten minutes, eight rounds, each part looks the same in every round, no
+- for more than ten minutes, seven rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
-- the plasma with its shadow and both tunnels equal their models, and the title and the stars
+- the solid cross with its text, the plasma with its shadow and both tunnels equal their models, and the title and the stars
   their golden frames;
 - at every change the brightness goes down to black and up again one level at a time, without
   a missed frame, and the darker pictures of the title and the plasma have the right colours;

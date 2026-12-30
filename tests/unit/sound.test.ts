@@ -68,13 +68,13 @@ test('the register test can be encoded', () => {
   assert.equal(encodeTune(registerTest).length, tuneBytes(300));
 });
 
-test('the dubstep track is 54 bars, and three bars are 256 whole frames', () => {
-  assert.equal(encodeTune(dubstep).length, tuneBytes(54 * (256 / 3)));
-  assert.deepEqual([0, 3, 12, 54].map(frameOfBar), [0, 256, 1024, 4608]);
+test('the dubstep track is 60 bars, and three bars are 256 whole frames', () => {
+  assert.equal(encodeTune(dubstep).length, tuneBytes(60 * (256 / 3)));
+  assert.deepEqual([0, 3, 12, 60].map(frameOfBar), [0, 256, 1024, 5120]);
 });
 
 test('before each drop there are three beats of silence, in which only the voice speaks', () => {
-  [12, 42].forEach((drop) => {
+  [12, 48].forEach((drop) => {
     const silence = dubstep.frames.slice(frameOfBar(drop) - 64, frameOfBar(drop));
     silence.forEach(({ registers }) => assert.deepEqual(registers.slice(8, 11), [0, 0, 0]));
     assert.deepEqual(

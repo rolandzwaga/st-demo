@@ -200,7 +200,7 @@ there twice.
 ## The dubstep track
 
 The question of roadmap phase 7: can the chip do a style that lives on deep, moving
-bass and heavy drums? 54 bars in F minor, 92 seconds, 72 KB. A sixteenth note is
+bass and heavy drums? 60 bars in F minor, 102 seconds, 80 KB. A sixteenth note is
 5 1/3 frames, which makes 140.6 beats a minute, and 256 frames for three bars.
 
 In the drops, voices A and B are the samples:

@@ -11,7 +11,7 @@ bootable floppy disk, the way it would have been in the late 1980s.
 By Spirits of Doom, back from the grave after almost forty years. A loading screen that
 fills with blood, a logo in the manner of the great pixel artists that is beamed onto its seal
 line by line, with light moving over it and a text in the opened border, two flights through a textured tunnel, 2,048 stars
-with something in their way, and a plasma over the whole monitor, with 14 new colours in
+with something in their way, that same thing again, solid and turning, and a plasma over the whole monitor, with 14 new colours in
 every line and a text that falls on it as a shadow. All of it to a dubstep track for the
 ST's sound chip, with sampled bass and drums: one sample in every line of the screen.
 [docs/effects.md](docs/effects.md) tells how it works.
@@ -97,7 +97,7 @@ npm run hatari -- --floppy build/demo.st
 | [docs/packing.md](docs/packing.md) | How the demo is packed on the disk |
 | [docs/graphics.md](docs/graphics.md) | Converting images, fonts, textures and tables |
 | [docs/sound.md](docs/sound.md) | How music is played, and what it costs |
-| [docs/vectors.md](docs/vectors.md) | An experiment with solid 3D objects |
+| [docs/vectors.md](docs/vectors.md) | How the solid cross is drawn |
 | [docs/web-page.md](docs/web-page.md) | The browser version, the releases, and how they are published |
 | [The specification](atari_stfm_demo_development_spec.md) and [research notes](atari_stfm_technical_research.md) | What the project set out to do, and what is known about the hardware |
 

@@ -12,7 +12,8 @@ sequence:
         dc.l    effect_title,932,0
         dc.l    effect_tunnel,724,tunnel_view
         dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,1166,0
+        dc.l    effect_stars,1214,0
+        dc.l    effect_solid,464,0
         dc.l    effect_plasma,1090,0
         dc.l    0
 ```
@@ -56,7 +57,7 @@ The engine runs it like this:
 of brightness, `fade_level` 1 to 7, and three frames at each, so a fade takes 18 frames to or
 from full brightness. An ST component has eight values, so white takes even steps of one.
 Between the two fades the screen is black for as long as clearing the memory and `init`
-take: 35 to 63 frames, and longer before the drops: there the tune has samples as well, a voice. The handler
+take: 8 to 63 frames, and longer before the drops: there the tune has samples as well, a voice. The handler
 between two effects, `black_vbl`, plays them, a line at a time, while `init` goes on at interrupt level 1. The next
 effect is not shown before the voice is through.
 
@@ -87,6 +88,11 @@ missed: the engine counts them in `frames_missed`, and `d0` jumps ahead. So an
 effect should work out its state from the frame number, not add to it frame by
 frame. It ends on time either way. With `borders_vbl` only some three scanlines
 are left for `frame`, and a late frame loses its borders (`borders.md`).
+
+An effect that draws ahead may take longer than a frame in `frame`, as `effect_solid` does. Then its handler has to
+stand in for the engine: it calls `fade_follow` in every frame, and sets `effect_frame` to the frame before this one, so
+that the engine does not count frames as missed in which nothing was. It counts those itself in which something was.
+And `frame` must not begin anything that would not be done by `sequence_due`.
 
 **Samples.** An effect with a handler of its own can play the sampled sounds of the tune
 (`sound.md`). It has to call `samples_begin` in `init`, have `samples_end` as its `shutdown`, begin its
@@ -123,15 +129,15 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | Addresses | Now | |
 |---|---|---|
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
-| `$800`-`$E87` | 2 KiB | Was the ROM's; free |
+| `$800`-`$E87` | 2 KiB | Was the ROM's. The variables of `vectors.s`, up to `$9F7`; the rest is free |
 | `$E88`-`$FFFF` | 60 KiB | The samples and the voice as they are on the disk, a byte each (`sound.md`) |
 | `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
-| `main`-`data_start` | 17 KiB | Code |
-| `data_start`-`stack_end` | 275 KiB | Data: pictures and tables |
+| `main`-`data_start` | 29 KiB | Code |
+| `data_start`-`stack_end` | 251 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
-| `tune`-`effect_memory` | 144 KiB | The tune as it is played. It is loaded here at half that size, with the samples behind it. |
-| `effect_memory` to the end of RAM | 490 KiB | The running effect's. The title needs the most and leaves 57 KiB. |
-| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The plasma leaves 23 KiB in front of them. |
+| `tune`-`effect_memory` | 160 KiB | The tune as it is played. It is loaded here at half that size, with the samples behind it. |
+| `effect_memory` to the end of RAM | 489 KiB | The running effect's. The title needs the most and leaves 53 KiB. |
+| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The plasma leaves 18 KiB in front of them. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

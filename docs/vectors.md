@@ -1,13 +1,13 @@
-# Solid 3D objects: an experiment
+# Solid 3D objects
 
 A solid cross, upside down, turns about its long beam and sways. Its faces are filled and in
-perspective. It is a program of its own and not part of the demo: `src/experiments/vectors.s` draws,
-`src/experiments/vectors_test.s` runs it. All figures were measured in Hatari 2.6.1 with this
+perspective. `src/effects/vectors.s` draws it. It was an experiment first, and `src/experiments/vectors_test.s` still
+runs it by itself. In the demo it is a part of its own, with music and a text: `effects.md`. All figures were measured in Hatari 2.6.1 with this
 project's machine profile. They are not proof of what a physical ST does.
 
 ## The result
 
-50 pictures a second, a new one in every frame, on an ordinary screen of 320 x 200, with borders closed and
+By itself: 50 pictures a second, a new one in every frame, on an ordinary screen of 320 x 200, with borders closed and
 without music. No picture is late in the whole movement of 2,048.
 
 | Step | Cycles, on average | |
@@ -19,8 +19,8 @@ without music. No picture is late in the whole movement of 2,048.
 | Filling | 72,500 | 51% |
 | **Together** | **142,500** | of 160,256 in a frame |
 
-One of the heaviest pictures takes 173,500, more than a frame. See *Working ahead*. The program, its tables and
-the stack are 19 KB. While it runs it needs 159 KiB more, for five screens and the tables for filling.
+One of the heaviest pictures takes 173,500, more than a frame. See *Working ahead*. The code and its tables
+are 17 KB. While it runs it needs 159 KiB more, for five screens and the tables for filling.
 
 The first version, on 29 December 2026, took 195,200 on average and 204,000 in one of its heaviest pictures. It
 showed 25 a second.
@@ -29,7 +29,7 @@ showed 25 a second.
 
 **Three shades are enough.** Every face of a cross has one of three directions, and of each only one side
 can be seen at a time. So two bitplanes do, and the shades follow the light by way of the palette.
-The other two planes are not touched. They could hold a background.
+The other two planes are not touched.
 
 **A comparison per face.** The turning also tells where the eye is as the cross sees it. A face is
 seen if the eye is beyond the plane it lies in. That needs no multiplication.
@@ -71,7 +71,9 @@ its lead in such a group.
 There are five screens. One is seen, and one has been chosen for the next frame: the video chip fetches the
 address before the vertical blank interrupt comes, so the choice is one frame early. The other three are ready or
 being drawn. With four, three frames of the movement came too late. By calculation from the time of each picture there is
-room for 6,000 more cycles per picture, for music for example, but not for 12,000.
+room for 6,000 more cycles per picture, but not for 12,000. In the demo the music and the colours of a fade take
+some of that, and no picture is late there either.
 
 `tools/graphics/vectors.ts` is a model of all this with the same whole numbers.
-`tests/integration/vectors.test.ts` compares 48 captures from the whole movement with it, pixel by pixel.
+`tests/integration/vectors.test.ts` compares 48 captures from the whole movement with it, pixel by pixel, and `tests/integration/demo.test.ts` 49 from
+the demo.
