@@ -58,6 +58,9 @@ TITLE_MEMORY    equ     (TITLE_PAIRS+(BEAM_BEFORE+BEAM_PAIRS+BEAM_AFTER)*BEAM_PA
 TITLE_EYES_AT   equ     123             ; the first line of the eyes, and how many there are
 TITLE_EYES_LINES equ    5
 TITLE_BLANK     equ     40              ; as many columns of the text are empty at first, or more
+; What title_init unpacks lies where the text comes once more later, behind the empty columns.
+TITLE_UNPACKED  equ     TITLE_TEXT+TITLE_BLANK*TITLE_COLUMN
+TITLE_BORDER    equ     20600           ; bytes of the picture around the loading screen; the columns follow
 ; The beam. The numbers have to be those of tools/graphics/beam.ts.
 BEAM_START      equ     25              ; the frame in which the first pair sets out
 BEAM_FLIGHT     equ     16              ; frames
@@ -115,12 +118,18 @@ effect_title:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d5, a2-a4
 ; Stack:    12 bytes beyond the return address
-; Takes:    34 frames, measured in Hatari
+; Takes:    44 frames, measured in Hatari, 10 of them to unpack
 title_init:
         clr.w   samples_ready           ; this effect needs the memory of the samples
 ; The middle of the picture is the loading screen, but for some words near its edge. The
-; rest has a file of its own.
-        lea     title_border,a0
+; rest is packed, with the columns of the text.
+        lea     title_words,a0
+        movea.l a5,a1
+        adda.l  #TITLE_UNPACKED,a1
+        lea     title_bytes,a2
+        bsr.w   unpack
+        movea.l a5,a0
+        adda.l  #TITLE_UNPACKED,a0
         lea     loading_picture,a1
         movea.l a5,a2
         move.w  #(160+28*TITLE_LINE)/4-1,d0
@@ -158,6 +167,8 @@ title_init:
         dbra    d0,.copy
 
 ; The text, column by column.
+        movea.l a5,a3
+        adda.l  #TITLE_UNPACKED+TITLE_BORDER,a3
         lea     title_order+2*TITLE_BLANK,a0
         movea.l a5,a2
         adda.l  #TITLE_STRIP+TITLE_BLANK*TITLE_COLUMN,a2
@@ -165,8 +176,7 @@ title_init:
 .column: moveq  #0,d0
         move.w  (a0)+,d0
         lsl.l   #7,d0                   ; times TITLE_COLUMN
-        lea     title_columns,a1
-        adda.l  d0,a1
+        lea     (a3,d0.l),a1
         rept    TITLE_COLUMN/4
         move.l  (a1)+,(a2)+
         endr
@@ -243,7 +253,7 @@ title_nothing:
 ; In:       a5.l  the title's memory, with the whole logo in the first screen
 ; Changes:  d0-d7, a0-a4, a6
 ; Stack:    4 bytes beyond the return address
-; Takes:    6 of the 34 frames of title_init
+; Takes:    6 of the 44 frames of title_init
 ; Memory:   the first screen, TITLE_LETTERS, TITLE_COPY, TITLE_PAIRS
 ; Interrupts: safe with them on
 title_bare:

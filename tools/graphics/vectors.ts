@@ -1,14 +1,18 @@
 /**
- * A solid cross, upside down, that turns and sways: the tables for src/experiments/vectors.s, and
- * a model of it that works with the same whole numbers, for the test. Pure.
+ * A solid cross, upside down, that turns and sways: the tables for src/effects/vectors.s, and
+ * a model of it that works with the same whole numbers, for the tests. And the text below it. Pure.
  */
 
+import { encodeStrip, stripHeight } from './scroller.ts';
 import { encodeTable, sineTable } from './tables.ts';
+import { logoPalette } from './uncial.ts';
 
 /** Sixteenths of a pixel, as in the source. */
-const [half, side, end, over, under, away, nearest] = [17, 58, 92, -21, -55, 384, 256].map((pixels) => pixels * 16) as
-  [number, number, number, number, number, number, number];
-const middle = { x: 160 * 16 + 8, y: 100 * 16 + 8 } as const;
+const [half, side, end, over, under, away, nearest, focus] = [17, 58, 92, -21, -55, 384, 256, 326].map((pixels) => pixels * 16) as
+  [number, number, number, number, number, number, number, number];
+const middle = { x: 160 * 16 + 8, y: 84 * 16 + 8 } as const;
+/** The cross stays above this line, and the text is below it. */
+export const vectorsLines = 168;
 /** Steps per two pictures, of 1024. Tilt and roll swing: also by how many bits their sine is shifted down. */
 const turns = { spin: 11, tilt: 9, roll: 6 } as const;
 const far = { tilt: 7, roll: 8 } as const;
@@ -16,7 +20,7 @@ const light = [-1800, 2300, 2870] as const;
 const one = 16384;
 const steps = 1024;
 
-const nearnessAt = (index: number): number => Math.round((one * away) / (nearest + 4 * index + 2));
+const nearnessAt = (index: number): number => Math.round((one * focus) / (nearest + 4 * index + 2));
 const shareOf = (lines: number): number => Math.min(32767, Math.round(32768 / Math.max(1, lines)));
 
 export const vectorsSine = (): Buffer => {
@@ -162,3 +166,58 @@ export const vectorsPicture = (picture: number): VectorsPicture => {
   };
   return { pixels, colours: [shade(0), shade(1), shade(2)], spans: faces.reduce((sum, { spans }) => sum + spans.length, 0) };
 };
+
+type Text = { readonly width: number; readonly height: number; readonly pixels: readonly number[] };
+
+/** Below the cross, in the letters and colours of the title. */
+const solidText = ((): Text => {
+  const strip = encodeStrip('HAIL SATAN');
+  const columnBytes = stripHeight * 4;
+  const colourAt = (x: number, y: number): number => {
+    const at = Math.floor(x / 8) * columnBytes + y * 4;
+    return [0, 1, 2, 3].reduce((colour, plane) => colour | ((((strip[at + plane] ?? 0) >> (7 - (x % 8))) & 1) << plane), 0);
+  };
+  const lines = Array.from({ length: stripHeight }, (_, line) => line);
+  const inked = Array.from({ length: (strip.length / columnBytes) * 8 }, (_, x) => x)
+    .filter((x) => lines.some((y) => colourAt(x, y) !== 0));
+  const [left, width] = [inked[0] ?? 0, (inked.at(-1) ?? 0) - (inked[0] ?? 0) + 1];
+  const height = 1 + (lines.findLast((y) => inked.some((x) => colourAt(x, y) !== 0)) ?? 0);
+  // Whole groups of 16 pixels, with the text in the middle of them.
+  const wide = 32 * Math.ceil(width / 32);
+  const margin = Math.floor((wide - width) / 2);
+  return {
+    width: wide,
+    height,
+    pixels: Array.from({ length: wide * height }, (_, index) => {
+      const x = (index % wide) - margin;
+      return x < 0 || x >= width ? 0 : colourAt(left + x, Math.floor(index / wide));
+    }),
+  };
+})();
+
+export const encodeSolidText = (): Buffer => {
+  const { width, height, pixels } = solidText;
+  return encodeTable({
+    entry: 'word',
+    length: (width / 16) * 4 * height,
+    valueAt: (index) => {
+      const [group, plane] = [Math.floor(index / 4), index % 4];
+      return pixels.slice(group * 16, group * 16 + 16).reduce((word, colour) => (word << 1) | ((colour >> plane) & 1), 0) << 16 >> 16;
+    },
+  });
+};
+
+export type SolidPicture = { readonly pixels: Uint8Array; readonly palette: readonly number[] };
+
+/** What src/effects/solid.s shows: the cross, and the text. */
+export const solidPicture = (picture: number): SolidPicture => {
+  const { pixels, colours } = vectorsPicture(picture);
+  const { width, height, pixels: text } = solidText;
+  const all = Uint8Array.from(pixels);
+  text.forEach((colour, index) => {
+    if (colour === 0) return;
+    all[(vectorsLines + Math.floor(index / width)) * 320 + (320 - width) / 2 + (index % width)] = colour;
+  });
+  return { pixels: all, palette: logoPalette.map((colour, index) => colours[index - 1] ?? colour) };
+};
+export const solidTextSize = { width: solidText.width, height: solidText.height } as const;
