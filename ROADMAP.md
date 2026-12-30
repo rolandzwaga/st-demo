@@ -323,8 +323,8 @@ Work:
 - [x] A crash that is none: bombs become crosses, these become pentagrams, and the pentagrams are the pixels of a
       turning cross, 50 pictures a second (`docs/effects.md`).
 - [x] A loading screen, shown while the rest loads.
-- [ ] A flight over a landscape with a river of lava. An experiment so far, 25 pictures a second
-      (`docs/landscape.md`). Whether it goes into the demo is open.
+- [x] A flight over a landscape with a river of lava, 25 pictures a second, between the title and the first
+      tunnel. The ST computes the land itself, in the dark (`docs/landscape.md`).
 - [x] Everything packed, which makes loading more than 8 seconds shorter (`docs/packing.md`).
 - [x] A logo and a font for Spirits of Doom, drawn by code. The font is in a style learnt from Tanis of
       The Carebears; the logo was too at first, and is now of folded steel, a design of its own.

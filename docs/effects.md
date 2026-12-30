@@ -4,13 +4,15 @@ What the demo shows, how each part works and what it costs. All figures were mea
 Hatari 2.6.1 with this project's machine profile. They are not proof of what a physical
 ST does.
 
-The group is Spirits of Doom. The demo is one round of 5,979 frames, 119 seconds, and then
-starts again. That is 859 frames more than its tune, which stands still in the crash and then repeats a part of itself.
+The group is Spirits of Doom. The demo is one round of 6,662 frames, 133 seconds, and then
+starts again. That is 1,542 frames more than its tune, which goes a
+way round in the landscape, stands still in the crash and then repeats a part of itself.
 
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
 | Loading screen | until the title | - | none | 32 KB, in the payload |
 | Title | 932 | 50 | all of it, from the first line to the last | 437 KiB |
+| A landscape with a river of lava | 683 | 25 | 267,900 cycles on average, of two frames | 360 KiB |
 | Tunnel | 724 | 25 | two frames, both from before the first line to the last | 328 KiB |
 | Tunnel in the shape of a star | 696 | 25 | the same | 328 KiB |
 | Stars, credits and a cross | 1,210 | 50 | all of it, from the first line to the last | 329 KiB |
@@ -23,10 +25,10 @@ the second. These three also play the bass and the drums of the drops, a sample 
 (`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 35 to 63 frames in black, and only 12 before the solid cross. The tunnels, the stars and the plasma
-therefore start that much before their bar of the tune, and fade in as it begins. Before the two
-drops a voice says the name of the group meanwhile, the second time backwards (`sound.md`). That takes a third of the processor, and
-the dark lasts 89 and 66 frames.
+Preparing a part takes 35 to 63 frames in black, only 12 before the solid cross, and 90 before the landscape. The tunnels, the stars and the plasma
+therefore start that much before their bar of the tune, and fade in as it begins. Before the landscape and the two
+drops a voice says the name of the group meanwhile, the last time backwards (`sound.md`). That takes a third of the processor, and
+the dark lasts 91, 89 and 66 frames.
 
 Where the time goes: cycles of a frame in which the processor waits, out of 160,256, over 20
 frames of each part.
@@ -34,6 +36,7 @@ frames of each part.
 | Part | Waiting | |
 |---|---|---|
 | Title | 15,000 | 9% |
+| Landscape | 22,500 | 14% |
 | Tunnels | 8,900 | 6% |
 | Stars | 26,474 | 17% |
 | Plasma and a shadow | 31,800 | 20% |
@@ -156,6 +159,15 @@ and `title.chg` puts right those in which the rays differ.
 
 What does not always take the same time, such as finding the place in the text, is done by
 `title_frame` between the last line and the next frame.
+
+## The landscape
+
+`src/effects/land.s` and `tools/graphics/land.ts`. Low over black mountains, up a winding river of lava, towards a burning sky, at
+25 pictures a second. The land is not on the disk: the ST computes it in the dark, while the voice speaks. `landscape.md` has the
+whole story.
+
+The demo waits with its first drop until this is over. The voice announces it, but then there are other bars with drums, and the
+voice comes a second time (`sound.md`).
 
 ## Tunnel
 
@@ -386,6 +398,7 @@ this, and a test compares it with a capture, pixel by pixel.
   while the cross grows;
 - for more than ten minutes, seven rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
+- the land that the ST has computed equals that of its model, word by word, and so do the pictures of the whole flight;
 - the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow and both tunnels equal their models, and the title and the stars
   their golden frames;
 - at every change the brightness goes down to black and up again one level at a time, without
