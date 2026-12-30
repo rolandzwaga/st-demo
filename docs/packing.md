@@ -14,7 +14,7 @@ the whole monitor; the demo would have 750 sectors now.
 
 These are with nine sectors on each side of a track, and without the title's beam (14 sectors). Now there are eight, which takes EmuTOS 0.7 seconds
 more and saves an original TOS several: `boot-process.md`. The samples of the music came later
-too. They are noise to a packer: 61,816 bytes that become 39,770. With the solid cross, the crash and the landscape it was 413 sectors, and with the crosses and the face it is 586.
+too. They are noise to a packer: 61,816 bytes that become 39,770. With the solid cross, the crash and the landscape it was 413 sectors, with the crosses and the face 586, and with the procession and the wall it is 977.
 
 ## What is worth how much
 
@@ -123,8 +123,14 @@ well, and its init routine unpacks it to where it works:
 | Stars: their ways | 16,384 | 3,172 | 3 |
 | Plasma: the picture, the text, the tables | 96,970 | 25,931 | 20 |
 | The endless pentagram: its corners. And for the crosses, their places on it, the counter and its digits | 4,320 and 4,256 | 2,504 and 2,064 | 1 each, the second time while the picture stands still |
+| The face in the dark: its picture and its tables | 202,836 | 75,926 | 32 |
+| The wall: the same for each of its two parts | 202,836 each | 48,028 and 48,955 | 32 each |
+| The procession: what is different from picture to picture, the tables, the gate | 244,196 | 98,115 | 38 |
 
-The dark did not get longer for it. The setups of the title, the tunnels and the stars got faster by as much, and
+What the last three need is packed when it comes from the disk as well, and stays so: a packer finds nothing more in it, and unpacking it would only take time. So the build
+puts it behind the packed demo as it is (`tools/build/kept.ts`), and `main` moves it to where the samples lay, behind the tune.
+
+The dark did not get longer for the first five. The setups of the title, the tunnels and the stars got faster by as much, and
 before the plasma a voice speaks for longer than that. The disk has as many sectors as before.
 
 A part of what is unpacked is only needed for the setup. It lies where something else is written later: that of the title

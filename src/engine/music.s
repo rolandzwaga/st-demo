@@ -6,7 +6,7 @@
 ; bits in register 7 are left as they are.
 
 ; A tune as the host makes it (tools/sound/tune.ts). The places are bytes from its beginning on:
-TUNE_LENGTH     equ     0               ; .w    -4 for each frame
+TUNE_LENGTH     equ     0               ; .w    -4 for each frame, without a sign
 TUNE_MIXERS     equ     2               ; .w    how many entries the group with register 7 has
 TUNE_PLACES     equ     4               ; .l    of the sounds, which the frames are in front of, and of the groups
 TUNE_GROUPS     equ     4               ; there are
@@ -33,7 +33,7 @@ music_write macro
         endr
         endm
 
-; music_move: 52 cycles, always, and music_fill: 368. The one after the other they put the next frame into
+; music_move: 56 cycles, always, and music_fill: 368. The one after the other they put the next frame into
 ; music_ready. An effect without room for both in one piece can do something else in between.
 ;
 ; Frames are counted from the end of the tune, so the addition says when it is over.
@@ -41,6 +41,7 @@ music_write macro
 ; In:       a0.l  music_at
 ; Changes:  d0-d1, a0, a3; music_fill needs d0, a0 and a3 from music_move, and changes a1 and a2 as well
 music_move macro
+        moveq   #-1,d0                  ; 4: music_fill uses all of it, so there can be 16,383 frames
         move.w  (a0),d0                 ; 8
         addq.w  #4,d0                   ; 4
         subx.w  d1,d1                   ; 4: -1 at the end, otherwise 0
@@ -51,7 +52,7 @@ music_move macro
         endm
 
 music_fill macro
-        move.l  (a3,d0.w),d0            ; 20: beat and sound, registers 0 and 1
+        move.l  (a3,d0.l),d0            ; 20: beat and sound, registers 0 and 1
         lea     music_ready+4(pc),a1    ; 8
         movep.w d0,-3(a1)               ; 16
         swap    d0                      ; 4
@@ -87,13 +88,16 @@ music_fill macro
 ; Stack:    none beyond the return address
 ; Memory:   the variables below; the sound chip's registers 0 to 13
 ; Interrupts: only to be called from the vertical blank interrupt
-; Takes:    732 cycles, measured in Hatari, whatever is played, also when
-;           the tune starts again: borders_vbl depends on it
+; Takes:    744 cycles, measured in Hatari, whatever is played, also when
+;           the tune starts again: borders_vbl depends on it. The two nops make a
+;           whole number of turns out of it for those that wait for a border
 ; Needs supervisor mode.
 music_tick:
         music_write
         music_move
         music_fill
+        nop
+        nop
         rts
 
 ; music_prepare: make a tune ready to be played, once. The chip's register 7 also has the directions of its

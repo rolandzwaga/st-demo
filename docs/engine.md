@@ -17,7 +17,10 @@ sequence:
         dc.l    effect_solid,1323,0
         dc.l    effect_plasma,1094,0
         dc.l    effect_legion,1536,0
-        dc.l    effect_face,1280,0
+        dc.l    effect_face,1280,face_dark
+        dc.l    effect_monks,1188,0
+        dc.l    effect_face,516,face_hands
+        dc.l    effect_face,856,face_scream
         dc.l    0
 ```
 
@@ -103,7 +106,8 @@ handler with `samples_open`, use `samples_follow` in it, end it with `samples_cl
 line 308, and play one sample in every line in between. Instead of `music_tick` it can use the three macros that this consists of, where it has the time. The end of RAM, from `samples_room` on,
 is not its own then, and the build checks that. `frame` runs at interrupt level 1 and is interrupted by the last
 lines of the frame. If it is late, the borders stay open and no frame is lost, as long as it is done in the
-next one. An effect that uses the end of RAM for itself has to clear `samples_ready`.
+next one. When an effect reaches that far with its own memory, the engine notes that the samples are
+gone (`samples_ready`), and the next `samples_begin` unpacks them again.
 
 **What belongs to whom.**
 
@@ -135,12 +139,13 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$800`-`$E83` | 2 KiB | Was the ROM's. The variables of `vectors.s`, up to `$9FD`; the rest is free |
 | `$E84`-`$FFFF` | 60 KiB | The samples and the voice as they are on the disk, a byte each (`sound.md`). The landscape borrows `$1000`-`$1D69` for tables that need a short address, and puts the samples back. |
 | `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
-| `main`-`data_start` | 47 KiB | Code |
-| `data_start`-`stack_end` | 215 KiB | Data: pictures and tables, 74 of them for the face |
+| `main`-`data_start` | 56 KiB | Code |
+| `data_start`-`stack_end` | 137 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
-| `tune`-`effect_memory` | 48 KiB | The tune (`sound.md`). The samples are behind it until the demo has the ROM's memory for them. |
-| `effect_memory` to the end of RAM | 616 KiB | The running effect's. The title needs the most and leaves 224 KiB, so that is what can still be added to code and data. |
-| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 243 KiB in front of them, the plasma 330. |
+| `tune`-`kept` | 60 KiB | The tune (`sound.md`). The samples are behind it until the demo has the ROM's memory for them. |
+| `kept`-`effect_memory` | 265 KiB | What the face, the wall and the procession unpack (`packing.md`), 71 of them for the face. `main` puts it there when the samples are gone. |
+| `effect_memory` to the end of RAM | 405 KiB | The running effect's. The procession and the title need the most and leave 14 KiB, so that is what can still be added to code and data. |
+| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 33 KiB in front of them, the plasma 119. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more

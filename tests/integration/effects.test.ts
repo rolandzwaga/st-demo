@@ -122,10 +122,10 @@ const machineState = [
   'e ($ff8260).b & 3',
 ];
 
-test('for ten minutes the effects follow each other without a trace and without a lost frame', async () => {
+test('for more than ten minutes the effects follow each other without a trace and without a lost frame', async () => {
   const { image, long, byte, takesOver } = await buildWithLabels('engine', engineTestSource);
   const round = dubstep.frames.length;
-  const rounds = 5;
+  const rounds = 4;
   const inPicture = 80;
   const inBox = 1057;
   const at = Array.from({ length: rounds }, (_, index) => index * round);
@@ -208,6 +208,7 @@ const payloadWith = async (
       ),
       '        even',
       'black_vbl equ   vbl_handler',
+      'samples_room equ $100000',
       'colours: ds.w   16',
       '        ds.b    1024',
       'stack_top:',

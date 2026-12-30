@@ -137,7 +137,6 @@ effect_title:
 ; Stack:    12 bytes beyond the return address
 ; Takes:    42 frames, measured in Hatari
 title_init:
-        clr.w   samples_ready           ; this effect needs the memory of the samples
 ; The middle of the picture is the loading screen, but for some words near its edge. The
 ; rest is packed, with everything else.
         lea     title_words,a0

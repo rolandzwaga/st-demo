@@ -3,7 +3,8 @@
 ;
 ; The includer provides the label effect_memory, on a 256-byte boundary: from there
 ; up to the end of RAM the memory belongs to the effect that is running. And black_vbl, the
-; interrupt handler for the time between two effects: vbl_handler, or samples_vbl.
+; interrupt handler for the time between two effects: vbl_handler, or samples_vbl. And
+; samples_room, from where on the samples need the end of RAM, or that end.
 
 ; An effect is described by five longs:
 EFFECT_INIT     equ     0               ; routine: prepare
@@ -67,6 +68,10 @@ effect_run:
         addq.l  #4,d0
         cmp.l   _phystop.w,d0
         bhi.w   .no_room
+        cmpi.l  #samples_room,d0
+        bls.s   .keeps
+        clr.w   samples_ready           ; the next effect with samples has to put them there again
+.keeps:
         adda.l  d1,a0
         move.l  #EFFECT_GUARD,(a0)      ; then from the end to the start
         moveq   #0,d0
@@ -232,5 +237,6 @@ sequence_due:   ds.l    1               ; _frclock when it has to end
 effect_started: ds.l    1               ; _frclock at its frame 0
 effect_frame:   ds.l    1               ; its current frame
 samples_on:     ds.w    1               ; whether the effect plays samples
+samples_ready:  ds.w    1               ; whether they are at samples_room, ready to be played
 samples_awake:  ds.w    1               ; set by its interrupt handler when a frame has begun
 frames_missed:  ds.l    1               ; frames that came and went during a frame routine

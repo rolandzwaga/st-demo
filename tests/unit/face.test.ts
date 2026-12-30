@@ -4,8 +4,10 @@ import { test } from 'node:test';
 import { digestIn, facePath, readFace, sourceDigest } from '../../tools/face/asset.ts';
 import { brightest, groups, rows } from '../../tools/face/light.ts';
 import { lightPlaces, view } from '../../tools/face/way.ts';
-import { allPlaces, faceBar, faceBars, faceFrame, faceParts, faceSizes, faceTimes, momentAt } from '../../tools/graphics/face.ts';
-import { dubstep, frameOfBar } from '../../tools/sound/dubstep.ts';
+import { faceBar, faceBars, faceBegins, faceFrame, faceParts, faceTimes, momentAt } from '../../tools/graphics/face.ts';
+import { allPlaces, stillSizes } from '../../tools/graphics/still.ts';
+import { processionBar } from '../../tools/procession/times.ts';
+import { frameOfBar } from '../../tools/sound/dubstep.ts';
 
 const moments = Array.from({ length: faceTimes.ends }, (_, frame) => momentAt(frame));
 /** The colours in a frame, and where they are. */
@@ -25,10 +27,10 @@ test('the face on the disk is the one that the sculpture describes', async () =>
   assert.ok(picture.every((group) => group <= groups) && levels.every((level) => level <= brightest));
 });
 
-test('the part lasts from the crosses to the end of the tune', () => {
-  assert.equal(frameOfBar(faceBar), faceSizes['FACE_BEGINS']);
-  assert.equal(frameOfBar(faceBar + faceBars), dubstep.frames.length);
-  assert.equal(dubstep.frames.length - frameOfBar(faceBar), faceTimes.ends);
+test('the part lasts from the crosses to the procession', () => {
+  assert.equal(frameOfBar(faceBar), faceBegins);
+  assert.equal(faceBar + faceBars, processionBar);
+  assert.equal(frameOfBar(processionBar) - frameOfBar(faceBar), faceTimes.ends);
 });
 
 test('the flame goes on from each frame to the next, without a leap', () => {
@@ -63,7 +65,7 @@ test('no index in the script is beyond its table', () => {
     const [place = NaN, quarter = NaN, strength = NaN, eyes = NaN, flame = NaN, top = NaN] = record;
     assert.ok(place < allPlaces && (place < allPlaces - 1 || quarter === 0) && quarter < 4, `frame ${frame}`);
     // Odd rows use the next strength.
-    assert.ok(strength < (faceSizes['FACE_STRENGTHS'] ?? 0) - 1 && eyes < (faceSizes['FACE_LOOKS'] ?? 0), `frame ${frame}`);
-    assert.ok(flame >> 4 < (faceSizes['FACE_SHAPES'] ?? 0) && top + 16 < rows, `frame ${frame}`);
+    assert.ok(strength < (stillSizes['FACE_STRENGTHS'] ?? 0) - 1 && eyes < (stillSizes['FACE_LOOKS'] ?? 0), `frame ${frame}`);
+    assert.ok(flame >> 4 < (stillSizes['FACE_SHAPES'] ?? 0) && top + 16 < rows, `frame ${frame}`);
   });
 });

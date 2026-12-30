@@ -75,6 +75,18 @@ npm run sculpt
 (only after a change in `tools/face`; it writes `assets/face.bin`)
 
 ```bash
+npm run sculpt:procession
+```
+
+(the same for `tools/procession` and `assets/procession.bin`)
+
+```bash
+npm run sculpt:wall
+```
+
+(the same for `tools/wall`, also after a change in `tools/face/light.ts`, and `assets/wall.bin`)
+
+```bash
 npm run check && npm test && npm run build && npm run test:integration
 ```
 

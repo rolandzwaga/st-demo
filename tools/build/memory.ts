@@ -16,6 +16,7 @@ export type EffectMemory = {
 
 export type MemoryUse = {
   readonly codeBytes: number;
+  /** All that stays below the memory of the running effect, except for code and stack. */
   readonly dataBytes: number;
   readonly stackBytes: number;
   /** Where the memory of the running effect begins. */
@@ -92,11 +93,11 @@ export const memoryUse = (
   // The loading screen lies in front of the code.
   const loadingBytes = (labels.get('loading_end') ?? 0) - (labels.get('loading_start') ?? 0);
   const payloadEnd = loadAddress + payload.length;
-  // Behind the stack there may be the tune, and the samples, which are moved away.
+  // Behind the stack there may be the tune, and what the demo moves behind that.
   const stackBytes = (labels.get('stack_top') ?? payloadEnd) - stackEnd;
   return {
     codeBytes: dataStart - loadAddress - loadingBytes,
-    dataBytes: Math.min(payloadEnd, effectMemory) - stackBytes - dataStart + loadingBytes,
+    dataBytes: effectMemory - stackBytes - dataStart + loadingBytes,
     stackBytes,
     effectMemory,
     effects,

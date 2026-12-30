@@ -54,7 +54,7 @@ test('the memory in use is the payload and what the most demanding effect needs'
   const freeBytes = samplesRoom - peakAddress;
   assert.deepEqual(memoryUse(listing, payload, loadAddress), {
     codeBytes: 0x100,
-    dataBytes: 0xb00,
+    dataBytes: effectMemory - loadAddress - 0x100 - 0x400,
     stackBytes: 0x400,
     effectMemory,
     effects: [

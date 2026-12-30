@@ -4,7 +4,7 @@ What the demo shows, how each part works and what it costs. All figures were mea
 Hatari 2.6.1 with this project's machine profile. They are not proof of what a physical
 ST does.
 
-The group is Spirits of Doom. The demo is one round of 9,478 frames, 189 seconds, and then
+The group is Spirits of Doom. The demo is one round of 12,038 frames, four minutes, and then
 starts again. That is 1,542 frames more than its tune, which goes a
 way round in the landscape, stands still in the crash and then repeats a part of itself.
 
@@ -21,13 +21,15 @@ way round in the landscape, stands still in the crash and then repeats a part of
 | Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 202 KiB |
 | The endless pentagram, and 666 crosses | 1,536 | 50 | at most 121,600 cycles measured, while the pictures are drawn | 391 KiB |
 | The face in the dark | 1,280 | 50 | all of it, from before the first line to the last | 389 KiB |
+| The procession | 1,188 | 14 while they walk | all of it, from before the first line to the last | 392 KiB |
+| The wall that is no wall | 516 and 856 | 50 | as the face | 389 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
 (`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 35 to 63 frames in black, only 12 before the solid cross and 16 before the endless pentagram, 75 before the face and 90 before the landscape. The tunnels, the stars and the plasma
+Preparing a part takes 35 to 63 frames in black, only 12 before the solid cross and 16 before the endless pentagram, 75 before the face and each part of the wall, 90 before the landscape and the procession. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the landscape and the two
 drops a voice says the name of the group meanwhile, the last time backwards (`sound.md`). That takes a third of the processor, and
 the dark lasts 91, 89 and 66 frames.
@@ -491,6 +493,48 @@ the sources describe.
 It begins and ends in black by itself, and does not follow the engine's fades. It takes 75 frames to get ready, in the dark, and the flame
 begins to burn 9 frames later. `faceFrame` in `tools/graphics/face.ts` is a model of the whole monitor, and a test compares some 360 frames with it.
 
+## The procession
+
+`src/effects/monks.s`. Hooded monks with torches come out of a cathedral, over the whole monitor, a step with every beat of the drum. After 14 steps
+they stop. Their hoods come up, and there is nothing in them but the dark. In that eyes open, 173 pairs, up to the gate. The torches go out, the eyes are left. They blink
+together, then they go out from the front to the back, and the last pair closes on its own.
+
+A picture that fills the monitor and is another one everywhere is what an ST has no time for. Fourteen times a second it is, though:
+
+- **Two pictures are in one screen.** Each has three inks and black, which is two planes. The colours say which one is seen: planes 0 and 1, or planes 2 and 3.
+- **The lines copy the next one while they are displayed.** With all borders open a line leaves 356 cycles between its switches. 216 of them are 9 long words of
+  the next picture, into the planes that nobody sees. A third of a line, so 3 lines are one of the picture, and two frames all of it. It is seen for 3 or 4.
+- **The rest of the line is new inks for the next one**, in the gate and in the torches' light, each in 16 strengths.
+- **A step is 12 pictures, but 6 are on the disk.** The monks on the right are the mirror image of those on the left, half a step later. So the second half of
+  a step is the first half mirrored, which the ST does in the dark. After a step each monk is where the one before was. So it goes on for ever.
+- **5 more pictures** are the hoods as they come up.
+- The pictures are packed as what is different from the one before, column by column.
+- **The eyes** are in the two planes that are left when nobody walks any more: a list of what changes in which frame, at most 27 long words in a frame.
+
+The scene is a distance field too (`tools/procession/scene.ts`), with the light of the torches and of the fire behind the gate, and `ink.ts` makes three inks out of it, dithered. The eyes
+are drawn by hand, in five sizes. `npm run sculpt:procession` makes `assets/procession.bin`. `tools/graphics/procession.ts` has the tables, what happens
+when, and a model of the monitor.
+
+One thing it cannot do exactly: in the last pixels of a line the colours of the next one may be there already. And in the line at which the bottom border is opened, half of the colours are
+those of the line before. The model has all three, and each pixel has to be as in one of them.
+
+## The wall that is no wall
+
+A red wall. Something strikes it from behind, and the wall gives: hands press into it like into a skin, seven of them. They are pulled back, and it gets dark. Then a
+face, which comes further and further, opens its mouth and screams. Then nothing.
+
+**It is the routine of the face in the dark**, `src/effects/face.s`, with other tables: its parameter says which. The picture still never changes. Each pixel belongs to
+one of 14 groups in its line, but here these are not what gets bright together when a flame moves, but what gets bright together while the skin is pressed out. Where the flame had
+29 places, the skin has 29 moments, and the ST makes 224 steps out of them as it does there. So a whole wall moves, 50 times a second, and nothing is drawn.
+
+It moves in one direction only, there is one light, and nothing on it is sharp. That is why 14 groups are enough.
+
+**The skin** (`tools/wall/skin.ts`) is worked out as if it were sucked onto what is behind it: it touches the hands and the face where they press the most, and everywhere
+else it is stretched, and bends the same everywhere. `npm run sculpt:wall` works that out and makes `assets/wall.bin`. `tools/graphics/still.ts` has what the face and both parts of the wall have in
+common, `tools/graphics/wall.ts` what happens when.
+
+Its light trembles with the scream, by a little and never in full, so that nothing flashes.
+
 ## How it is tested
 
 `tests/integration/demo.test.ts` boots the floppy image and checks:
@@ -500,10 +544,10 @@ begins to burn 9 frames later. `faceFrame` in `tools/graphics/face.ts` is a mode
   30 frames from before the beam until after it;
 - each of the 2,048 stars is where its model says, up to the edges of the monitor, and also
   while the cross grows;
-- for more than ten minutes, four rounds, each part looks the same in every round, no
+- for more than ten minutes, three rounds, each part looks the same in every round, no
   frame is missed and nothing has crashed;
 - the land that the ST has computed equals that of its model, word by word, and so do the pictures of the whole flight;
-- the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow, the endless pentagram with its crosses, the face in the dark, and both tunnels equal their models, and the title and the stars
+- the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow, the endless pentagram with its crosses, the face in the dark, the procession, the wall, and both tunnels equal their models, and the title and the stars
   their golden frames;
 - at every change the brightness goes down to black and up again one level at a time, without
   a missed frame, and the darker pictures of the title and the plasma have the right colours;

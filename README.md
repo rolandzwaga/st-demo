@@ -14,7 +14,7 @@ line by line, with light moving over it and a text in the opened border, a fligh
 two more through a textured tunnel, 2,048 stars
 with something in their way, that same thing again, solid and turning, until the whole demo breaks down, or seems to, a plasma over the whole monitor, with 14 new colours in
 every line and a text that falls on it as a shadow, and a dive into a pentagram without an end, which comes apart into 666 inverted crosses. They burn, and one flame
-is left in the dark, with something that looks back at it. All of it to a dubstep track for the
+is left in the dark, with something that looks back at it. Then come a procession of monks without faces, and a wall that is no wall. All of it to a dubstep track for the
 ST's sound chip, with sampled bass and drums: one sample in every line of the screen.
 [docs/effects.md](docs/effects.md) tells how it works.
 
@@ -54,6 +54,9 @@ The colours pulse on the beat, a little over twice a second.
 | 9 | Demo in the browser | Published |
 | 10 | A faster music player | Done |
 | 11 | Sampled bass and drums | Done |
+| 12 | The endless pentagram, and the 666 crosses | Done |
+| 13 | The face in the dark | Done |
+| 14 | The procession, and the wall that is no wall | Done |
 
 [ROADMAP.md](ROADMAP.md) has the details of each phase.
 

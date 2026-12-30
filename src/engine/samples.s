@@ -22,8 +22,8 @@ PLAY_SAMPLE     equ     1
 ;
 ; Changes:  d0-d5, a0-a2
 ; Stack:    none beyond the return address
-; Memory:   samples_room to the end of RAM; samples_ready, which an effect that needs that
-;           memory for itself has to clear
+; Memory:   samples_room to the end of RAM; samples_ready, which effect_run clears when an effect
+;           has that memory for itself
 ; Interrupts: safe
 ; Takes:    34 cycles per sample, measured in Hatari: 9 frames for the tape of the demo
 samples_expand:
@@ -197,7 +197,6 @@ samples_hbl:
 .last:  stop    #$2300
         rte
 
-samples_ready:  ds.w    1               ; whether the tape is at samples_room
 samples_first:  ds.l    1               ; the first sample of the next frame
 samples_next:   ds.l    1               ; the next one for samples_hbl
 samples_left:   ds.w    1               ; how many are left for it in this frame

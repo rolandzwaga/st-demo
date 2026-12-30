@@ -8,7 +8,7 @@
 ;
 ; UNPACKED_TO     where the demo belongs
 ; UNPACKED_COLOURS, UNPACKED_LOADING  its loading screen: loading.s
-; UNPACKED_ENTRY  main, where it starts
+; UNPACKED_ENTRY  main, where it starts, with a0.l where kept.bin is (tools/build/kept.ts)
 ;
 ; Entered in supervisor mode with the ROM in charge of the interrupts, which goes on
 ; looking after the drive meanwhile. Two seconds after the last sector that has stopped.
@@ -75,6 +75,7 @@ start:
         bsr.w   unpack
         lea     rest_sums,a0
         bsr.w   unpack_sums
+        lea     kept,a0
         jmp     UNPACKED_ENTRY
 
         even
@@ -84,6 +85,10 @@ rest_words:
         incbin  "rest.wrd"
 rest_bytes:
         incbin  "rest.byt"
+; What effects unpack themselves. It is not packed twice: main.s takes it from here.
+        even
+kept:
+        incbin  "kept.bin"
 ; Up to the end of a sector here as well, with a long word for the sum of all.
         ds.b    (LOAD_ADDRESS-*-4)&511
 last_part_end   equ     *+4             ; tools/disk/payload.ts adds it

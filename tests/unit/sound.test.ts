@@ -10,6 +10,7 @@ import {
   soundOfAvi,
   toWav,
 } from '../../tools/sound/recording.ts';
+import { processionBegins, processionTimes, stepFrames } from '../../tools/procession/times.ts';
 import { registerTest } from '../../tools/sound/register-test.ts';
 import { levelOf, toWrites, wantedLevel } from '../../tools/sound/levels.ts';
 import {
@@ -19,6 +20,7 @@ import {
 import type { Timbre } from '../../tools/sound/tapes.ts';
 import { encodeTune, framesPerSecond, tonePeriod, tuneTables } from '../../tools/sound/tune.ts';
 import type { SoundFrame, Tune } from '../../tools/sound/tune.ts';
+import { wallBars, wallTimes } from '../../tools/wall/times.ts';
 
 const registers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 const frame: SoundFrame = { registers };
@@ -31,7 +33,7 @@ test('a tone is 2 MHz divided by 16 times its period', () => {
 
 /** What src/engine/music.s makes of a frame: 14 pairs of a register and its value, and the frames since a beat. */
 const played = (tune: Buffer, frame: number): { readonly pairs: readonly (readonly number[])[]; readonly beat: number } => {
-  const frames = tune.readInt16BE(0) / -4;
+  const frames = lengthOf(tune);
   const [sounds = 0, ...groups] = [4, 8, 12, 16, 20].map((at) => tune.readUInt32BE(at));
   const at = sounds + (frame - frames) * 4;
   const word = tune.readUInt16BE(at);
@@ -45,7 +47,7 @@ const played = (tune: Buffer, frame: number): { readonly pairs: readonly (readon
   return { pairs: Array.from({ length: 14 }, (_, pair) => all.slice(pair * 2, pair * 2 + 2)), beat: word >> 13 };
 };
 
-const lengthOf = (tune: Buffer): number => tune.readInt16BE(0) / -4;
+const lengthOf = (tune: Buffer): number => (0x10000 - tune.readUInt16BE(0)) / 4;
 
 test('the player gets every register of every frame out of a tune', () => {
   const all: readonly (readonly [string, Tune])[] = [['the test', registerTest], ['the track', dubstep]];
@@ -71,7 +73,7 @@ test('the player gets every register of every frame out of a tune', () => {
 
 test('what repeats itself in a tune is there once', () => {
   assert.equal(encodeTune({ frames: Array.from({ length: 400 }, () => frame), loop: 0, beats: [] }).length, 24 + 400 * 4 + 4 + 24);
-  assert.ok(encodeTune(dubstep).length < 50_000, String(encodeTune(dubstep).length));
+  assert.ok(encodeTune(dubstep).length < 63_000, String(encodeTune(dubstep).length));
 });
 
 test('the tables of a tune that are packed as differences are its frames and its sounds', () => {
@@ -97,14 +99,18 @@ test('values that a register cannot hold are refused', () => {
   assert.throws(() => encode({ registers: [1] }), /1 registers, not 13/);
   assert.throws(() => encode(frame, 1), /goes on with frame 0, not 1/);
   assert.throws(() => encodeTune({ frames: [], loop: 0, beats: [] }), /at least one frame/);
+  // The player counts them in steps of 4, in a word.
+  const of = (length: number): Tune => ({ frames: Array.from({ length }, () => frame), loop: 0, beats: [] });
+  assert.equal(lengthOf(encodeTune(of(16_383))), 16_383);
+  assert.throws(() => encodeTune(of(16_384)), /16384 frames are too many/);
 });
 
 test('the register test can be encoded', () => {
   assert.equal(lengthOf(encodeTune(registerTest)), 300);
 });
 
-test('the dubstep track is 93 bars, and three bars are 256 whole frames', () => {
-  assert.equal(lengthOf(encodeTune(dubstep)), 93 * (256 / 3));
+test('the dubstep track is 123 bars, and three bars are 256 whole frames', () => {
+  assert.equal(lengthOf(encodeTune(dubstep)), 123 * (256 / 3));
   assert.deepEqual([0, 3, 12, 60, 75].map(frameOfBar), [0, 256, 1024, 5120, 6400]);
 });
 
@@ -122,18 +128,48 @@ test('before each drop there are three beats of silence, in which only the voice
   });
 });
 
+const isSilent = ({ registers }: SoundFrame): boolean => registers.slice(8, 11).every((volume) => (volume & 31) === 0);
+
 test('behind the last drop there is less and less, then a heart, and then nothing', () => {
   // The bars of the face: tools/graphics/face.ts.
-  const face = dubstep.frames.slice(frameOfBar(faceBar));
+  const face = dubstep.frames.slice(frameOfBar(faceBar), processionBegins);
   assert.equal(face.length, faceTimes.ends);
   assert.ok(face.every(({ samples }) => samples === undefined));
-  const isSilent = ({ registers }: (typeof face)[number]): boolean => registers.slice(8, 11).every((volume) => (volume & 31) === 0);
   // The heart beats until the flame is gone, and nothing is heard while only the eyes are left.
   const last = face.findLastIndex((frame) => !isSilent(frame));
   assert.ok(Math.abs(last - faceTimes.dies) < 30 && last < faceTimes.dark, `the last sound is in frame ${last}`);
   // No noise, and one note.
   assert.ok(face.every(({ registers }) => ((registers[7] ?? 0) & 0b111000) === 0b111000));
   assert.ok(dubstep.beats.every((beat) => beat < frameOfBar(faceBar)));
+});
+
+test('the drum falls with each step of the monks, and all is silent when they stand', () => {
+  const heard = dubstep.frames.slice(processionBegins, wallTimes.hands.begins);
+  const { stops, lifts, opens, blinks, last } = processionTimes;
+  const volumeOf = (frame: number, voice: number): number => heard[frame]?.registers[8 + voice] ?? NaN;
+  Array.from({ length: 14 }, (_, step) => Math.ceil(step * stepFrames)).forEach((step) => {
+    assert.equal(volumeOf(step, 1), 15, `frame ${step}`);
+    assert.ok(step === 0 || volumeOf(step - 1, 1) === 0, `before frame ${step}`);
+  });
+  assert.ok(heard.slice(stops + 20, opens).every(isSilent) && lifts > stops + 20);
+  assert.ok(!isSilent(heard[blinks - 6] ?? frame) && isSilent(heard[blinks] ?? frame) && !isSilent(heard[blinks + 6] ?? frame));
+  assert.ok(heard.slice(last).every(isSilent));
+});
+
+test('what presses against the wall is heard, loudest at the end, which is cut off', () => {
+  const { hands, scream } = wallTimes;
+  const [heard, screamed] = [dubstep.frames.slice(hands.begins, scream.begins), dubstep.frames.slice(scream.begins)];
+  assert.ok(heard.slice(0, hands.lights).every(isSilent) && heard.slice(hands.dark).every(isSilent));
+  assert.ok(screamed.slice(0, scream.lights).every(isSilent) && screamed.slice(scream.dark).every(isSilent));
+  assert.deepEqual([heard[hands.lights], screamed[scream.lights], screamed[scream.dark - 1]].map((each) => isSilent(each ?? frame)), [false, false, false]);
+  // Two tones around 1,000 Hz, and noise.
+  const { registers: loudest } = screamed[scream.dark - 1] ?? frame;
+  assert.ok((loudest[8] ?? 0) >= 13 && ((loudest[7] ?? 0) & 0b001001) === 0);
+  const period = (loudest[0] ?? 0) + 256 * (loudest[1] ?? 0);
+  assert.ok(period > tonePeriod(2000) && period < tonePeriod(700), String(period));
+  assert.equal(frameOfBar(wallBars.ends), dubstep.frames.length);
+  assert.deepEqual([hands.begins + hands.lights, scream.begins + scream.lights, scream.begins + scream.dark],
+    [wallBars.hands, wallBars.scream, wallBars.cut].map(frameOfBar));
 });
 
 test('the envelope is started only where it was not in use', () => {
