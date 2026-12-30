@@ -100,6 +100,7 @@ face_scream:
 ; Changes:  d0-d7, a2-a4
 ; Stack:    4 bytes beyond the return address
 ; Interrupts: safe with them on
+; Takes:    52 frames for the face, 42 and 44 for the parts of the wall, measured in Hatari; 28, 19 and 21 of them to unpack
 face_init:
         movea.l d0,a3
         movea.l (a3)+,a0

@@ -65,7 +65,7 @@ effect_tunnel:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a0-a4, a6
 ; Stack:    12 bytes beyond the return address
-; Takes:    75 frames for the first tunnel, measured in Hatari, while the voice speaks
+; Takes:    24 frames, measured in Hatari. For the first tunnel it has the tape of samples made as well, while the voice speaks
 tunnel_init:
         move.l  d0,-(sp)
         bsr.w   samples_begin

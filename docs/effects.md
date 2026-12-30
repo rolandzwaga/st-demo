@@ -13,26 +13,26 @@ way round in the landscape, stands still in the crash and then repeats a part of
 | Loading screen | until the title | - | none | 32 KB, in the payload |
 | Title | 932 | 50 | all of it, from the first line to the last | 392 KiB |
 | A landscape with a river of lava | 683 | 25 | 267,900 cycles on average, of two frames | 360 KiB |
-| Tunnel | 725 | 25 | two frames, both from before the first line to the last | 288 KiB |
-| Tunnel in the shape of a star | 696 | 25 | the same | 288 KiB |
+| Tunnel | 725 | 25 | two frames, both from before the first line to the last | 298 KiB |
+| Tunnel in the shape of a star | 696 | 25 | the same | 298 KiB |
 | Stars, credits and a cross | 1,209 | 50 | all of it, from the first line to the last | 344 KiB |
 | The cross, solid | 408 | 50 | a picture, 142,500 cycles on average | 311 KiB |
 | The crash, and a cross of pentagrams | 915 | 50 | a picture, 109,500 cycles on average | the same |
 | Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 202 KiB |
 | The endless pentagram, and 666 crosses | 1,536 | 50 | at most 121,600 cycles measured, while the pictures are drawn | 391 KiB |
-| The face in the dark | 1,280 | 50 | all of it, from before the first line to the last | 389 KiB |
+| The face in the dark | 1,280 | 50 | all of it, from before the first line to the last | 395 KiB |
 | The procession | 1,188 | 14 while they walk | all of it, from before the first line to the last | 392 KiB |
-| The wall that is no wall | 516 and 856 | 50 | as the face | 389 KiB |
+| The wall that is no wall | 516 and 856 | 50 | as the face | 395 KiB |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
 (`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 35 to 63 frames in black, only 12 before the solid cross and 16 before the endless pentagram, 75 before the face and each part of the wall, 90 before the landscape and the procession. The tunnels, the stars and the plasma
+Preparing a part takes 27 to 53 frames in black, only 12 before the solid cross and 16 before the endless pentagram, 72 before the procession and 91 before the landscape. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the landscape and the two
 drops a voice says the name of the group meanwhile, the last time backwards (`sound.md`). That takes a third of the processor, and
-the dark lasts 91, 89 and 66 frames.
+the dark lasts 91, 91 and 69 frames.
 
 Where the time goes: cycles of a frame in which the processor waits, out of 160,256, over 20
 frames of each part.
@@ -473,13 +473,14 @@ eyes are left, blink, and close.
 group of pixels that get bright and dark together, wherever the flame is: 14 groups in every line, colours 2 to 15. What moves the light, with
 shadows that turn around the nose and the horns, is that every line gets 14 other colours in every frame.
 
-- **Each line works out its own colours while it is displayed.** With all borders open a line leaves 356 cycles between its switches. In 204 of them the next
+- **Each line works out its own colours while it is displayed.** With all borders open a line leaves 356 cycles between its switches. In 216 of them the next
   line's colours come from two tables: 7 words with the brightness of two groups each, which are the index of a long
   with both colours. So there is no palette in memory for a line that is not about to be seen. All of them would be 7.6 KB for a frame.
 - **29 places of the flame are on the disk.** The ST puts one more between any two, the mean of both. Between two of these 57 there are 4 steps: in each
   one more line out of 4 has the brightnesses of the next place. The stack pointer goes through a table that says how far it is from those of one line to
   those of the next. Nothing needs a stack while the picture is displayed.
-- **18 strengths**, for the flickering. Lines with an odd number have the next one, so that there are more shades than colours.
+- **18 strengths**, for the flickering. Lines with an odd number have the next one, so that there are more shades than colours. The tables of two
+  strengths lie in each other, so going from one to the next is one addition, whichever comes first.
 - **Colour 1** is the flame's, and that of the eyes, another one in each line. In the flame's 16 lines it is the flame's.
 - The flame is drawn before the top border is opened, always in the same time, as the border needs that.
 - Pixels in the last 40 columns show the colours of the next line in the first 8 colours, and the line at which the bottom border is opened has no time for the last
@@ -490,8 +491,8 @@ pixel by pixel, lights it from the 29 places with shadows (`light.ts`), and sort
 takes some time, so the result is in the repository, `assets/face.bin`. A test fails if it is not the one that
 the sources describe.
 
-It begins and ends in black by itself, and does not follow the engine's fades. It takes 75 frames to get ready, in the dark, and the flame
-begins to burn 9 frames later. `faceFrame` in `tools/graphics/face.ts` is a model of the whole monitor, and a test compares some 360 frames with it.
+It begins and ends in black by itself, and does not follow the engine's fades. It takes 53 frames to get ready, in the dark, and the flame
+begins to burn some 30 frames later. `faceFrame` in `tools/graphics/face.ts` is a model of the whole monitor, and a test compares some 360 frames with it.
 
 ## The procession
 
@@ -508,7 +509,7 @@ A picture that fills the monitor and is another one everywhere is what an ST has
 - **A step is 12 pictures, but 6 are on the disk.** The monks on the right are the mirror image of those on the left, half a step later. So the second half of
   a step is the first half mirrored, which the ST does in the dark. After a step each monk is where the one before was. So it goes on for ever.
 - **5 more pictures** are the hoods as they come up.
-- The pictures are packed as what is different from the one before, column by column.
+- The pictures are packed as what is different from the one before, column by column, 16 pixels of both planes at a time.
 - **The eyes** are in the two planes that are left when nobody walks any more: a list of what changes in which frame, at most 27 long words in a frame.
 
 The scene is a distance field too (`tools/procession/scene.ts`), with the light of the torches and of the fire behind the gate, and `ink.ts` makes three inks out of it, dithered. The eyes

@@ -136,7 +136,7 @@ effect_title:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d5, a2-a4
 ; Stack:    12 bytes beyond the return address
-; Takes:    42 frames, measured in Hatari
+; Takes:    40 frames, measured in Hatari, 11 of them to unpack
 title_init:
 ; The middle of the picture is the loading screen, but for some words near its edge. The
 ; rest is packed, with everything else.

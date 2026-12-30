@@ -57,6 +57,7 @@ The colours pulse on the beat, a little over twice a second.
 | 12 | The endless pentagram, and the 666 crosses | Done |
 | 13 | The face in the dark | Done |
 | 14 | The procession, and the wall that is no wall | Done |
+| 15 | Every cycle once more: less dark between the parts, less memory, less of the disk | Done |
 
 [ROADMAP.md](ROADMAP.md) has the details of each phase.
 

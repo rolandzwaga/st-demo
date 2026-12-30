@@ -37,7 +37,7 @@ music.
 
 ## What an effect is
 
-Five longs:
+Six longs:
 
 | | |
 |---|---|
@@ -46,11 +46,13 @@ Five longs:
 | `shutdown` | Undoes whatever the engine does not know about. |
 | Interrupt handler | Serves the vertical blank while the effect is shown: `vbl_handler`, `borders_vbl` for open borders, or one of its own, such as `plasma_vbl`, that also does the effect's work. |
 | Memory | Bytes it needs, a multiple of 4. |
+| Cleared | So many bytes from its beginning on have to be 0 when `init` is called, a multiple of 4. A quarter of a megabyte takes 4 frames to clear, in the dark, so an effect that writes all of it anyway asks for none. |
 
 The engine runs it like this:
 
 1. The display is black, with closed borders and the plain interrupt handler.
-2. The effect's memory is cleared and `init` is called.
+2. The effect's memory is cleared as far as it wants that, and `init` is called. In the rest is what the effect before it left. `init` can clear any part of it with
+   `memory_clear`.
 3. The effect's screen and handler come in, still in black. One frame later the
    palette does, at its darkest. With `borders_vbl` the raster bar is already seen in
    that frame.
@@ -139,13 +141,13 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$800`-`$E83` | 2 KiB | Was the ROM's. The variables of `vectors.s`, up to `$9FD`; the rest is free |
 | `$E84`-`$FFFF` | 60 KiB | The samples and the voice as they are on the disk, a byte each (`sound.md`). The landscape borrows `$1000`-`$1D69` for tables that need a short address, and puts the samples back. |
 | `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
-| `main`-`data_start` | 56 KiB | Code |
-| `data_start`-`stack_end` | 137 KiB | Data: pictures and tables |
+| `main`-`data_start` | 57 KiB | Code |
+| `data_start`-`stack_end` | 142 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune`-`kept` | 60 KiB | The tune (`sound.md`). The samples are behind it until the demo has the ROM's memory for them. |
-| `kept`-`effect_memory` | 265 KiB | What the face, the wall and the procession unpack (`packing.md`), 71 of them for the face. `main` puts it there when the samples are gone. |
-| `effect_memory` to the end of RAM | 405 KiB | The running effect's. The procession and the title need the most and leave 14 KiB, so that is what can still be added to code and data. |
-| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 33 KiB in front of them, the plasma 119. |
+| `kept`-`effect_memory` | 230 KiB | What the face, the wall and the procession unpack (`packing.md`), 51 of them for the face. `main` puts it there when the samples are gone. |
+| `effect_memory` to the end of RAM | 437 KiB | The running effect's. The face needs the most and leaves 41 KiB, so that is what can still be added to code and data. |
+| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 54 KiB in front of them, the plasma 151. |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more
@@ -163,7 +165,7 @@ divides it up itself. Screens must be on a 256-byte boundary; the block starts o
 
 ## Adding an effect
 
-1. Write `src/effects/<name>.s` with its header, five longs and routines.
+1. Write `src/effects/<name>.s` with its header, six longs and routines.
 2. Include it in `src/demo/main.s`. Large data goes after `data_start`.
 3. Add it to the sequence.
 4. Measure `frame` with `npm run measure` (`timing.md`) and put the result in the header.

@@ -85,6 +85,7 @@ effect_monks:
 ; Changes:  d0-d7, a2-a6
 ; Stack:    8 bytes beyond the return address
 ; Interrupts: safe with them on
+; Takes:    70 frames, measured in Hatari, 31 of them to unpack
 monks_init:
         move.w  music_length(pc),d0     ; so many frames are left when this part begins
         addi.w  #4*(MONKS_BEGINS+1),d0
@@ -210,7 +211,7 @@ monks_sums:
 ; Stack:    12 bytes beyond the return address
 ; Memory:   monks_unpacked
 ; Interrupts: safe
-; Takes:    about 5 frames
+; Takes:    3 to 4 frames, measured in Hatari
 monks_picture:
         movea.l #monks_unpacked,a1
         bsr.w   unpack

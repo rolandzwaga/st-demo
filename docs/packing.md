@@ -3,7 +3,7 @@
 The demo is packed on the disk. The loading screen is 33,280 bytes with what makes
 it move, and 20,102 when packed. Everything else is 351,744 bytes, and 116,266 when packed. The demo
 starts more than 8 seconds earlier for it. All times are from Hatari. The unpacked ones are from before the tunnels filled
-the whole monitor; the demo would have 750 sectors now.
+the whole monitor; the demo would have had 750 sectors then.
 
 | | Unpacked | Packed |
 |---|---|---|
@@ -14,7 +14,7 @@ the whole monitor; the demo would have 750 sectors now.
 
 These are with nine sectors on each side of a track, and without the title's beam (14 sectors). Now there are eight, which takes EmuTOS 0.7 seconds
 more and saves an original TOS several: `boot-process.md`. The samples of the music came later
-too. They are noise to a packer: 61,816 bytes that become 39,770. With the solid cross, the crash and the landscape it was 413 sectors, with the crosses and the face 586, and with the procession and the wall it is 977.
+too. They are noise to a packer: 61,816 bytes that become 39,770. With the solid cross, the crash and the landscape it was 413 sectors, with the crosses and the face 586, with the procession and the wall 977, and since the round over all code after that it is 910.
 
 ## What is worth how much
 
@@ -51,7 +51,7 @@ The Reservoir Gods have measured them all on 7 MB of their games' data, on a 680
 | JEK | 2,875,556 | 199 |
 | LZ4, from 2011 | 3,307,743 | 43 |
 
-At 124 cycles per byte our data would take 236 frames, almost 5 seconds. Ours takes 24.8. The
+At 124 cycles per byte our data would take 236 frames, almost 5 seconds. Ours takes 22 to 26. The
 data is not the same, so the two figures only show the order of magnitude.
 
 ## Ours
@@ -65,7 +65,7 @@ data 5% larger in a trial, and unpacking has half as much to do.
 
 **Nothing is shifted.** New words and far distances are words in one stream, near distances
 are bytes in another. Only what is left, between one and a few bits for each piece, has to
-be taken apart. A new word takes about 40 cycles with its bit, the shortest copy about 100.
+be taken apart. A new word takes 24 cycles with its bit, the shortest copy 80.
 
 **Differences.** The path of a star is a table of numbers that change a little from one to
 the next. Nothing repeats in it, so nothing can be packed. The differences between them are
@@ -82,7 +82,17 @@ adds them up again: the tune when the disk is unpacked, the others when an effec
 The tunnel's drawing order is 8,137 bytes, and only 467 when packed, as it repeats itself.
 
 The packer does not take the longest copy at each place. It looks for the pieces that need
-the fewest bits for the whole. That takes a PC a second.
+the fewest bits for the whole. Where two ways are nearly as short, it takes the one that is unpacked faster: it knows how many
+cycles each piece takes, and a cycle counts as much as 0.08 bits.
+
+What makes the unpacker itself fast:
+
+- **The end of the 16 bits is a bit too**, a 1 below them. So only a 1 can be the end, and after a 0 nobody has to ask.
+- **The frequent lengths have code of their own**, 1 to 3 words from near and 2 to 4 from far: no loop, and no number that is put together first.
+- **After a copy it asks first for another one**, as that comes more often than a new word.
+- **Far distances are bytes already**, as they are added to an address: 65536 - 2 * distance. So they reach 64 KB.
+
+All of that made it 13 to 17% faster than it was, with the same data.
 
 ## How the disk is unpacked
 
@@ -116,22 +126,22 @@ What an effect needs stays in memory all through the demo, or it would have to c
 every round. Every byte of that is one less for each effect to work in. So what only one of them needs is packed in memory as
 well, and its init routine unpacks it to where it works:
 
-| | Bytes | Packed | Frames to unpack, worked out |
+| | Bytes | Packed | Frames to unpack, measured in Hatari |
 |---|---|---|---|
-| Title: the picture around the loading screen, the columns of the text, the lights and waves, what the letters change and hide | 78,906 | 36,593 | 13 |
-| Tunnels: for each its view, and the texture and the program for both | 40,420 | 9,463 | 3 for one |
-| Stars: their ways | 16,384 | 3,172 | 3 |
-| Plasma: the picture, the text, the tables | 96,970 | 25,931 | 20 |
-| The endless pentagram: its corners. And for the crosses, their places on it, the counter and its digits | 4,320 and 4,256 | 2,504 and 2,064 | 1 each, the second time while the picture stands still |
-| The face in the dark: its picture and its tables | 202,836 | 75,926 | 32 |
-| The wall: the same for each of its two parts | 202,836 each | 48,028 and 48,955 | 32 each |
-| The procession: what is different from picture to picture, the tables, the gate | 244,196 | 98,115 | 38 |
+| Title: the picture around the loading screen, the columns of the text, the lights and waves, what the letters change and hide | 78,906 | 36,629 | 11 |
+| Tunnels: for each its view, and the texture and the program for both | 50,502 | 9,479 | 3 to 4 for one |
+| Stars: their ways | 16,384 | 3,202 | 2 |
+| Plasma: the picture, the text, the tables | 96,970 | 26,011 | 17 |
+| The endless pentagram: its corners. And for the crosses, their places on it, the counter and its digits | 4,320 and 5,836 | 2,509 and 3,060 | 1 each, the second time while the picture stands still |
+| The face in the dark: its picture and its tables | 205,538 | 52,679 | 28 |
+| The wall: the same for each of its two parts | as much each | 39,205 and 39,385 | 19 and 21 |
+| The procession: what is different from picture to picture, the tables, the gate | 244,196 | 103,915 | 31 |
 
 What the last three need is packed when it comes from the disk as well, and stays so: a packer finds nothing more in it, and unpacking it would only take time. So the build
 puts it behind the packed demo as it is (`tools/build/kept.ts`), and `main` moves it to where the samples lay, behind the tune.
 
-The dark did not get longer for the first five. The setups of the title, the tunnels and the stars got faster by as much, and
-before the plasma a voice speaks for longer than that. The disk has as many sectors as before.
+The dark did not get longer for the first five when that was done. The setups of the title, the tunnels and the stars got faster by as much, and
+before the plasma a voice speaks for longer than that.
 
 A part of what is unpacked is only needed for the setup. It lies where something else is written later: that of the title
 where the colours of the lines go, that of the tunnel where its palettes go.
