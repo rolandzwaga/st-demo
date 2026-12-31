@@ -8,7 +8,8 @@
 ; are not touched, and no plane from line VECTORS_LINES on.
 ;
 ; tools/graphics/vectors.ts has the tables, the sizes, and a model of all this for the test.
-; The includer provides vectors_memory, VECTORS_MEMORY bytes on a 256-byte boundary.
+; The includer provides vectors_memory, VECTORS_MEMORY bytes on a 256-byte boundary, and two tables:
+; vectors_nearness, for distances from NEAREST in steps of 4, and vectors_shares, 32768 / 0 to 255.
 
 ; The cross in sixteenths of a pixel, from the middle of its long beam. y goes up.
 CROSS_HALF      equ     17*16           ; half as wide, and as deep, as a beam

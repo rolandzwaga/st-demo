@@ -4,9 +4,9 @@ What the demo shows, how each part works and what it costs. All figures were mea
 Hatari 2.6.1 with this project's machine profile. They are not proof of what a physical
 ST does.
 
-The group is Spirits of Doom. The demo is one round of 12,038 frames, four minutes, and then
-starts again. That is 1,542 frames more than its tune, which goes a
-way round in the landscape, stands still in the crash and then repeats a part of itself.
+The group is Spirits of Doom. The demo takes five minutes and 16 seconds, and then it is over: it does not begin again, and its last picture stays.
+All parts but the last one have 11,882 frames. That is 1,386 more than their tune, which goes a
+way round in the landscape, stands still in the crash and then repeats a part of itself. The last part has a tune of its own.
 
 | Part | Frames | Pictures per second | CPU time per picture | Memory |
 |---|---|---|---|---|
@@ -14,22 +14,23 @@ way round in the landscape, stands still in the crash and then repeats a part of
 | Title | 932 | 50 | all of it, from the first line to the last | 392 KiB |
 | A landscape with a river of lava | 683 | 25 | 267,900 cycles on average, of two frames | 360 KiB |
 | Tunnel | 725 | 25 | two frames, both from before the first line to the last | 298 KiB |
-| Tunnel in the shape of a star | 696 | 25 | the same | 298 KiB |
-| Stars, credits and a cross | 1,209 | 50 | all of it, from the first line to the last | 344 KiB |
-| The cross, solid | 408 | 50 | a picture, 142,500 cycles on average | 311 KiB |
+| Tunnel in the shape of a star | 689 | 25 | the same | 298 KiB |
+| Stars, credits and a cross | 1,214 | 50 | all of it, from the first line to the last | 367 KiB |
+| The cross, solid | 410 | 50 | a picture, 142,500 cycles on average | 309 KiB |
 | The crash, and a cross of pentagrams | 915 | 50 | a picture, 109,500 cycles on average | the same |
 | Plasma and a shadow | 1,094 | 50 | all of it, from before the first line to the last | 202 KiB |
 | The endless pentagram, and 666 crosses | 1,536 | 50 | at most 121,600 cycles measured, while the pictures are drawn | 391 KiB |
 | The face in the dark | 1,280 | 50 | all of it, from before the first line to the last | 395 KiB |
 | The procession | 1,188 | 14 while they walk | all of it, from before the first line to the last | 392 KiB |
-| The wall that is no wall | 516 and 856 | 50 | as the face | 395 KiB |
+| The wall that is no wall | 516 and 700 | 50 | as the face | 395 KiB |
+| The ending: a lake of blood | 86 to prepare it, and 3,800 | 25, and the logo 50 | `ending.md` | 392 KiB and what nobody needs any more |
 
 The changes follow the tune: the tunnels come in on its first drop and the plasma on
 the second. These three also play the bass and the drums of the drops, a sample in every line
-(`sound.md`), and need 84 KiB more for that. No frame is lost in ten minutes. `src/demo/main.s` has the sequence.
+(`sound.md`), and need 84 KiB more for that. No frame is lost. `src/demo/main.s` has the sequence.
 
 Every part fades in from black and out again, the loading screen included (`engine.md`).
-Preparing a part takes 27 to 53 frames in black, only 12 before the solid cross and 16 before the endless pentagram, 72 before the procession and 91 before the landscape. The tunnels, the stars and the plasma
+Preparing a part takes 27 to 53 frames in black, only 14 before the solid cross and 16 before the endless pentagram, 72 before the procession, 86 before the lake and 91 before the landscape. The tunnels, the stars and the plasma
 therefore start that much before their bar of the tune, and fade in as it begins. Before the landscape and the two
 drops a voice says the name of the group meanwhile, the last time backwards (`sound.md`). That takes a third of the processor, and
 the dark lasts 91, 91 and 69 frames.
@@ -253,7 +254,7 @@ The break of the tune was made six bars longer for it, as the plasma has to come
 After the credits a cross grows from the middle, upside down. It is never drawn. The stars
 behind it are missing, others fly off its edge, and that is all there is to see of it.
 
-`tools/graphics/cross.ts` works out beforehand which stars that are, 40 KB for 236 frames.
+`tools/graphics/cross.ts` works out beforehand which stars that are, 39,680 bytes for 236 frames, and 30,377 as they are packed in memory.
 There are lists for 16 pictures, and each comes round every 16 frames. Just before a
 picture is drawn, `stars_change` changes its lists:
 
@@ -536,6 +537,11 @@ common, `tools/graphics/wall.ts` what happens when.
 
 Its light trembles with the scream, by a little and never in full, so that nothing flashes.
 
+## The ending
+
+A lake of blood, and arms in it. They notice you. Then it goes down, past those who went before. 666 becomes 667, and the blood runs out of the logo of Spirits of Doom until only
+dead iron is left, and it opens its eyes. That stays. `ending.md` has all of it.
+
 ## How it is tested
 
 `tests/integration/demo.test.ts` boots the floppy image and checks:
@@ -545,14 +551,15 @@ Its light trembles with the scream, by a little and never in full, so that nothi
   30 frames from before the beam until after it;
 - each of the 2,048 stars is where its model says, up to the edges of the monitor, and also
   while the cross grows;
-- for more than ten minutes, three rounds, each part looks the same in every round, no
-  frame is missed and nothing has crashed;
+- the parts follow each other as they should, no frame is missed and nothing has crashed;
 - the land that the ST has computed equals that of its model, word by word, and so do the pictures of the whole flight;
 - the solid cross with its text, the crash and the cross of pentagrams, the plasma with its shadow, the endless pentagram with its crosses, the face in the dark, the procession, the wall, and both tunnels equal their models, and the title and the stars
   their golden frames;
 - at every change the brightness goes down to black and up again one level at a time, without
   a missed frame, and the darker pictures of the title and the plasma have the right colours;
 - all of it is the same in each of the four wake-up states.
+
+`tests/integration/ending.test.ts` does the same for the last part, and waits for ten more minutes.
 
 `tests/unit/demo-graphics.test.ts` checks the generated data for what the 68000 code relies
 on.

@@ -17,13 +17,14 @@
 ; another one. solid_breaks says when.
 ;
 ; Parameter: not used
-; Memory:   SOLID_MEMORY: the screens and the tables of vectors.s
+; Memory:   SOLID_MEMORY: the screens, the tables of vectors.s and what crash.s has. And solid_spare
 ; Screen:   320 x 200. The cross in planes 0 and 1, above line VECTORS_LINES; the text below it.
 ;           It has none of the colours 1 to 3, which are the cross's own in every picture
 ; Interrupt: solid_vbl
 ; PSG:      not used; looks at where the tune is
 ; Per frame: solid_vbl, and a picture: 142,500 cycles on average, measured in Hatari
 ; Can be ended at any frame. It draws nothing any more that would not be seen.
+        include "solid.i"               ; generated: where the parts of what is unpacked are
 SOLID_BLACK     equ     VECTORS_MEMORY  ; a black palette
 SOLID_NOISE     equ     (SOLID_BLACK+2*PALETTE_COLOURS+255)&-256 ; planes 0 to 2 are noise
 SOLID_NOISE_PAGES equ   16              ; of 256 bytes: at so many places a screen of it can begin
@@ -58,7 +59,7 @@ BREAK_BANDS     equ     4               ; .l
 effect_solid:
         dc.l    solid_init
         dc.l    solid_frame
-        dc.l    solid_nothing
+        dc.l    samples_end             ; the end of RAM is for the samples of the plasma: crash_frame
         dc.l    solid_vbl
         dc.l    SOLID_MEMORY
         dc.l    SOLID_MEMORY
@@ -79,8 +80,14 @@ solid_next_screen macro
 ; Changes:  d0-d7, a2-a6
 ; Stack:    20 bytes beyond the return address
 ; Memory:   its own; the variables of vectors.s
-; Takes:    10 frames from the end of the effect before it to the first picture, measured in Hatari
+; Takes:    14 frames from the end of the effect before it to the first picture, measured in Hatari
 solid_init:
+        movea.l #solid_words_there,a0
+        movea.l #solid_unpacked,a1
+        movea.l #solid_bytes_there,a2
+        bsr.w   unpack
+        lea     solid_sums(pc),a0
+        bsr.w   unpack_sums
         bsr.w   vectors_init
         bsr.w   solid_noise
         lea     vectors_memory+SOLID_TEXT_AT,a1
@@ -123,6 +130,11 @@ solid_init:
         lea     vectors_memory+SOLID_BLACK,a1 ; solid_vbl sets the colours
 solid_nothing:
         rts
+
+solid_sums:                             ; the tables of vectors.s are differences: for unpack_sums
+        dc.l    solid_unpacked+SOLID_TEXT_PART-2*VECTORS_NEAR_SUMS-2
+        dc.w    VECTORS_NEAR_SUMS,2
+        dc.l    0
 
 ; solid_picture: draw the next picture.
 ;

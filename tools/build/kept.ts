@@ -12,14 +12,28 @@ export type Streams = Readonly<Record<string, readonly Packed[]>>;
 /** Its length is a multiple of this. */
 const block = 16;
 
-/** The words of all, which have to be at even addresses, and then the bytes of all; and where they are, for the sources. */
-export const keep = (streams: Streams): { readonly data: Buffer; readonly places: Readonly<Record<string, number>> } => {
-  const pieces = [
-    ...Object.entries(streams).map(([name, parts]) => ({ name: `KEPT_${name}_WORDS`, data: Buffer.concat(parts.map(({ words }) => words)) })),
-    ...Object.entries(streams).map(([name, parts]) => ({ name: `KEPT_${name}_BYTES`, data: Buffer.concat(parts.map(({ bytes }) => bytes)) })),
+const padded = (data: Buffer, multiple: number): Buffer =>
+  Buffer.concat([data, Buffer.alloc((multiple - (data.length % multiple)) % multiple)]);
+
+/** The words of all, which have to be at even addresses, and then the bytes of all. */
+const piecesOf = (streams: Streams): readonly { readonly name: string; readonly data: Buffer }[] => {
+  const all = Object.entries(streams);
+  return [
+    ...all.map(([name, parts]) => ({ name: `KEPT_${name}_WORDS`, data: Buffer.concat(parts.map(({ words }) => words)) })),
+    ...all.map(([name, parts], index) => {
+      const bytes = Buffer.concat(parts.map((part) => part.bytes));
+      return { name: `KEPT_${name}_BYTES`, data: index === all.length - 1 ? padded(bytes, 2) : bytes };
+    }),
   ];
-  const all = Buffer.concat(pieces.map(({ data }) => data));
-  const data = Buffer.concat([all, Buffer.alloc((block - (all.length % block)) % block)]);
+};
+
+/**
+ * What is needed longest comes first. So when only that is needed, all the memory behind it, from KEPT_OTHERS on, is free. And
+ * where everything is, for the sources.
+ */
+export const keep = (longest: Streams, others: Streams): { readonly data: Buffer; readonly places: Readonly<Record<string, number>> } => {
+  const pieces = [...piecesOf(longest), { name: 'KEPT_OTHERS', data: Buffer.alloc(0) }, ...piecesOf(others)];
+  const data = padded(Buffer.concat(pieces.map((piece) => piece.data)), block);
   const { places } = pieces.reduce<{ readonly at: number; readonly places: Readonly<Record<string, number>> }>(
     (done, piece) => ({ at: done.at + piece.data.length, places: { ...done.places, [piece.name]: done.at } }), { at: 0, places: {} });
   return { data, places: { ...places, KEPT_LENGTH: data.length } };

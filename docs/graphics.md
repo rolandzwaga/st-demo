@@ -72,8 +72,8 @@ precision, memory.
 
 `generatedFiles` in `tools/build/build.ts` lists the data made from code. The demo has no
 image files: its logo, letters, textures and tables are all drawn by code (`effects.md`). The face in the dark takes longer to work out than
-a build should, so its result is in `assets/face.bin`. The same holds for the procession and the wall. Make them again after a change in `tools/face`,
-`tools/procession` or `tools/wall`. A test says when that is necessary.
+a build should, so its result is in `assets/face.bin`. The same holds for the procession, the wall and the ending. Make them again after a change in `tools/face`,
+`tools/procession`, `tools/wall` or `tools/ending`. A test says when that is necessary.
 
 ```bash
 npm run sculpt
@@ -85,6 +85,10 @@ npm run sculpt:procession
 
 ```bash
 npm run sculpt:wall
+```
+
+```bash
+npm run sculpt:ending
 ```
 
 | Module | What it makes |
@@ -105,6 +109,8 @@ npm run sculpt:wall
 | `still.ts` | What the face and the wall have in common: pictures that never change, and in which only the light does |
 | `wall.ts` | The wall that is no wall: what happens when, and a model of it |
 | `procession.ts` | The procession: its inks, the eyes and what happens when, and a model of it |
+| `lake.ts`, `deep.ts`, `last.ts` | The ending: the lake, what is below it, the number and the logo, and models of them |
+| `tools/ending/` | The skull, the arms, the hands and those who went before as formulas, and what happens when |
 | `tools/procession/` | The monks and the cathedral as a formula, and three inks for them |
 | `tools/wall/` | A skin over hands and a face, and the light on it |
 | `tools/face/` | The head as a formula, the light on it, and the groups of its pixels |

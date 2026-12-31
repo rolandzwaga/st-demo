@@ -191,11 +191,12 @@ const placeOf = ({ x, y, isBright }: Star): { readonly place: number; readonly b
  * four bits, and the place. After the last frame a negative word.
  */
 export const encodeProgram = (program: readonly Change[]): Buffer => {
+  // In a frame the order does not matter, and like this it packs best.
   const words = program.flatMap(({ gone, moved }) => [
     gone.length,
-    ...gone.map((star) => star * 2),
+    ...gone.toSorted((a, b) => a - b).map((star) => star * 2),
     moved.length,
-    ...moved.flatMap(({ star, to }) => {
+    ...moved.toSorted((a, b) => a.to.y - b.to.y || a.to.x - b.to.x).flatMap(({ star, to }) => {
       const { place, bit } = placeOf(to);
       return [((bit << 12) | (star * 2)) << 16 >> 16, place];
     }),

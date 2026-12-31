@@ -15,7 +15,7 @@ two more through a textured tunnel, 2,048 stars
 with something in their way, that same thing again, solid and turning, until the whole demo breaks down, or seems to, a plasma over the whole monitor, with 14 new colours in
 every line and a text that falls on it as a shadow, and a dive into a pentagram without an end, which comes apart into 666 inverted crosses. They burn, and one flame
 is left in the dark, with something that looks back at it. Then come a procession of monks without faces, and a wall that is no wall. All of it to a dubstep track for the
-ST's sound chip, with sampled bass and drums: one sample in every line of the screen.
+ST's sound chip, with sampled bass and drums: one sample in every line of the screen. And in the end there is a lake of blood, and you do not get out of it: the demo is over, and does not begin again.
 [docs/effects.md](docs/effects.md) tells how it works.
 
 > Tested in Hatari using the documented Atari 1040 STFM PAL configuration.
@@ -58,6 +58,7 @@ The colours pulse on the beat, a little over twice a second.
 | 13 | The face in the dark | Done |
 | 14 | The procession, and the wall that is no wall | Done |
 | 15 | Every cycle once more: less dark between the parts, less memory, less of the disk | Done |
+| 16 | The ending: a lake of blood, and what is left of the logo | Done |
 
 [ROADMAP.md](ROADMAP.md) has the details of each phase.
 
@@ -99,6 +100,7 @@ npm run hatari -- --floppy build/demo.st
 | [docs/timing.md](docs/timing.md) | Interrupts, measuring routines, and the first cycle budget |
 | [docs/borders.md](docs/borders.md) | How the borders are opened, and what that relies on |
 | [docs/effects.md](docs/effects.md) | What the demo shows, and how each effect works |
+| [docs/ending.md](docs/ending.md) | The last part: what happens, and how it is done |
 | [docs/engine.md](docs/engine.md) | How effects are run, what they may do, and the memory map |
 | [docs/packing.md](docs/packing.md) | How the demo is packed on the disk |
 | [docs/graphics.md](docs/graphics.md) | Converting images, fonts, textures and tables |

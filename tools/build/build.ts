@@ -42,6 +42,9 @@ import { crashEase, crashGreys, crashLoom, crashOrders, crashSprites, crashTones
 import {
   legionChain, legionColours, legionCounts, legionCross, legionCurves, legionDigits, legionEmbers, legionSizes, legionWay, legionZoom,
 } from '../graphics/legion.ts';
+import { deepBodies, deepMoon, deepNumbers, deepTables } from '../graphics/deep.ts';
+import { lakeArt, lakeNumbers, lakeTables } from '../graphics/lake.ts';
+import { lastNumbers, lastTables } from '../graphics/last.ts';
 import { landColours, landDistances, landGlows, landLooks, landMaterials, landWaves } from '../graphics/land.ts';
 import { encodeSolidText, solidBreaks, solidLights, vectorsNearness, vectorsShares, vectorsSine } from '../graphics/vectors.ts';
 import { lightDegrees, lightShades } from '../graphics/lights.ts';
@@ -56,7 +59,8 @@ import { exec, succeeded } from '../lib/exec.ts';
 import { dubstep } from '../sound/dubstep.ts';
 import { registerTest } from '../sound/register-test.ts';
 import { tape, voiceTape } from '../sound/tapes.ts';
-import { encodeTune, tuneTables } from '../sound/tune.ts';
+import { drowning } from '../sound/drowning.ts';
+import { encodeTune, tuneColumns, tuneTables } from '../sound/tune.ts';
 import { parseListing } from '../measure/listing.ts';
 import { pins } from '../toolchain/pins.ts';
 import { wallTimes } from '../wall/times.ts';
@@ -183,8 +187,40 @@ const monksNumbers = (): Buffer => {
   return constants({ ...lengthsOf(parts), ...processionSizes, MONKS_SCRIPT_SUMS: toDifferences(parts.MONKS_SCRIPT, scriptWords).count });
 };
 
+/** What stars_init unpacks behind the ways of the stars. A frame's part of the cross ends when the next one begins, so it comes last. */
+const starsParts = once(() => ({
+  STARS_CREDITS: encodeCredits(credits), STARS_FONT: creditsFont(), STARS_CHANGES: encodeProgram(crossProgram()),
+}));
+
+/** What solid_init unpacks. The two tables of vectors.s are differences. */
+const nearDifferences = once(() => toDifferences(Buffer.concat([vectorsNearness(), vectorsShares()]), 1));
+const solidParts = once(() => ({
+  VECTORS_NEARNESS: nearDifferences().data.subarray(0, vectorsNearness().length),
+  VECTORS_SHARES: nearDifferences().data.subarray(vectorsNearness().length),
+  SOLID_TEXT: encodeSolidText(),
+  SOLID_LIGHTS: solidLights(),
+  SOLID_BREAKS: solidBreaks(),
+  CRASH_SPRITES: crashSprites(),
+  CRASH_GREYS: crashGreys(),
+}));
+/** Where the parts begin, as names for the sources. */
+const placesOf = (parts: Readonly<Record<string, Buffer>>, whole: string): Readonly<Record<string, number>> => {
+  const lengths = Object.values(parts).map(({ length }) => length);
+  return {
+    ...Object.fromEntries(Object.keys(parts).map((name, index) => [`${name}_PART`, lengths.slice(0, index).reduce((sum, length) => sum + length, 0)])),
+    [whole]: lengths.reduce((sum, length) => sum + length, 0),
+  };
+};
+
 /** What is on the disk as it is, as it has been packed already: tools/build/kept.ts. */
 const keptStreams = once(() => keep({
+  LAKE: [Buffer.concat(lakeArt()), Buffer.concat(Object.values(lakeTables()))].map((part) => pack(part)),
+  DEEP: [deepMoon(), Buffer.concat(Object.values(deepTables())), deepBodies()].map((part) => pack(part)),
+  LAST: [pack(Buffer.concat(Object.values(lastTables())))],
+  SONG: [pack(tuneColumns(encodeTune(drowning)))],
+}, {
+  STARS: [pack(Buffer.concat(Object.values(starsParts())))],
+  SOLID: [pack(Buffer.concat(Object.values(solidParts())))],
   FACE: packedStill(faceParts()),
   HANDS: packedStill(wallParts('hands')),
   SCREAM: packedStill(wallParts('scream')),
@@ -210,11 +246,10 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = Object.fromEntrie
   'raster.pal': () => toColourWords(rasterColours),
   'crash.byt': () => pack(crashLoom()).bytes,
   'crash.eas': crashEase,
-  'crash.gry': crashGreys,
   'crash.ord': crashOrders,
-  'crash.spr': crashSprites,
   'crash.ton': crashTones,
   'crash.wrd': () => pack(crashLoom()).words,
+  'lake.i': () => constants({ ...lakeNumbers(), ...deepNumbers(), ...lastNumbers(), LAKE_SONG_BYTES: encodeTune(drowning).length }),
   'land.dis': landDistances,
   'land.glo': landGlows,
   'land.lok': landLooks,
@@ -242,14 +277,10 @@ const generatedFiles: Readonly<Record<string, () => Buffer>> = Object.fromEntrie
   'legion2.wrd': () => packedLegion().words,
   'legion3.byt': () => packedCounter().bytes,
   'legion3.wrd': () => packedCounter().words,
-  'solid.brk': solidBreaks,
-  'solid.lit': solidLights,
-  'solid.txt': encodeSolidText,
+  'solid.i': () => constants({ ...placesOf(solidParts(), 'SOLID_DATA_BYTES'), VECTORS_NEAR_SUMS: nearDifferences().count }),
+  'stars.i': () => constants(placesOf(starsParts(), 'STARS_DATA_BYTES')),
   'stars.byt': () => packedWays().bytes,
-  'stars.crs': () => encodeProgram(crossProgram()),
-  'stars.fnt': creditsFont,
   'stars.pal': () => toPaletteWords(starColours),
-  'stars.txt': () => encodeCredits(credits),
   'stars.wrd': () => packedWays().words,
   'title.bem': beamCells,
   'title.byt': () => packedTitle().bytes,

@@ -20,6 +20,7 @@ Read before working:
 - `docs/engine.md`: the contract between the engine and an effect, and the memory
   map. Read it before writing an effect.
 - `docs/effects.md`: what the demo shows, how each effect works, and what it costs.
+- `docs/ending.md`: the last part, after which nothing comes: what happens in it, and how it is done.
 - `docs/landscape.md`: the flight over a landscape: how it is drawn, and how the ST computes the land.
 - `docs/packing.md`: how the demo is packed on the disk, and what the format is.
 - `docs/graphics.md`: converting images, fonts, textures and tables.
@@ -85,6 +86,12 @@ npm run sculpt:wall
 ```
 
 (the same for `tools/wall`, also after a change in `tools/face/light.ts`, and `assets/wall.bin`)
+
+```bash
+npm run sculpt:ending
+```
+
+(the same for `tools/ending` and `assets/ending.bin`)
 
 ```bash
 npm run check && npm test && npm run build && npm run test:integration

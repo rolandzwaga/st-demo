@@ -7,6 +7,7 @@
 
         include "atari.i"
         include "kept.i"                ; generated: what is in kept.bin, and where
+        include "lake.i"
 
 ; For borders.s, whose macros effect_plasma uses: one set of open borders.
 OPEN_TOP        equ     1
@@ -67,7 +68,7 @@ main:
         dbra    d6,.hold
         subq.w  #1,d7
         bne.s   .fade
-; The tune and the sequence start in the same frame and are equally long.
+; The tune and the sequence start in the same frame. effect_lake begins when that is over, and has a tune of its own.
         bsr.w   frame_sleep
         lea     tune,a0
         bsr.w   music_play
@@ -82,15 +83,16 @@ sequence:
         dc.l    effect_title,932,0
         dc.l    effect_land,683,0       ; in the dark until the drop would come: then the tune takes a way round
         dc.l    effect_tunnel,725,tunnel_view
-        dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,1209,0
-        dc.l    effect_solid,1323,0
+        dc.l    effect_tunnel,689,tunnel_star
+        dc.l    effect_stars,1214,0
+        dc.l    effect_solid,1325,0
         dc.l    effect_plasma,1094,0
         dc.l    effect_legion,1536,0
         dc.l    effect_face,1280,face_dark
         dc.l    effect_monks,1188,0
         dc.l    effect_face,516,face_hands
-        dc.l    effect_face,856,face_scream
+        dc.l    effect_face,700,face_scream ; it has been dark for a while then
+        dc.l    effect_lake,$7fffffff,0 ; does not return
         dc.l    0
 
 ; Half of the effects are in front of the engine, so that all of them can reach it with a branch.
@@ -117,12 +119,16 @@ sequence:
         include "stars.s"
         include "title.s"
         include "tunnel.s"
+        include "lake.s"                ; too far from the engine for a branch
+        include "deep.s"
+        include "last.s"
 
 ; The build's memory report goes by the labels from here on.
         even
 data_start:
         include "land_data.s"
         include "face_data.s"
+        include "lake_data.s"
         include "legion_data.s"
         include "monks_data.s"
         include "plasma_data.s"
@@ -151,6 +157,22 @@ tape_end:
         incbin  "voice.tap"             ; what the effects do not play: samples_vbl
 voice_end:
 vectors_memory  equ     effect_memory
+; For effect_solid: the stars are over, and what they had packed is of no use.
+solid_spare     equ     kept+KEPT_STARS_WORDS
+        ifgt    KEPT_STARS_WORDS+SOLID_SPARE-KEPT_SOLID_WORDS
+        fail    The tables of effect_solid do not fit
+        endc
+; For effect_face: when it runs, the stars and the cross behind them are over, and what those had packed is of no use.
+face_spare      equ     kept+KEPT_OTHERS
+        ifgt    KEPT_OTHERS+FACE_SPARE-KEPT_FACE_WORDS
+        fail    The flame of effect_face does not fit
+        endc
+; For effect_lake, after which nothing comes: the tune of the demo is over, and what was packed behind its own streams is of no use.
+lake_spare      equ     tune
+lake_song       equ     kept+KEPT_OTHERS
+        ifgt    KEPT_OTHERS+LAKE_SONG_BYTES-KEPT_LENGTH
+        fail    The tune of effect_lake does not fit
+        endc
 RAM_END         equ     $100000
 samples_room    equ     RAM_END-2*(tape_end-tape)
 ; Where the tape stays: right below the demo, in what was the ROM's own memory.

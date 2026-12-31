@@ -24,6 +24,8 @@
 ; PSG:      not used
 ; Per frame: next to nothing outside the interrupt
 ; Can be ended at any frame.
+        include "stars.i"               ; generated: where the parts of what is unpacked last are
+
 STARS_WAYS      equ     256
 STARS_STEPS     equ     128
 STARS_ON_WAY    equ     8
@@ -62,7 +64,14 @@ STARS_X         equ     STARS_WAY+2*STARS_STEPS*4
 STARS_Y         equ     STARS_X+2*STARS_RIGHT*4
 stars_ways      equ     effect_memory+STARS_ROOM+STARS_Y+4*STARS_DOWN*2
 STARS_WAYS_BYTES equ    STARS_WAYS/4*STARS_STEPS*2
-STARS_MEMORY    equ     stars_ways+STARS_WAYS_BYTES-effect_memory
+; All of that is over when the lists are there, and then the credits, their letters and what the cross changes come to its place.
+stars_credits   equ     effect_memory+STARS_ROOM+STARS_CREDITS_PART ; STARS_PAGES pages of STARS_LETTERS letters, 4 bytes each
+stars_font      equ     effect_memory+STARS_ROOM+STARS_FONT_PART ; 64 bytes per character
+stars_changes   equ     effect_memory+STARS_ROOM+STARS_CHANGES_PART ; frame by frame
+        ifgt    STARS_Y+4*STARS_DOWN*2+STARS_WAYS_BYTES-STARS_DATA_BYTES
+        fail    "stars: the ways need more room than what comes to their place"
+        endc
+STARS_MEMORY    equ     (STARS_ROOM+STARS_DATA_BYTES+3)&-4
 
 ; The credits: frames per page, in the last ones of which its letters are wiped out.
 STARS_PAGES     equ     3
@@ -91,7 +100,7 @@ effect_stars:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a2-a4, a6
 ; Stack:    24 bytes beyond the return address
-; Takes:    36 frames, measured in Hatari, 3 of them to unpack
+; Takes:    45 frames in the dark, measured in Hatari
 stars_init:
         lea     stars_ways_words,a0
         lea     stars_ways,a1
@@ -225,6 +234,10 @@ stars_init:
         adda.l  #STARS_SHADES,a0
         moveq   #PALETTE_COLOURS,d3
         bsr.w   fade_shades
+        movea.l #stars_words_there,a0
+        lea     stars_credits-STARS_CREDITS_PART,a1
+        movea.l #stars_bytes_there,a2
+        bsr.w   unpack
         lea     stars_letters(pc),a0    ; no letter yet
         movea.l a5,a1
         adda.l  #STARS_MIDDLE,a1
@@ -406,7 +419,7 @@ stars_prepare:
         bpl.s   .cross
 .none:  lea     stars_no_cross(pc),a0
         bra.s   .cross
-.first: lea     stars_cross_data,a0
+.first: lea     stars_changes,a0
 .cross: move.l  a0,stars_cross
         move.w  fade_level(pc),d1
         subq.w  #1,d1
@@ -473,7 +486,7 @@ stars_new:      ds.l    1               ; and of those to draw
 stars_next:     ds.l    1               ; the list with which those are removed later
 stars_tables:   ds.l    1               ; STARS_BITS
 stars_middle:   ds.l    1               ; STARS_MIDDLE of the screen to draw in
-stars_cross:    ds.l    1               ; the next frame's part of stars_cross_data
+stars_cross:    ds.l    1               ; the next frame's part of stars_changes
 stars_cross_next: ds.l  1               ; and the one after that
 stars_no_cross: dc.w    0,0,-1          ; one in which nothing changes, and the end
 stars_letters:  ds.l    2*2             ; twice: a place on the first screen, a picture
@@ -481,7 +494,7 @@ stars_letters:  ds.l    2*2             ; twice: a place on the first screen, a 
 ; stars_change: change the lists of the picture that is drawn next, as the data of the cross
 ; says. The stars of that picture were removed 14 frames ago, so nothing is left behind.
 ;
-; In:       d1.w = 0; a2.l  this frame's part of stars_cross_data
+; In:       d1.w = 0; a2.l  this frame's part of stars_changes
 ;           a3.l, a4.l  STARS_BITS and STARS_PLACES
 ;           a5.l, a6.l  the picture's lists for drawing and for removing
 ; Out:      a2.l  the next frame's part
