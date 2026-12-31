@@ -80,7 +80,7 @@ solid_next_screen macro
 ; Changes:  d0-d7, a2-a6
 ; Stack:    20 bytes beyond the return address
 ; Memory:   its own; the variables of vectors.s
-; Takes:    12 frames from the end of the effect before it to the first picture, measured in Hatari
+; Takes:    14 frames from the end of the effect before it to the first picture, measured in Hatari
 solid_init:
         movea.l #solid_words_there,a0
         movea.l #solid_unpacked,a1

@@ -1,6 +1,6 @@
 /**
  * The demo itself, booted from the floppy image: every part shows what it should, in
- * every round for twelve minutes and in every wake-up state, and no frame is lost.
+ * every wake-up state, and no frame is lost. The last part has a test of its own: ending.test.ts.
  *
  * Needs the installed toolchain: npm run toolchain:install
  */
@@ -60,28 +60,31 @@ const goldenOf = (name: string): string =>
   fileURLToPath(new URL(`../golden/${name}.png`, import.meta.url));
 
 /** When the title begins to prepare itself, or a little later, in frames since the demo took the interrupts. */
-const begin = 65;
-
-/** A round is longer than the tune, which goes a way round in the landscape, and stands still during the crash. */
-const round = dubstep.frames.length + landFrames + crashFrames;
+const begin = 66;
 
 /**
- * When each part is looked at in the first round. A picture is chosen by the effect's own
+ * When the lake begins to prepare itself, or a little earlier: nearly as long as the tune is, which goes a way round in the
+ * landscape, and stands still during the crash.
+ */
+const lakeBegins = begin + dubstep.frames.length + landFrames + crashFrames - 180;
+
+/**
+ * When each part is looked at. A picture is chosen by the effect's own
  * count of frames, out of as many captures as `span`: 8 before it is expected, and 8 after.
  */
 const parts = {
   title: { from: begin + 593, entry: 0, frame: 591 },
-  land: { from: begin + 1300, entry: 1, frame: 319 },
-  tunnel: { from: begin + 1210 + landFrames, entry: 2, frame: 230 },
-  starTunnel: { from: begin + 1889 + landFrames, entry: 3, frame: 247 },
-  stars: { from: begin + 2693 + landFrames, entry: 4, frame: 346 },
-  solid: { from: begin + 3735 + landFrames, entry: 5, frame: 203 },
-  plasma: { from: begin + 4234 + landFrames + crashFrames, entry: 6, frame: 183 },
-  legion: { from: begin + 5994 + landFrames + crashFrames, entry: 7, frame: 900 },
-  face: { from: begin + 7352 + landFrames + crashFrames, entry: 8, frame: 685 },
-  procession: { from: begin + 8650 + landFrames + crashFrames, entry: 9, frame: 683 },
-  hands: { from: begin + 9471 + landFrames + crashFrames, entry: 10, frame: 344 },
-  scream: { from: begin + 10082 + landFrames + crashFrames, entry: 11, frame: 437 },
+  land: { from: begin + 1303, entry: 1, frame: 319 },
+  tunnel: { from: begin + 1213 + landFrames, entry: 2, frame: 230 },
+  starTunnel: { from: begin + 1891 + landFrames, entry: 3, frame: 247 },
+  stars: { from: begin + 2697 + landFrames, entry: 4, frame: 346 },
+  solid: { from: begin + 3737 + landFrames, entry: 5, frame: 203 },
+  plasma: { from: begin + 4238 + landFrames + crashFrames, entry: 6, frame: 183 },
+  legion: { from: begin + 5996 + landFrames + crashFrames, entry: 7, frame: 900 },
+  face: { from: begin + 7354 + landFrames + crashFrames, entry: 8, frame: 685 },
+  procession: { from: begin + 8651 + landFrames + crashFrames, entry: 9, frame: 683 },
+  hands: { from: begin + 9472 + landFrames + crashFrames, entry: 10, frame: 344 },
+  scream: { from: begin + 10083 + landFrames + crashFrames, entry: 11, frame: 437 },
 } as const;
 type Part = keyof typeof parts;
 const names = Object.keys(parts) as readonly Part[];
@@ -399,7 +402,7 @@ test('a landscape is flown over at 25 pictures a second, and every pixel is wher
     `e ${contentOf('land_flow', 'w')}`, `e ${contentOf('fade_level', 'w')}`, 'e ($466).l', `e ${contentOf('effect_started', 'l')}`,
   ];
   const { captures, values } = await run('land', moments.map((moment) => ({
-    frame: parts.land.from + 8 - parts.land.frame + 3 + moment,
+    frame: parts.land.from + 8 - parts.land.frame + moment,
     screenshot: `land-${moment}.png`,
     debuggerCommands: [...own, ...stateCommands()],
   })));
@@ -491,7 +494,7 @@ test('a cross grows that only the stars show, and each of them is where it shoul
   // any more, and it does not fade out yet.
   const moments = [start - 4, start + 40, start + 100, start + 150, start + 205, end - 9, end + 2];
   const { captures, states } = await run('cross', moments.flatMap((moment) =>
-    [0, 1].map((later) => actionAt('stars', parts.stars.from - parts.stars.frame + 12 + moment + later))));
+    [0, 1].map((later) => actionAt('stars', parts.stars.from + 8 - parts.stars.frame + moment + later))));
   const program = crossProgram();
   captures.forEach((capture, index) => {
     const [frame = NaN, missed] = states[index] ?? [];
@@ -596,20 +599,10 @@ const chosen = (name: Part, states: readonly (readonly number[])[]): number => {
   return first + index;
 };
 
-test('for more than ten minutes every part looks the same in every round, and no frame is lost', async () => {
-  const later = [1, 2];
-  const { captures, paths, states } = await run('rounds', [
-    ...names.flatMap((name) => spanOf(name).map((frame) => actionAt(name, frame))),
-    ...later.flatMap((index) => names.map((name) => actionAt(name, index * round + parts[name].from))),
-  ]);
+test('every part follows the one before it, two of them as they were accepted, and no frame is lost', async () => {
+  const { captures, paths, states } = await run('parts', names.flatMap((name) => spanOf(name).map((frame) => actionAt(name, frame))));
   names.forEach((name, part) => {
-    const first = part * span;
-    later.forEach((index) => {
-      const at = names.length * span + (index - 1) * names.length + part;
-      assert.deepEqual(states[at], states[first], `${name}, round ${index}`);
-      assert.equal(sumOf(captures[at]), sumOf(captures[first]), `${name}, round ${index}`);
-    });
-    const [, missed, entry, , , crash] = states[first] ?? [];
+    const [, missed, entry, , , crash] = states[part * span] ?? [];
     assert.deepEqual([missed, crash], [0, 0], name);
     assert.equal(((entry ?? NaN) - addressOf('sequence')) / 12, parts[name].entry, name);
   });
@@ -737,13 +730,15 @@ test('monks come step by step, stop and look up, and in the end only their eyes 
 
 test('hands press through a wall that is a skin, and then a face, which screams', async () => {
   const starts = tuneStarts();
+  // The lake begins while the wall is still dark after the scream.
+  const shown = 700;
   const size = stateCommands().length;
   await Promise.all((['hands', 'scream'] as const).map(async (act) => {
     const { begins, lights, from, to, dark, ends } = wallTimes[act];
     const own = [...new Set([
       ...Array.from({ length: 60 }, (_, index) => 70 + index * 13),
       ...[lights, from, to, dark].flatMap((at) => Array.from({ length: 16 }, (_, index) => at - 4 + index)),
-    ])].filter((frame) => frame < ends - 1).toSorted((one, other) => one - other);
+    ])].filter((frame) => frame < Math.min(shown, ends) - 1).toSorted((one, other) => one - other);
     const { captures, values } = await run(`wall-${act}`, own.map((frame) => actionAt(act, starts + begins + frame)));
     captures.forEach((capture, index) => {
       const [, missed, entry = NaN, next = NaN, start = NaN, crash] = values.slice(index * size, (index + 1) * size);
@@ -763,10 +758,9 @@ const brightest = (capture: Buffer): number =>
 
 test('every part comes out of the dark and goes back into it, in even steps', async () => {
   // From well before the end of each part until after the next one is there: the loading
-  // screen, all parts but the three behind the face, and the title of the next round. Those three are all dark in between,
-  // and other tests compare them frame by frame.
+  // screen, and all parts up to the face. Those behind it are dark in between, and other tests compare them frame by frame.
   const changes = [
-    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames, 6587 + crashFrames, 7867 + crashFrames + dubstep.frames.length - faceBegins - faceTimes.ends].map((after) => after + landFrames),
+    860, ...[860, 1594, 2285, 3490, 3954 + crashFrames, 5051 + crashFrames, 6587 + crashFrames].map((after) => after + landFrames),
   ].map((after) => begin + after);
   const window = 190;
   const actionsFrom = (from: number): readonly FrameAction[] =>
@@ -787,7 +781,7 @@ test('every part comes out of the dark and goes back into it, in even steps', as
     // The face comes out of the dark by its own light.
     const compared = index === 7 ? changed.slice(0, steps.length) : index === 8 ? changed.slice(0, fullLevel + 1) : changed;
     const expected = index === 6 ? steps.slice(fullLevel - signLevel)
-      : index === 8 ? steps.slice(0, fullLevel + 1) : index === 9 ? steps.slice(fullLevel) : steps;
+      : index === 8 ? steps.slice(0, fullLevel + 1) : steps;
     assert.deepEqual(compared, expected, `change ${index}`);
     assert.equal(states.at(-1)?.[1], 0, 'no frame is missed');
   });
@@ -866,8 +860,8 @@ test('the voice speaks in the dark before the landscape and before each drop, wh
   ].map(async ({ bar, later }) => {
     // The last time backwards. In front of the voice are 4 bytes that are not played.
     const all = bar === 12 ? voiceTape().subarray(4) : undone(voiceTape());
-    // The tune begins some 41 frames before the title is ready.
-    const [from, frames] = [frameOfBar(bar) - 64 + begin - 41 + later, voiceFrames + 8];
+    // The tune begins some 38 frames before the title is ready.
+    const [from, frames] = [frameOfBar(bar) - 64 + begin - 38 + later, voiceFrames + 8];
     const result = await runHatari(
       {
         media: { kind: 'floppy', image },
@@ -903,9 +897,10 @@ test('the voice speaks in the dark before the landscape and before each drop, wh
 });
 
 test('the tune has samples only while somebody plays them, and the tape stays as it is', async () => {
-  // Every third frame of a round, and the tape in the next round, after the title has had its memory and the
-  // landscape has borrowed a part of it.
-  const looks = Array.from({ length: Math.floor((round + 100) / 3) }, (_, index) => begin + index * 3);
+  // Every third frame until the lake. And the tape, once after the title has had its memory and the landscape has borrowed a
+  // part of it, and then after the stars have, when the crash has put it there again.
+  const looks = Array.from({ length: Math.floor((lakeBegins - begin) / 3) }, (_, index) => begin + index * 3);
+  const tapesAt = [parts.tunnel.from, parts.plasma.from].map((from) => looks.reduce((near, frame) => (frame <= from ? frame : near), 0) + 1);
   const [room, end] = [0x100000 - 2 * tape().length, 0x100000];
   const { states, vectors, expanded } = await (async () => {
     const outDir = join(dir, 'vectors');
@@ -913,12 +908,12 @@ test('the tune has samples only while somebody plays them, and the tape stays as
       {
         media: { kind: 'floppy', image },
         display: 'headless',
-        frames: round + landFrames + 1504,
+        frames: lakeBegins + 5,
         after: reaching(labels, 'interrupts_take'),
         actions: [
           ...looks.map((frame) => ({ frame, debuggerCommands: ['e ($70).l', ...stateCommands()] })),
-          { frame: round + landFrames + 1404, debuggerCommands: [`savebin tape.bin $${room.toString(16)} ${end - room}`] },
-        ],
+          ...tapesAt.map((frame, index) => ({ frame, debuggerCommands: [`savebin tape${index}.bin $${room.toString(16)} ${end - room}`] })),
+        ].toSorted((one, other) => one.frame - other.frame),
       },
       { outDir },
     );
@@ -928,7 +923,7 @@ test('the tune has samples only while somebody plays them, and the tape stays as
     return {
       vectors: each.map(([vector]) => vector),
       states: each.map((all) => all.slice(1)),
-      expanded: await readFile(join(outDir, 'tape.bin')),
+      expanded: await Promise.all(tapesAt.map((_, index) => readFile(join(outDir, `tape${index}.bin`)))),
     };
   })();
   const players = [addressOf('tunnel_vbl'), addressOf('plasma_vbl'), addressOf('samples_vbl')];
@@ -940,7 +935,7 @@ test('the tune has samples only while somebody plays them, and the tape stays as
   });
   assert.deepEqual(without, []);
   const wanted = Buffer.from([...tape()].flatMap((sample) => [8 + (sample >> 7), sample & 15]));
-  assert.ok(expanded.equals(wanted));
+  assert.deepEqual(expanded.map((there) => there.equals(wanted)), [true, true]);
 });
 
 test('it looks the same in every wake-up state', async () => {

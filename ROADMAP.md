@@ -497,6 +497,24 @@ lost in ten minutes of the whole demo.
 
 Details: `docs/packing.md`, `docs/engine.md`.
 
+## Phase 16: the ending
+
+Goal: the demo ends, and it does not end well. Added on 2026-12-30: "a proper ending. A sinister one, an unhappy one, an ending that results in horrible death", and
+the last image is the logo of Spirits of Doom.
+
+- [x] A lake of blood below a moon that is a skull, 320 x 272. Arms come out of it, notice you, and pull you in.
+- [x] Below the surface: the moon gets smaller, and past you rise those who went before.
+- [x] 666 becomes 667.
+- [x] The logo: its blood runs out until only dead iron is left, and it opens its eyes.
+- [x] A tune of its own, in which every sound is something that is seen.
+- [x] After that nothing: the demo does not begin again.
+- [x] Room for it: what the stars and the solid cross need is packed in memory, and what is over is used again.
+
+Exit criterion, met on 2026-12-31: in Hatari, booted from the floppy image, every frame that was looked at is the same as that of the model, in all four wake-up
+states. Ten minutes after the end the last picture is still there, and nothing is heard.
+
+Details: `docs/ending.md`.
+
 ## Research gaps
 
 The seven gaps of research section 13, and where each is settled:

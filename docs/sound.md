@@ -19,6 +19,7 @@ below. Everything else in this section holds for them too.
 | Cost | 744 cycles per frame, 0.46%, whatever is played: 296 to write to the chip, 424 to get the next frame ready, 8 to make it a whole number of turns for those that wait |
 | Memory | 61,672 bytes for the present tune of 210 seconds: 4 per frame, and the tables |
 | Disk | The same, packed to about a third (`packing.md`) |
+| The tune of the ending | 21,464 bytes for 76 seconds, or 3,996 packed: "The ending" below |
 | Interrupts | None of its own. The vertical blank handlers call it. |
 
 It always takes the same time, also in the frame in which the tune starts again.
@@ -39,6 +40,7 @@ The limits:
 |---|---|
 | `music_prepare` | Once for the tune at `a0`: puts the directions of the chip's ports into its mixer values |
 | `music_play` | Starts the tune at `a0` with the next frame |
+| `music_stop` | Silence from the next frame on, for ever: a tune of one frame. It takes as long as any other |
 | `music_jump` | Goes on with frame `d0.w`, for a vertical blank handler |
 | `music_position` | `d0.l` = the frame of the tune that is played next |
 | `music_beat` | A byte, for effects: frames since the latest beat, at most 7, in its upper three bits |
@@ -52,7 +54,8 @@ know nothing of the tempo, and does not go wrong when it misses a frame.
 
 The sequence keeps time with the tune: an entry's frames count from the end of the
 one before, with the change included (`engine.md`). If the entries add up to the
-length of the tune, both start again together for as long as the demo runs.
+length of the tune, both start again together for as long as they run. The demo does not begin again. Its last part begins just before the end of the tune, which is
+silent by then, and plays another one, `lake_song`.
 
 ## The format
 
@@ -303,6 +306,10 @@ on the screen makes a sound:
 - **The wall.** A heart. The hands strike the wall from behind, and it creaks. Then once more, with a breath that is drawn in, and a scream: two square waves around
   1,000 Hz that are not in tune, with noise. It is cut off, and nothing is left.
 
+**The ending** (`tools/sound/drowning.ts`) has a tune of its own, as the first one has no numbers left for more frames, and no memory. It lies where packed data was that nothing
+needs any more. 3,800 frames, in which every sound is something that is seen: `ending.md`. Four bytes for each frame hardly repeat themselves as they are. Column by column, and as
+differences, they pack to less than a fifth (`tuneColumns` in `tools/sound/tune.ts`).
+
 They were made by calculation and by looking at recordings from Hatari: pitch, loudness, and what is silent.
 
 Effects follow the kicks and snares that fall on a beat, not the drum rolls, so that
@@ -339,7 +346,9 @@ pitch and loudness, and can write a WAV file.
 
 `tests/integration/demo.test.ts` takes from Hatari's trace what is written to the chip in four frames of
 each effect with samples: one sample in each of the 313 lines, and the same ones as on the
-tape. It looks at the whole round, too: the tune has samples only while such an effect is there.
+tape. It looks at all of the demo up to the lake, too: the tune has samples only while such an effect is there.
+
+`tests/integration/ending.test.ts` compares the frame that is heard with the one that is seen, and looks whether the chip is silent in the end.
 
 Hatari's sound is a model of the chip. How a real one sounds was not tested.
 

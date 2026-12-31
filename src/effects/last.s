@@ -147,6 +147,7 @@ last_frame:
         move.l  a1,last_look_now
         lea     (a1),a0
         bsr.w   last_look
+        bsr.w   last_first
 .same:
 ; Blood, for every frame that has gone by.
 .bleed: move.w  last_done(pc),d0
@@ -160,13 +161,14 @@ last_frame:
         cmpi.w  #LAST_EMPTYING,d0
         bcc.s   .empty
         bsr.w   last_sinks
+        bsr.w   last_first
 .empty: move.w  (sp)+,d0
         bsr.w   last_drip
         move.w  (sp)+,d3
         bra.s   .bleed
 .bled:  move.w  d3,last_shown
         subi.w  #LAST_WAKES,d3
-        bcs.s   .frame
+        bcs.w   .frame
 ; It wakes up.
         cmpi.w  #10,d3
         bls.s   .eyes
@@ -337,14 +339,16 @@ last_describe:
         dbra    d6,.digit
         rts
 
-; last_look: the same colours for every line.
+; last_look: the same colours for every line, from this frame on: the first line of the picture has not been reached yet.
 ;
 ; In:       a0.l  the 16 colours
-; Changes:  d0-d2, a0, a1
+; Changes:  d0-d2, a0-a3
 ; Stack:    none beyond the return address
 last_look:
         lea     last_seal(pc),a1
+        lea     palette.w,a2            ; last_vbl has been there already
         rept    4
+        move.l  (a0),(a2)+
         move.l  (a0)+,(a1)+
         endr
         lea     last_lines,a1
@@ -369,6 +373,18 @@ EYE     set     0
         move.w  d0,EYE(a1)
 EYE     set     EYE+16
         endr
+        rts
+
+; last_first: colours 8 to 15 of the first two lines, which last_vbl has fetched already, before last_lines was changed.
+;
+; Out:      d4-d7 the colours of the second line, for last_line
+; Changes:  d0-d3
+; Stack:    none beyond the return address
+; PAL:      only before the first line of the picture, line 63
+last_first:
+        movem.l last_lines,d0-d3
+        movem.l d0-d3,palette+16.w
+        movem.l last_lines+16,d4-d7
         rts
 
 ; last_sinks: the blood in the letters is a little further down.

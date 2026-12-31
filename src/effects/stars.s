@@ -100,7 +100,7 @@ effect_stars:
 ; Out:      a0, a1  as the contract says
 ; Changes:  d0-d7, a2-a4, a6
 ; Stack:    24 bytes beyond the return address
-; Takes:    43 frames, measured in Hatari, 10 of them to unpack
+; Takes:    45 frames in the dark, measured in Hatari
 stars_init:
         lea     stars_ways_words,a0
         lea     stars_ways,a1

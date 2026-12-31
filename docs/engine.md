@@ -4,23 +4,24 @@ What runs the demo's effects, what an effect may do, and who owns which memory.
 Figures were measured in Hatari 2.6.1 with this project's machine profile.
 
 The demo is a table in `src/demo/main.s`: which effect, for how many frames, with
-which parameter. `sequence_run` (`src/engine/effects.s`) goes through it, over and
-over. It never returns to the ROM.
+which parameter. `sequence_run` (`src/engine/effects.s`) goes through it, and would begin
+again after the last one. That of the demo never ends: it has all frames there are, and does not return. Nothing ever returns to the ROM.
 
 ```text
 sequence:
         dc.l    effect_title,932,0
         dc.l    effect_land,683,0
         dc.l    effect_tunnel,725,tunnel_view
-        dc.l    effect_tunnel,696,tunnel_star
-        dc.l    effect_stars,1209,0
-        dc.l    effect_solid,1323,0
+        dc.l    effect_tunnel,689,tunnel_star
+        dc.l    effect_stars,1214,0
+        dc.l    effect_solid,1325,0
         dc.l    effect_plasma,1094,0
         dc.l    effect_legion,1536,0
         dc.l    effect_face,1280,face_dark
         dc.l    effect_monks,1188,0
         dc.l    effect_face,516,face_hands
-        dc.l    effect_face,856,face_scream
+        dc.l    effect_face,700,face_scream
+        dc.l    effect_lake,$7fffffff,0
         dc.l    0
 ```
 
@@ -65,7 +66,7 @@ The engine runs it like this:
 of brightness, `fade_level` 1 to 7, and three frames at each, so a fade takes 18 frames to or
 from full brightness. An ST component has eight values, so white takes even steps of one.
 Between the two fades the screen is black for as long as clearing the memory and `init`
-take: 8 to 63 frames, and longer before the drops: there the tune has samples as well, a voice. The handler
+take: 14 to 86 frames, and longer before the drops: there the tune has samples as well, a voice. The handler
 between two effects, `black_vbl`, plays them, a line at a time, while `init` goes on at interrupt level 1. The next
 effect is not shown before the voice is through.
 
@@ -106,7 +107,7 @@ And `frame` must not begin anything that would not be done by `sequence_due`.
 (`sound.md`). It has to call `samples_begin` in `init`, have `samples_end` as its `shutdown`, begin its
 handler with `samples_open`, use `samples_follow` in it, end it with `samples_close` before
 line 308, and play one sample in every line in between. Instead of `music_tick` it can use the three macros that this consists of, where it has the time. The end of RAM, from `samples_room` on,
-is not its own then, and the build checks that. `frame` runs at interrupt level 1 and is interrupted by the last
+is not its own then, and the build checks that. It knows by the `shutdown`, so an effect that only calls `samples_expand`, as the crash does, has that one too. `frame` runs at interrupt level 1 and is interrupted by the last
 lines of the frame. If it is late, the borders stay open and no frame is lost, as long as it is done in the
 next one. When an effect reaches that far with its own memory, the engine notes that the samples are
 gone (`samples_ready`), and the next `samples_begin` unpacks them again.
@@ -131,7 +132,7 @@ be ended at any time.
 **What is checked.** A guard value follows the effect's memory. If it is gone
 at the end, the demo stops with an orange screen. If the machine has too little
 memory for an effect, it stops with a cyan one. Nothing else is checked while
-running. A test compares the vectors, masks and video mode over ten minutes.
+running. A test compares the vectors, masks and video mode over ten minutes of the engine's test program.
 
 ## Memory
 
@@ -140,18 +141,32 @@ running. A test compares the vectors, masks and video mode over ten minutes.
 | `$0`-`$7FF` | | Vectors and the ROM's variables |
 | `$800`-`$E83` | 2 KiB | Was the ROM's. The variables of `vectors.s`, up to `$9FD`; the rest is free |
 | `$E84`-`$FFFF` | 60 KiB | The samples and the voice as they are on the disk, a byte each (`sound.md`). The landscape borrows `$1000`-`$1D69` for tables that need a short address, and puts the samples back. |
-| `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`) |
-| `main`-`data_start` | 57 KiB | Code |
-| `data_start`-`stack_end` | 142 KiB | Data: pictures and tables |
+| `$10000`-`loading_end` | 33 KiB | The loading screen (`boot-process.md`). In the end its picture is the last one of the demo. |
+| `main`-`data_start` | 71 KiB | Code |
+| `data_start`-`stack_end` | 86 KiB | Data: pictures and tables |
 | `stack_end`-`stack_top` | 1 KiB | Stack |
 | `tune`-`kept` | 60 KiB | The tune (`sound.md`). The samples are behind it until the demo has the ROM's memory for them. |
-| `kept`-`effect_memory` | 230 KiB | What the face, the wall and the procession unpack (`packing.md`), 51 of them for the face. `main` puts it there when the samples are gone. |
-| `effect_memory` to the end of RAM | 437 KiB | The running effect's. The face needs the most and leaves 41 KiB, so that is what can still be added to code and data. |
-| The last 84 KiB of that | | The samples as they are played, for the tunnels and the plasma. The tunnels leave 54 KiB in front of them, the plasma 151. |
+| `kept`-`effect_memory` | 316 KiB | What the ending, the stars, the solid cross, the face, the wall and the procession unpack (`packing.md`). `main` puts it there when the samples are gone. |
+| `effect_memory` to the end of RAM | 393 KiB | The running effect's. |
+| The last 84 KiB of that | | The samples as they are played, for the tunnels, the crash and the plasma |
 
 `npm run build` prints the real figures, what each effect in the sequence needs and
 how much is left. They are also in `build/demo.json`. A sequence that needs more
 than 1 MiB does not build.
+
+**It is full.** The solid cross, whose samples are at the end, leaves 0.2 KiB, and the procession and the lake 1.6. Nothing can be added to code and data without taking something else out.
+
+**Memory that is over.** The demo goes through its parts once. So what a part had packed in `kept` is free once it has unpacked it, and that is where some of the later ones put what does not fit into their own memory:
+
+| | Is where |
+|---|---|
+| The solid cross: its tables, and the lists of the crash | the stars were (`solid_spare`) |
+| The face and the wall: the flame | the stars and the solid cross were (`face_spare`) |
+| The lake: its tune | everything but the lake itself was (`lake_song`) |
+| The lake: the sky without hands, and what the surface covers | the tune of the demo was (`lake_spare`), once its own tune plays |
+| The lake: tables that need a short address | the samples were, below `$8000` |
+
+`main.s` stops the build if one of them does not fit. For this the packed data is in the order in which it is needed longest: that of the lake first (`tools/build/kept.ts`).
 
 **Taking memory back from the ROM.** After `interrupts_take` nothing of the ROM runs
 any more, so its screen, the 32 KB at the top of RAM, is taken: the limit is

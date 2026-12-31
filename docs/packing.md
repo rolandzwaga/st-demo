@@ -14,7 +14,7 @@ the whole monitor; the demo would have had 750 sectors then.
 
 These are with nine sectors on each side of a track, and without the title's beam (14 sectors). Now there are eight, which takes EmuTOS 0.7 seconds
 more and saves an original TOS several: `boot-process.md`. The samples of the music came later
-too. They are noise to a packer: 61,816 bytes that become 39,770. With the solid cross, the crash and the landscape it was 413 sectors, with the crosses and the face 586, with the procession and the wall 977, and since the round over all code after that it is 910.
+too. They are noise to a packer: 61,816 bytes that become 39,770. With the solid cross, the crash and the landscape it was 413 sectors, with the crosses and the face 586, with the procession and the wall 977, after a round over all code 910, and with the ending 1,014.
 
 ## What is worth how much
 
@@ -122,8 +122,7 @@ assembled.
 
 ## Packed in memory
 
-What an effect needs stays in memory all through the demo, or it would have to come from the disk again in
-every round. Every byte of that is one less for each effect to work in. So what only one of them needs is packed in memory as
+What an effect needs is in memory from the start on, as the disk is not read any more once the demo runs. Every byte of that is one less for each effect to work in. So what only one of them needs is packed in memory as
 well, and its init routine unpacks it to where it works:
 
 | | Bytes | Packed | Frames to unpack, measured in Hatari |
@@ -131,23 +130,27 @@ well, and its init routine unpacks it to where it works:
 | Title: the picture around the loading screen, the columns of the text, the lights and waves, what the letters change and hide | 78,906 | 36,629 | 11 |
 | Tunnels: for each its view, and the texture and the program for both | 50,502 | 9,479 | 3 to 4 for one |
 | Stars: their ways | 16,384 | 3,202 | 2 |
+| And the letters of the credits, and the changes for the cross | 43,776 | 32,911 | 9 more in the dark |
+| The solid cross and the crash: tables, a text, what comes out of the bombs | 13,294 | 7,178 | 2 more in the dark |
 | Plasma: the picture, the text, the tables | 96,970 | 26,011 | 17 |
 | The endless pentagram: its corners. And for the crosses, their places on it, the counter and its digits | 4,320 and 5,836 | 2,509 and 3,060 | 1 each, the second time while the picture stands still |
 | The face in the dark: its picture and its tables | 205,538 | 52,679 | 28 |
 | The wall: the same for each of its two parts | as much each | 39,205 and 39,385 | 19 and 21 |
 | The procession: what is different from picture to picture, the tables, the gate | 244,196 | 103,915 | 31 |
+| The ending: the lake, what is below it, the number and the logo | 95,634, 33,668 and 7,266 | 29,149, 11,887 and 3,070 | the last two while it is seen |
+| Its tune | 21,464 | 3,996 | |
 
-What the last three need is packed when it comes from the disk as well, and stays so: a packer finds nothing more in it, and unpacking it would only take time. So the build
+What the last ones need, from the face on, and the stars and the solid cross, is packed when it comes from the disk as well, and stays so: a packer finds nothing more in it, and unpacking it would only take time. So the build
 puts it behind the packed demo as it is (`tools/build/kept.ts`), and `main` moves it to where the samples lay, behind the tune.
 
-The dark did not get longer for the first five when that was done. The setups of the title, the tunnels and the stars got faster by as much, and
+The dark did not get longer for the title, the tunnels, the ways of the stars, the plasma and the pentagram when that was done. The setups of the title, the tunnels and the stars got faster by as much, and
 before the plasma a voice speaks for longer than that.
 
 A part of what is unpacked is only needed for the setup. It lies where something else is written later: that of the title
 where the colours of the lines go, that of the tunnel where its palettes go.
 
-What is not packed: the loading screen, which has to be there at once; the changes of the stars for the cross, 39,680 bytes that become
-30,950, for 6 more frames in the dark; and what the solid cross needs, as there are only 12 dark frames before it.
+What the ending needs had to come from somewhere. So the changes of the stars for the cross are packed since, for 9 more dark frames, and what the solid cross needs, for 2 more.
+The loading screen is not packed in memory: it has to be there at once.
 
 ## Sources
 

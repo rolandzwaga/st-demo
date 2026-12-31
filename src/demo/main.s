@@ -68,7 +68,7 @@ main:
         dbra    d6,.hold
         subq.w  #1,d7
         bne.s   .fade
-; The tune and the sequence start in the same frame and are equally long.
+; The tune and the sequence start in the same frame. effect_lake begins when that is over, and has a tune of its own.
         bsr.w   frame_sleep
         lea     tune,a0
         bsr.w   music_play
