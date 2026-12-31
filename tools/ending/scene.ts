@@ -42,7 +42,11 @@ const skyLight = (x: number, y: number): number => {
     const cloud = noise((x + 48) / 46, y / 9 + 3) * 0.6 + noise((x + 48) / 19, y / 4) * 0.4;
     return clamp(0.5 + 2.9 * glow * glow + (cloud - 0.45) * 2.4 * (0.35 + glow) + 0.4 * (y / view.horizon), 0, 4);
   }
-  const veil = r > 0.86 && noise((x + 48) / 60 + 7, y / 5) > 0.7 ? 0.6 : 1;
+  return moonLight(dx, dy) * (r > 0.86 && noise((x + 48) / 60 + 7, y / 5) > 0.7 ? 0.6 : 1);
+};
+
+/** How bright the moon is at a place that is less than 1 from its middle, upwards. */
+const moonLight = (dx: number, dy: number): number => {
   const crater = noise(dx * 5 + 20, dy * 5 + 9) * 0.6 + noise(dx * 11, dy * 11 + 30) * 0.4;
   const [px, py] = [dx * 1.02, dy - 0.02];
   for (let [z, step] = [1.6, 0]; step < 60 && z > -1; step += 1) {
@@ -51,11 +55,11 @@ const skyLight = (x: number, y: number): number => {
       const [nx, ny, nz] = normal(skull, px, py, z);
       const lit = clamp(nx * -0.45 + ny * 0.55 + nz * 0.72, 0, 1);
       const hollow = clamp((z - 0.1) / 0.55, 0, 1);
-      return veil * clamp(0.6 + 6.3 * lit * (0.25 + 0.75 * hollow) * (0.85 + 0.25 * crater), 0, 7);
+      return clamp(0.6 + 6.3 * lit * (0.25 + 0.75 * hollow) * (0.85 + 0.25 * crater), 0, 7);
     }
     z -= Math.max(0.004, d * 0.7);
   }
-  return veil * clamp(1.5 + 2.1 * Math.sqrt(1 - r * r) * (0.6 + 0.6 * crater), 0, 7);
+  return clamp(1.5 + 2.1 * Math.sqrt(1 - dx * dx - dy * dy) * (0.6 + 0.6 * crater), 0, 7);
 };
 
 /** Shades 0 to 7, and from line `mixed` on 0 to 3: each of these stands for two of the others. */
@@ -68,6 +72,24 @@ export const drawSky = (): Ink => ({
     return y < mixed ? clamp(dithered(light, x, y), 0, 7) : clamp(dithered(Math.max(0, (light - 0.5) / 2), x, y), 0, 3);
   }),
 });
+
+/** The moon alone, as it is seen from below the surface: shades from 2 on, and around it a glow. 0 is transparent. */
+export const sunken = { size: 176, radius: 62, glow: 1.4 } as const;
+export const drawMoon = (): Ink => {
+  const { size, radius, glow } = sunken;
+  return {
+    width: size,
+    height: size,
+    pixels: Uint8Array.from({ length: size * size }, (_, at) => {
+      const [x, y] = [at % size, Math.floor(at / size)];
+      const [dx, dy] = [(x + 0.5 - size / 2) / radius, -(y + 0.5 - size / 2) / radius];
+      const r = Math.hypot(dx, dy);
+      // It is seen in all sizes: with a regular pattern there would be another one in some of them.
+      const grain = chance(x * 7.31 + y * 191.7);
+      return r < 1 ? clamp(Math.floor(moonLight(dx, dy) + 0.25 + 0.5 * grain), 2, 7) : (glow - r) / (glow - 1) > grain ? 2 : 0;
+    }),
+  };
+};
 
 type Light = {
   readonly from: Point;

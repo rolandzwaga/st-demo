@@ -37,6 +37,7 @@ mfp_mask_b      equ     $fffffa15       ; .b  the same: timers C, D, keyboard, .
 ; Timer B, which counts lines. The Concise Atari ST Reference Guide, 1.24 and 1.26, and "Interrupts,
 ; rasters, borders and other stuff" by Stefan Posthuma, ST NEWS volume 4 issue 3.
 mfp_enable_a    equ     $fffffa07
+mfp_pending_a   equ     $fffffa0b       ; .b  writing a 0 forgets what has been asked for
 mfp_service_a   equ     $fffffa0f
 mfp_vectors     equ     $fffffa17       ; .b  bit 3: 0 if the end of an interrupt need not be reported in mfp_service_a
 timer_b_control equ     $fffffa1b

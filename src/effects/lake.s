@@ -906,7 +906,19 @@ lake_raster_begin:
         bne.w   .below
 
         movea.l lake_stack(pc),sp
-; That was the last line. Is the next picture complete?
+; That was the last line. The next two are fetched as well, from whatever follows the screen: black.
+        moveq   #0,d0
+        moveq   #0,d1
+        moveq   #0,d2
+        moveq   #0,d3
+        moveq   #0,d4
+        moveq   #0,d5
+        moveq   #0,d6
+        moveq   #0,d7
+        movem.l d0-d7,palette.w
+; Is the next picture complete?
+        tst.w   deep_begins
+        bne.w   deep_seen
         addq.w  #1,lake_halves
         cmpi.w  #2,lake_halves
         bcs.s   .seen
@@ -916,7 +928,9 @@ lake_raster_begin:
         cmp.w   lake_upper(pc),d0
         bhi.s   .seen
         bsr.s   lake_next
-.seen:  movea.l lake_shown(pc),a3
+.seen:  moveq   #1100/12,d0             ; until those two lines are over
+.over:  dbra    d0,.over
+        movea.l lake_shown(pc),a3
         movea.l VIEW_SKY(a3),a0
         lea     palette.w,a1
         movem.l (a0),d0-d3
@@ -1120,8 +1134,9 @@ lake_frame:
         bra.s   .layer
 ; They do not move any more. Everything with hands is made now.
 .still: bsr.s   lake_build
+        bsr.w   deep_moon               ; what will be seen from below
         bsr.w   lake_sink
-.end:   bra.s   .end
+        bra.w   deep_frame
 
 ; lake_wait: until a picture is seen: its number is in d0.w.
 lake_wait:
@@ -1139,15 +1154,15 @@ lake_build:
         move.w  #LAKE_MIXED*SCREEN_LINE/32-1,d0
         bsr.w   lake_copy
         lea     LAKE_LAYERS2,a2
-        lea     lake_layer_hands(pc),a3
+        lea     lake_layer_hands(pc),a6
 .layer: movea.l a2,a1
         movea.l lake_front(pc),a0
         move.w  #LAKE_LAYER_BYTES/32-1,d0
         bsr.w   lake_copy
-        movem.w (a3)+,d3-d5
+        movem.w (a6)+,d3-d5
         move.w  #LAKE_MIXED,d6
         move.w  #LAKE_MIXEDS,d7
-        lea     lake_hand_column(pc),a6
+        lea     lake_hand_column(pc),a3
         bsr.w   lake_hands
         lea     LAKE_LAYER_BYTES(a2),a2
         cmpa.l  #LAKE_ONLY,a2
@@ -1162,7 +1177,7 @@ lake_build:
         move.w  #LAKE_MIXEDS+LAKE_ONLY_MORE,d7
         bsr.w   lake_hands
 ; Screens.
-        lea     lake_screen_hands(pc),a3
+        lea     lake_screen_hands(pc),a6
         moveq   #4-1,d0
         bsr.s   .screens
         moveq   #0,d0
@@ -1175,15 +1190,15 @@ lake_build:
         moveq   #4-1,d0
 .screens:
         move.w  d0,-(sp)
-        movea.l (a3)+,a2
+        movea.l (a6)+,a2
         lea     lake_clean,a0
         movea.l a2,a1
         move.w  #LAKE_MIXED*SCREEN_LINE/32-1,d0
         bsr.w   lake_copy
-        movem.w (a3)+,d3-d5
+        movem.w (a6)+,d3-d5
         moveq   #0,d6
         move.w  #LAKE_MIXED,d7
-        lea     lake_hand_column4(pc),a6
+        lea     lake_hand_column4(pc),a3
         bsr.w   lake_hands
         move.w  (sp)+,d0
         dbra    d0,.screens
@@ -1231,7 +1246,7 @@ lake_copy:
 ; lake_hands: both hands.
 ;
 ; In:       a2.l  the first line; d6.w  its number; d7.w  how many lines there are; d3.w, d4.w  columns of the left hand and of the
-;           right one; d5.w  by how many lines they are lower; a6.l  lake_hand_column, or for four planes lake_hand_column4
+;           right one; d5.w  by how many lines they are lower; a3.l  lake_hand_column, or for four planes lake_hand_column4
 ; Changes:  d0-d2, a0, a1, a4, a5
 ; Stack:    24 bytes beyond the return address
 lake_hands:
@@ -1250,7 +1265,7 @@ lake_hands:
         moveq   #20,d0
         sub.w   d3,d0
         lsl.w   #2,d0
-        cmpi.w  #LAKE_MIXED,d7          ; four planes
+        cmpa.l  #lake_hand_column4,a3
         bne.s   .layer
         add.w   d0,d0
 .layer: lea     (a2,d0.w),a5
@@ -1278,7 +1293,7 @@ lake_hands:
         bls.s   .fits
         move.w  d0,d2
 .fits:  subq.w  #1,d2
-        jmp     (a6)
+        jmp     (a3)
 .done:  rts
 
 ; The columns, for a layer: d1.w  the line, d2.w  lines, less 1.
@@ -1343,6 +1358,7 @@ lake_sink:
 .above: move.l  #-1,(a1)+
         dbra    d0,.above
         move.l  #-1,VIEW_MURK+4*(LAKE_MIXED-2)(a0)
+        move.w  #LAKE_DEEPEST,VIEW_BAND(a0)
         lea     VIEW_BYTES(a0),a0
         dbra    d1,.view
         move.w  #LAKE_BUILT,d0
@@ -1372,8 +1388,9 @@ lake_sink:
         bsr.w   lake_surface            ; then its screen is not seen any more
         move.w  VIEW_PICTURE(a5),lake_upper
         move.w  (sp)+,d7
-        cmpi.w  #LAKE_UNDER,d7
-        bcc.s   .below
+        movea.l lake_shown(pc),a0
+        cmpi.w  #-LAKE_BAND,VIEW_BAND(a0) ; nothing of the picture is left? Then deep.s needs the time
+        ble.s   .below
         movea.l a5,a3
         movea.l lake_third(pc),a5
         bsr.s   lake_prepare

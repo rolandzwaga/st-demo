@@ -112,7 +112,7 @@ const [duskSteps, framesPerDusk] = [8, 40] as const;
 const picturesPerLevel = 6;
 
 /** With so much of the light left. Red is the last to go. */
-const dimmed = (colour: number, left: number): number => {
+export const dimmed = (colour: number, left: number): number => {
   const component = (shift: number, power: number): number => Math.round(((colour >> shift) & 7) * left ** power);
   return (component(8, 0.7) << 8) | (component(4, 2) << 4) | component(0, 3.5);
 };
