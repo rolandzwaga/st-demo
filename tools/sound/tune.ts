@@ -155,3 +155,13 @@ export const tuneTables = (tune: Buffer): readonly { readonly at: number; readon
   const [sounds, groups] = [tune.readUInt32BE(4), tune.readUInt32BE(8)];
   return [{ at: headerBytes, length: sounds - headerBytes }, { at: sounds, length: groups - sounds }];
 };
+
+/**
+ * An encoded tune the way it packs best: behind the header first the first byte of every four, then all the second ones, and
+ * so on, and each as the difference from the one before it. src/effects/lake.s has the way back.
+ */
+export const tuneColumns = (tune: Buffer): Buffer => {
+  const body = tune.subarray(headerBytes);
+  const columns = [0, 1, 2, 3].flatMap((column) => [...body].filter((_, index) => index % 4 === column));
+  return Buffer.concat([tune.subarray(0, headerBytes), Buffer.from(columns.map((value, index) => (value - (columns[index - 1] ?? 0)) & 0xff))]);
+};

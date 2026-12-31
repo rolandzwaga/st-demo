@@ -13,6 +13,7 @@ LAST_FALLS      equ     47              ; so many pictures later there is nothin
 LAST_LOGO       equ     2900            ; frames
 LAST_BLEEDS     equ     3030
 LAST_WAKES      equ     3700
+LAST_SILENCE    equ     3780            ; before the tune would begin again
 LAST_EMPTYING   equ     400             ; frames in which the blood gets less
 LAST_LINES      equ     200
 LAST_EYE        equ     93              ; the first of the lines with the eyes,
@@ -110,7 +111,7 @@ last_frame:
         bsr.w   last_look
         move.w  #1,deep_ready
         bsr.w   last_taken
-        bsr.w   frame_sleep
+        jsr     frame_sleep
         move.l  #last_vbl,vbl_vector.w  ; deep_line still serves this frame
         move.l  #last_tables+LAST_LOOKS_AT,last_look_at
         move.l  #last_tables+LAST_LOOKS-32,last_look_now
@@ -125,7 +126,7 @@ last_frame:
         move.w  d0,last_drop_at
 
 ; From here on d4-d7, a5 and a6 are the interrupts'.
-.frame: bsr.w   frame_sleep
+.frame: jsr     frame_sleep
         move.l  _frclock.w,d3
         sub.l   lake_begun,d3           ; d3.w  the frame
 ; Is there another look?
@@ -176,6 +177,12 @@ last_frame:
         bsr.w   last_eyes
         cmpi.w  #2*10,d3
         bcs.w   .frame
+.sound: jsr     frame_sleep             ; let the last beat end
+        move.l  _frclock.w,d0
+        sub.l   lake_begun,d0
+        cmpi.w  #LAST_SILENCE,d0
+        bcs.s   .sound
+        jsr     music_stop
 .ever:  stop    #$2300                  ; only a reset helps
         bra.s   .ever
 
@@ -540,7 +547,7 @@ last_drip:
 last_vbl:
         movem.l d0-d3/a0-a3,-(sp)
         addq.l  #1,_frclock.w
-        bsr.w   music_tick
+        jsr     music_tick
         move.b  #0,timer_b_control.w
         lea     last_seal(pc),a0
         movem.l (a0),d0-d3

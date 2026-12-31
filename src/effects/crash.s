@@ -45,13 +45,26 @@ CRASH_THICK     equ     184             ; half the size of a pentagram, in sixte
 LOOM_LEFT       equ     48              ; the big pentagram behind it: its first pixel
 LOOM_GROUPS     equ     14              ; and how many groups of 16
 
-; Memory, behind that of solid.s:
-CRASH_TABLE     equ     SOLID_NOISE+SOLID_NOISE_BYTES ; for each sprite two longs: its program, and the one that wipes it off
-CRASH_LISTS     equ     CRASH_TABLE+8*(16*CRASH_SIZES+CRASH_TURNS) ; what is on each screen
-CRASH_LIST      equ     6*CRASH_BOBS    ; .w place, .l the program that wipes it off
-CRASH_CODE      equ     CRASH_LISTS+CRASH_LIST*CRASH_SCREENS
+; Memory, behind that of solid.s. It must not reach the samples, which crash_frame puts there:
+CRASH_CODE      equ     SOLID_NOISE+SOLID_NOISE_BYTES
 CRASH_CODE_BYTES equ    118000          ; a test works out that it is enough
-CRASH_END       equ     CRASH_CODE+CRASH_CODE_BYTES
+CRASH_END       equ     (CRASH_CODE+CRASH_CODE_BYTES+3)&-4
+; What solid_init unpacks, where main.s has room for SOLID_SPARE bytes:
+solid_unpacked  equ     solid_spare
+vectors_nearness equ    solid_unpacked+VECTORS_NEARNESS_PART
+vectors_shares  equ     solid_unpacked+VECTORS_SHARES_PART
+solid_text      equ     solid_unpacked+SOLID_TEXT_PART ; SOLID_TEXT_LINES lines of SOLID_TEXT_GROUPS groups of 4 words, and of
+                                        ; SOLID_OTHER_GROUPS of the other text
+solid_lights    equ     solid_unpacked+SOLID_LIGHTS_PART ; the colours of the letters in 16 levels of light, 8 words each
+solid_breaks    equ     solid_unpacked+SOLID_BREAKS_PART ; 8 bytes for each picture with bad reception: BREAK_PICTURE
+crash_sprites   equ     solid_unpacked+CRASH_SPRITES_PART ; the bomb, the cross and the pentagram in four widths: planes 0 and 1.
+                                        ; Then the pentagrams in all sizes: where one is, and planes 0 and 1, word by word
+crash_greys     equ     solid_unpacked+CRASH_GREYS_PART ; for the big pentagram: 80 times its star, the A in it, and the ring of that
+; And behind it:
+crash_table     equ     solid_unpacked+SOLID_DATA_BYTES ; for each sprite two longs: its program, and the one that wipes it off
+crash_lists     equ     crash_table+8*(16*CRASH_SIZES+CRASH_TURNS) ; what is on each screen
+CRASH_LIST      equ     6*CRASH_BOBS    ; .w place, .l the program that wipes it off
+SOLID_SPARE     equ     crash_lists+CRASH_LIST*CRASH_SCREENS-solid_spare
 
 ; Variables with short addresses, behind those of vectors.s:
 crash_spots     equ     $a00            ; 3 .w  for each: column, line, half the size
@@ -154,7 +167,7 @@ crash_clear:
         movem.l d0-d6/a1,-(a0)
         endr
         dbra    d7,.clear
-        lea     vectors_memory+CRASH_LISTS,a0
+        lea     crash_lists,a0
         lea     crash_nothing(pc),a1
         moveq   #CRASH_SCREENS*CRASH_BOBS-1,d7
 .list:  move.w  d0,(a0)+
@@ -180,7 +193,7 @@ PART_END        equ     28
 ;
 ; Changes:  d0-d7, a0-a6
 ; Stack:    8 bytes beyond the return address
-; Memory:   CRASH_TABLE, CRASH_CODE, crash_line
+; Memory:   crash_table, CRASH_CODE, crash_line
 ; Interrupts: safe
 crash_make:
         lea     vectors_memory+CRASH_CODE,a3
@@ -207,7 +220,7 @@ crash_make:
 
 ; What turns, 16 x 16 pixels at the beginning of a word. It covers all of them.
         lea     crash_sprites,a0
-        lea     vectors_memory+CRASH_TABLE+8*16*CRASH_SIZES,a4
+        lea     crash_table+8*16*CRASH_SIZES,a4
         moveq   #CRASH_TURNS-1,d7
 .turn:  move.l  a3,(a4)+
         move.l  crash_wipes(pc),d0
@@ -224,7 +237,7 @@ crash_make:
         dbra    d7,.turn
 
 ; The pentagrams.
-        lea     vectors_memory+CRASH_TABLE,a4
+        lea     crash_table,a4
         moveq   #CRASH_SMALLEST,d7
 .size:  moveq   #0,d5                   ; place in the word
 .shift: move.l  a3,(a4)+
@@ -329,7 +342,7 @@ crash_picture:
         lea     vectors_memory-8,a4
         adda.l  d0,a4
         mulu.w  #CRASH_LIST,d1
-        lea     vectors_memory+CRASH_LISTS,a5
+        lea     crash_lists,a5
         adda.l  d1,a5
 
         movea.l a5,a2
@@ -345,7 +358,7 @@ crash_picture:
         bge.s   .cross
 
 ; In the row: which shape, and how far it has turned.
-        lea     vectors_memory+CRASH_TABLE+8*16*CRASH_SIZES,a6
+        lea     crash_table+8*16*CRASH_SIZES,a6
         moveq   #0,d6                   ; which one
         move.w  #100*SCREEN_LINE,d5     ; its place
 .bob:   move.w  (sp),d0
@@ -399,7 +412,7 @@ crash_picture:
         mulu.w  #CRASH_BOBS,d0
         lea     crash_orders,a2
         adda.w  d0,a2
-        lea     vectors_memory+CRASH_TABLE,a6
+        lea     crash_table,a6
         lea     crash_ease,a3
         moveq   #CRASH_BOBS-1,d7
 .next:  moveq   #0,d6

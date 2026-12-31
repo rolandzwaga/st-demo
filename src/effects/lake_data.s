@@ -4,5 +4,7 @@ lake_words_there equ    kept+KEPT_LAKE_WORDS
 lake_bytes_there equ    kept+KEPT_LAKE_BYTES
 deep_words_there equ    kept+KEPT_DEEP_WORDS
 deep_bytes_there equ    kept+KEPT_DEEP_BYTES
+tune_words_there equ    kept+KEPT_SONG_WORDS
+tune_bytes_there equ    kept+KEPT_SONG_BYTES
 last_words_there equ    kept+KEPT_LAST_WORDS
 last_bytes_there equ    kept+KEPT_LAST_BYTES

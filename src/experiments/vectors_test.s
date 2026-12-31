@@ -119,6 +119,10 @@ black:
         include "screen.s"
         include "vectors.s"
         include "vectors_data.s"
+vectors_nearness:
+        incbin  "vectors.nea"
+vectors_shares:
+        incbin  "vectors.shr"
 
         even
         ds.b    1024

@@ -26,7 +26,7 @@
 ;
 ; Parameter: which still picture this is: the face in the dark, or one of the two parts of the wall that isn't a wall, where the
 ;           light stands still and the skin moves (tools/graphics/wall.ts). All have the same layout, and the wall has no flame.
-; Memory:   FACE_MEMORY: what was packed, and what is made from it
+; Memory:   FACE_MEMORY: what was packed, and what is made from it. And face_spare
 ; Screen:   all borders open, 230 bytes per line after the first
 ; Interrupt: face_vbl, which takes the CPU until the last line is drawn
 ; PSG:      not used
@@ -59,11 +59,13 @@ face_columns    equ     face_levels
 face_steps      equ     face_levels+(FACE_PLACES-FACE_LIGHTS)*FACE_PLACE
 ; Then what is made from it. The last line of a handler reads what comes behind the last place, so that has to be even.
 face_tables     equ     face_levels+FACE_PLACES*FACE_PLACE+FACE_GROUPS+2
-face_shifted    equ     face_tables+FACE_STRENGTHS*FACE_TABLE ; the flame, 0 to 15 pixels further to the right, longs
+FACE_MEMORY     equ     face_tables+FACE_STRENGTHS*FACE_TABLE-effect_memory
+; And what does not fit there, where main.s has room for FACE_SPARE bytes:
+face_shifted    equ     face_spare              ; the flame, 0 to 15 pixels further to the right, longs
 FACE_SHIFTED    equ     FACE_SHAPES*16*FACE_FLAME*4
 face_lit        equ     face_shifted+FACE_SHIFTED ; face_rows with the flame
 face_behind     equ     face_lit+FACE_ROWS+4    ; what the flame covers
-FACE_MEMORY     equ     face_behind+FACE_FLAME*16-effect_memory
+FACE_SPARE      equ     face_behind+FACE_FLAME*16-face_spare
 
 ; In a record of face_script:
 FACE_AT         equ     0               ; .b    the place of the flame, for the light
@@ -244,7 +246,8 @@ face_mean macro
         dbra    d7,.pair
 
 ; The flame in all 16 places within 16 pixels.
-        lea     face_flames,a0          ; a2 = face_shifted
+        lea     face_flames,a0
+        movea.l #face_shifted,a2
         moveq   #FACE_SHAPES-1,d7
 .shape: moveq   #0,d6
 .shift: movea.l a0,a1

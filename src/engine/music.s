@@ -10,6 +10,7 @@ TUNE_LENGTH     equ     0               ; .w    -4 for each frame, without a sig
 TUNE_MIXERS     equ     2               ; .w    how many entries the group with register 7 has
 TUNE_PLACES     equ     4               ; .l    of the sounds, which the frames are in front of, and of the groups
 TUNE_GROUPS     equ     4               ; there are
+TUNE_HEADER     equ     TUNE_PLACES+4*(1+TUNE_GROUPS)
 
 ; A frame is ready to be played when it is 14 pairs of a register number and its value in music_ready.
 ; Where these are in there:
@@ -148,6 +149,13 @@ music_play:
         move.w  (sp)+,sr
         rts
 
+; music_stop: silence from the next frame on.
+;
+; As music_play, but for a0, which it changes.
+music_stop:
+        lea     music_silence(pc),a0
+        bra.s   music_play
+
 ; music_jump: go on with another frame of the tune, now.
 ;
 ; In:       d0.w  its number
@@ -185,12 +193,15 @@ music_ready:
         dcb.l   4,$08000a00
 ; What music_move and music_fill need, in the order in which they read it.
 music_at:       dc.w    -4              ; which frame that is: 4 for each, counted from the end
-music_places:   dc.l    music_silence+4 ; the end of the frames and beginning of the sounds
-                dcb.l   TUNE_GROUPS,music_silence+8
+music_places:   dc.l    music_nothing+4 ; the end of the frames and beginning of the sounds
+                dcb.l   TUNE_GROUPS,music_nothing+8
 music_length:   dc.w    -4
 music_beat:     ds.w    1               ; .b    for effects: frames since the latest beat, for what the chip has now
 
 ; A tune of one frame. Registers 0 and 1 are 0 in it, which is no harm.
-music_silence:  dc.w    7<<13,0         ; long since a beat, sound 0
+music_silence:  dc.w    -4,0
+                dc.l    TUNE_HEADER+4
+                dcb.l   TUNE_GROUPS,TUNE_HEADER+8
+music_nothing:  dc.w    7<<13,0         ; long since a beat, sound 0
                 dc.b    0,0,0,0
                 dc.b    8,0,9,0,8,0,10,0

@@ -6,11 +6,8 @@ stars_ways_words:                       ; 64 ways of 128 steps, as differences a
 stars_ways_bytes:
         incbin  "stars.byt"
         even
-stars_credits:                          ; 3 pages of 80 letters, 4 bytes each
-        incbin  "stars.txt"
-stars_cross_data:                       ; frame by frame: what the cross changes
-        incbin  "stars.crs"
-stars_font:                             ; 64 bytes per character
-        incbin  "stars.fnt"
+; The credits, their letters and what the cross changes, packed, in what main.s keeps behind the tune:
+stars_words_there equ   kept+KEPT_STARS_WORDS
+stars_bytes_there equ   kept+KEPT_STARS_BYTES
 stars_blank:                            ; a space
         ds.b    64

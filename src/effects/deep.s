@@ -910,7 +910,7 @@ DEEP_DELAY      equ     1359
 deep_vbl:
         movem.l d0-d5/a0-a3,-(sp)
         addq.l  #1,_frclock.w
-        bsr.w   music_tick
+        jsr     music_tick
         movea.l deep_shown(pc),a2
         lea     shift_mode.w,a0
         lea     sync_mode.w,a1

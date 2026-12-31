@@ -143,6 +143,35 @@ effect_lake:
         dc.l    LAKE_MEMORY
         dc.l    0
 
+; lake_tune: the tune of this part, to lake_song. It is packed as differences, and one byte of every four after the other:
+; tuneColumns in tools/sound/tune.ts.
+;
+; Changes:  d0-d3, a0-a3
+; Stack:    none beyond the return address
+; Memory:   lake_song; effect_memory as a place to unpack it
+lake_tune:
+        lea     tune_words_there,a0
+        lea     tune_bytes_there,a2
+        lea     effect_memory,a1
+        jsr     unpack
+        lea     effect_memory,a0
+        lea     lake_song,a1
+        rept    TUNE_HEADER/4
+        move.l  (a0)+,(a1)+
+        endr
+        moveq   #0,d0
+        moveq   #4-1,d2
+.column: lea    (a1),a2
+        move.w  #(LAKE_SONG_BYTES-TUNE_HEADER)/4-1,d1
+.byte:  add.b   (a0)+,d0                ; 8
+        move.b  d0,(a2)                 ; 8
+        addq.l  #4,a2                   ; 8
+        dbra    d1,.byte                ; 12
+        addq.l  #1,a1
+        dbra    d2,.column
+        lea     lake_song,a0
+        jmp     music_prepare
+
 ; lake_init: everything that is only moved about or worked out once.
 ;
 ; In:       a5.l  its memory: effect_memory
@@ -151,6 +180,8 @@ effect_lake:
 ; Stack:    24 bytes beyond the return address
 ; Memory:   its own, lake_mirror and what follows, the variables of this file, timer B
 lake_init:
+        jsr     music_stop              ; the tune of the demo is over, and is not to begin again
+        bsr.w   lake_tune
         lea     lake_words_there,a0
         lea     lake_bytes_there,a2
         lea     LAKE_ART,a1
@@ -692,7 +723,7 @@ LAKE_DELAY      equ     308
 lake_vbl:
         movem.l d0-d7/a0-a6,-(sp)
         addq.l  #1,_frclock.w
-        bsr.w   music_tick
+        jsr     music_tick
         movea.l lake_hidden(pc),a5
         moveq   #LAKE_WATERS/4-1,d4
         bsr.w   lake_list
@@ -718,7 +749,7 @@ LAKE_DELAY2     equ     1359
 lake_sinking:
         movem.l d0-d5/a0-a3,-(sp)
         addq.l  #1,_frclock.w
-        bsr.w   music_tick
+        jsr     music_tick
         movea.l lake_shown(pc),a2
         lea     shift_mode.w,a0
         lea     sync_mode.w,a1
@@ -1117,6 +1148,8 @@ lake_done:      ds.w    1               ; whether that is ready
 ; lake_frame: all of it. Does not return.
 lake_frame:
         move.l  _frclock.w,lake_begun
+        lea     lake_song,a0
+        jsr     music_play              ; from now on what was the tune is lake_spare
         move.w  #1,lake_layer           ; both layers are empty
         move.w  #1,lake_done
         move.w  #-1,lake_upper          ; nothing to wait for

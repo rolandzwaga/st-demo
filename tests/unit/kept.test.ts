@@ -8,11 +8,11 @@ const [one, two, three] = data.map((each) => pack(each));
 
 test('what is kept can be found again, words at even addresses, and streams with several parts in one piece', () => {
   if (one === undefined || two === undefined || three === undefined) throw new Error('three were packed');
-  const { data: file, places } = keep({ ONE: [one], MORE: [two, three] });
+  const { data: file, places } = keep({ ONE: [one] }, { MORE: [two, three] });
   const at = (name: string): number => places[name] ?? NaN;
   assert.equal(file.length % 16, 0);
   assert.equal(file.length, at('KEPT_LENGTH'));
-  assert.ok(['KEPT_ONE_WORDS', 'KEPT_MORE_WORDS'].every((name) => at(name) % 2 === 0));
+  assert.ok(['KEPT_ONE_WORDS', 'KEPT_OTHERS', 'KEPT_MORE_WORDS'].every((name) => at(name) % 2 === 0));
   const [words, bytes] = [file.subarray(at('KEPT_MORE_WORDS')), file.subarray(at('KEPT_MORE_BYTES'))];
   const more = [two, three].reduce<{ readonly word: number; readonly byte: number; readonly found: readonly Buffer[] }>(({ word, byte, found }, part) => ({
     word: word + part.words.length, byte: byte + part.bytes.length,
