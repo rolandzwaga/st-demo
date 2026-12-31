@@ -210,7 +210,7 @@ deep_frame:
         addq.l  #2,d7
         lsr.w   #1,d7
         cmpi.w  #DEEP_FIRST+DEEP_COUNT,d7
-        bcc.s   .dark
+        bcc.w   last_frame              ; dark
         bsr.w   deep_describe
         move.w  #1,deep_ready
         tst.w   deep_there
@@ -219,7 +219,6 @@ deep_frame:
         bcs.s   .picture
         bsr.s   deep_others
         bra.s   .picture
-.dark:  bra.s   .dark
 
 ; A view of the screen at d0. Changes d0, d1, a0.
 .view:  move.l  d0,DEEP_SCREEN(a5)

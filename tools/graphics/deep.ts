@@ -212,7 +212,7 @@ export const deepTables = (): Readonly<Record<string, Buffer>> => ({
   DEEP_BUBBLES: words(bubbles.flatMap(({ x, begins, radius, speed }) => [x, begins, radius, speed])),
   DEEP_SHAPES: words(bubbleRadii.flatMap((radius) => [...bubbleShape(radius), ...upTo(16 - (2 * radius + 1), () => 0)])),
   DEEP_RADII: bytes(radiusTable()),
-  DEEP_MURK: bytes(murkTable().flat()),
+  DEEP_MURK: bytes([...murkTable().flat(), 0, 0]), // and then it is black
   DEEP_GLOW: bytes(glowTable()),
   DEEP_SWELL: bytes(swell()),
   DEEP_DRIFT: bytes(drift()),
