@@ -29,6 +29,14 @@ To try it locally, serve the directory; it does not work from `file://`:
 npm run build:site && python3 -m http.server --directory build/site
 ```
 
+## Always the newest demo
+
+GitHub Pages tells browsers to keep every file for ten minutes, and that cannot be changed there. So the page asks for the floppy image and the ROM
+with `no-cache`: the browser has to ask the server each time whether its copy is still the newest. If it is, nothing is sent again. The emulator's
+two files have its version in their address, so a new version is never mixed with an old one.
+
+The page itself can still be up to ten minutes old. It gets the newest demo all the same.
+
 ## Sound
 
 The sound is on from the start, and a button turns it off and on. Most browsers do not let a page
@@ -89,7 +97,8 @@ Limits:
   WebAssembly feature) switched off. Firefox and Safari were not tried. NeoST's
   notes name recent versions of both as working.
 - The findings above are for the test picture. The finished demo was looked at on
-  2026-12-29, one round of it: every part appears as in Hatari, with the same borders open.
+  2026-12-29, one round of it: every part appears as in Hatari, with the same borders open. The
+  ending was looked at on 2026-12-31: it is all there, and its last picture stays.
 - No automatic test opens the page in a browser. The tests check that the site
   is complete, carries the right floppy image, and calls only functions that the
   emulator has.
