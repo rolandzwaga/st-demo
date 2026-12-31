@@ -59,8 +59,9 @@
     say('The emulator stopped: ' + (error?.message ?? error) + '. If reloading does not help, try a recent browser.');
   };
 
+  /** GitHub Pages lets browsers keep a file for ten minutes. So ask each time whether there is a newer one: if not, nothing is sent. */
   const download = async (path) => {
-    const response = await fetch(path);
+    const response = await fetch(path, { cache: 'no-cache' });
     if (!response.ok) throw new Error(path + ': HTTP ' + response.status);
     return new Uint8Array(await response.arrayBuffer());
   };
@@ -151,7 +152,7 @@
       if (canSuspend) {
         imports.env.neost_jspi_park = new WebAssembly.Suspending(imports.env.neost_jspi_park);
       }
-      WebAssembly.instantiateStreaming(fetch('emulator/index.wasm'), imports).then(
+      WebAssembly.instantiateStreaming(fetch('emulator/index.wasm?@NEOST_VERSION@'), imports).then(
         ({ instance, module }) => {
           if (canSuspend) {
             Module.neostTickPromising = WebAssembly.promising(instance.exports.neost_web_tick);
@@ -177,6 +178,6 @@
     },
   };
 </script>
-<script src="emulator/index.js" onerror="fail(new Error('emulator/index.js did not load'))"></script>
+<script src="emulator/index.js?@NEOST_VERSION@" onerror="fail(new Error('emulator/index.js did not load'))"></script>
 </body>
 </html>

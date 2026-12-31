@@ -25,9 +25,9 @@ test('the site has every file its page refers to, with the tested floppy image a
     const { image } = await build({ outDir: join(dir, 'again') });
 
     const page = await readFile(join(siteDir, 'index.html'), 'utf8');
-    // Links, scripts and downloads: quoted relative paths with an extension. The
+    // Links, scripts and downloads: quoted relative paths with an extension, and perhaps a version. The
     // absolute ones in the page are inside the emulator.
-    const files = [...new Set([...page.matchAll(/["'](\w[\w/.-]*\.\w+)["']/g)].map((match) => match[1] ?? ''))];
+    const files = [...new Set([...page.matchAll(/["'](\w[\w/.-]*\.\w+)(?:\?[\w.]+)?["']/g)].map((match) => match[1] ?? ''))];
     assert.deepEqual(files.toSorted(), [
       'demo.st',
       'emulator/index.js',
@@ -39,6 +39,10 @@ test('the site has every file its page refers to, with the tested floppy image a
     ]);
     const present = await Promise.all(files.map((file) => exists(join(siteDir, file))));
     assert.deepEqual(files.filter((_, index) => present[index] !== true), []);
+
+    // Browsers keep files for a while. The demo and the ROM are asked for each time, and the emulator has its version in its address.
+    assert.match(page, /fetch\(path, \{ cache: 'no-cache' \}\)/);
+    ['index.js', 'index.wasm'].forEach((name) => assert.ok(page.includes(`emulator/${name}?${pins.neost.version}`)));
 
     // What the page calls in the emulator, and what it waits to be called with.
     const emulator = await readFile(join(siteDir, 'emulator', 'index.js'), 'utf8');
